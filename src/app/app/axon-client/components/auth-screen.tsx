@@ -1,0 +1,16 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+
+export function AuthScreen({ mode }: { mode: "login" | "invite" | "recover" }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const config = {
+    login: { eyebrow: "BEM-VINDO DE VOLTA", title: "Entre no seu workspace.", copy: "Acesse sua operação, acompanhe projetos e mantenha tudo em movimento.", button: "Entrar na plataforma" },
+    invite: { eyebrow: "SEU ACESSO ESTÁ QUASE PRONTO", title: "Ative sua conta.", copy: "Defina sua senha para acessar o espaço compartilhado pela sua agência.", button: "Ativar minha conta" },
+    recover: { eyebrow: "RECUPERAÇÃO DE ACESSO", title: "Vamos recuperar seu acesso.", copy: "Informe seu e-mail para receber as instruções de redefinição de senha.", button: "Enviar instruções" }
+  }[mode];
+  return <div className="ax-auth"><div className="ax-auth-visual"><Link href="/axon-client" className="ax-brand"><span className="ax-brand-mark">a</span><span className="ax-brand-copy"><strong>axon<span>client</span></strong><small>CLIENT OPERATING SYSTEM</small></span></Link><div className="ax-auth-art"><div className="ax-auth-ring ring-a"/><div className="ax-auth-ring ring-b"/><div className="ax-auth-glyph">a</div><span className="ax-floating-tag tag-one">Projetos em movimento</span><span className="ax-floating-tag tag-two">Uma operação. Tudo conectado.</span></div><div className="ax-auth-visual-copy"><span>OPERAÇÃO COM CLAREZA.</span><h2>Relacionamentos melhores.<br/><em>Resultados maiores.</em></h2><p>O espaço de trabalho que conecta sua agência aos clientes, do primeiro briefing à entrega final.</p></div><small className="ax-auth-copyright">© 2026 AXON CLIENT · TODOS OS DIREITOS RESERVADOS</small></div><div className="ax-auth-side"><div className="ax-auth-form-wrap"><span className="ax-eyebrow">{config.eyebrow}</span><h1>{config.title}</h1><p>{config.copy}</p>{submitted?<div className="ax-auth-feedback"><strong>Prévia de interface concluída.</strong><span>A autenticação será conectada ao Supabase na etapa de integração.</span></div>:<form className="ax-auth-form" onSubmit={e=>{e.preventDefault();setSubmitted(true)}}><label>E-mail profissional<input type="email" placeholder="voce@empresa.com.br" value={email} onChange={e=>setEmail(e.target.value)} required/></label>{mode!=="recover"&&<label>Senha<input type="password" placeholder={mode==="invite"?"Crie uma senha segura":"Sua senha"} value={password} onChange={e=>setPassword(e.target.value)} minLength={8} required/></label>}{mode==="login"&&<div className="ax-auth-options"><label className="ax-check"><input type="checkbox"/> Manter conectado</label><Link href="/axon-client/recuperar-senha">Esqueci minha senha</Link></div>}<button className="ax-button ax-button-primary ax-auth-submit" type="submit">{config.button} <span>→</span></button></form>}<div className="ax-auth-foot">{mode==="login"?<>Ainda não tem acesso? <span>Solicite um convite à sua agência.</span></>:<Link href="/axon-client/login">Voltar para o login</Link>}</div><div className="ax-auth-preview-note"><i/> PRÉVIA VISUAL · AUTENTICAÇÃO NÃO CONECTADA</div></div></div></div>;
+}
