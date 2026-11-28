@@ -2,26 +2,20 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
-/**
- * Roda antes de cada página.
- *
- * Faz duas coisas: mantém a sessão viva (senão o usuário cai
- * sozinho depois de um tempo) e barra quem tenta abrir o painel
- * sem estar logado.
- */
+/** Mantém a sessão Supabase e protege as áreas autenticadas do produto. */
 export async function middleware(request: NextRequest) {
-  let resposta = NextResponse.next({ request });
+  let response = NextResponse.next({ request });
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(lista) {
-        lista.forEach(({ name, value }) => request.cookies.set(name, value));
-        resposta = NextResponse.next({ request });
-        lista.forEach(({ name, value, options }) =>
-          resposta.cookies.set(name, value, options)
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, options)
         );
       }
     }
@@ -31,32 +25,38 @@ export async function middleware(request: NextRequest) {
     data: { user }
   } = await supabase.auth.getUser();
 
-  const caminho = request.nextUrl.pathname;
-  const precisaLogin = caminho.startsWith("/painel") || caminho.startsWith("/nova-loja");
+  const path = request.nextUrl.pathname;
+  const isAxonClient = path === "/axon-client" || path.startsWith("/axon-client/");
+  const isAxonClientLogin = path === "/axon-client/login";
+  const isAxonClientManifest = path === "/axon-client/manifest.webmanifest";
+  const needsLegacyLogin = path.startsWith("/painel") || path.startsWith("/nova-loja");
 
-  if (precisaLogin && !user) {
+  if (isAxonClient && !isAxonClientLogin && !isAxonClientManifest && !user) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/axon-client/login";
+    url.searchParams.set("next", path);
+    return NextResponse.redirect(url);
+  }
+
+  if (needsLegacyLogin && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/entrar";
     url.search = "";
     return NextResponse.redirect(url);
   }
 
-  if (caminho === "/entrar" && user) {
+  if (path === "/entrar" && user) {
     const url = request.nextUrl.clone();
     url.pathname = "/painel";
     url.search = "";
     return NextResponse.redirect(url);
   }
 
-  return resposta;
+  return response;
 }
 
 export const config = {
   matcher: [
-    /*
-     * Tudo, menos arquivos internos do Next e imagens.
-     * A calculadora em "/" continua aberta para qualquer pessoa.
-     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"
   ]
 };

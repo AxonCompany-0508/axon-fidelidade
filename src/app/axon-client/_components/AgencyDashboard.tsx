@@ -1,0 +1,558 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { criarCliente } from "@/lib/supabase/client";
+import AxonClientBrand from "./Brand";
+
+type Section = "overview" | "clients" | "campaigns" | "deliveries" | "messages";
+type ClientRow = {
+  id: string;
+  name: string;
+  company_name: string | null;
+  email: string | null;
+  phone: string | null;
+  status: string;
+  created_at: string;
+};
+type CampaignRow = {
+  id: string;
+  client_id: string;
+  name: string;
+  channel: string | null;
+  status: string;
+  budget: number | null;
+  start_date: string | null;
+  end_date: string | null;
+};
+type MessageRow = {
+  id: string;
+  client_id: string;
+  sender_user_id: string | null;
+  sender_type: string;
+  body: string;
+  created_at: string;
+};
+type DeliveryRow = {
+  id: string;
+  client_id: string;
+  title: string;
+  description: string | null;
+  file_url: string | null;
+  file_name: string | null;
+  approval_status: string;
+  created_at: string;
+};
+
+const nav: { id: Section; label: string; icon: string }[] = [
+  { id: "overview", label: "Visão geral", icon: "⌂" },
+  { id: "clients", label: "Clientes", icon: "◎" },
+  { id: "campaigns", label: "Campanhas", icon: "◈" },
+  { id: "deliveries", label: "Entregas", icon: "↗" },
+  { id: "messages", label: "Mensagens", icon: "✉" }
+];
+
+function displayDate(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" }).format(
+    new Date(value)
+  );
+}
+
+function statusLabel(value: string) {
+  const labels: Record<string, string> = {
+    active: "Ativo",
+    onboarding: "Convite pendente",
+    inactive: "Inativo",
+    cancelled: "Cancelado",
+    draft: "Rascunho",
+    paused: "Pausada",
+    completed: "Concluída",
+    pending: "Aguardando aprovação",
+    approved: "Aprovada",
+    changes_requested: "Ajustes solicitados"
+  };
+  return labels[value] || value;
+}
+
+export default function AgencyDashboard({
+  agencyId,
+  agencyName,
+  userName,
+  role
+}: {
+  agencyId: string;
+  agencyName: string;
+  userName: string;
+  role: string;
+}) {
+  const supabase = useMemo(() => criarCliente(), []);
+  const [section, setSection] = useState<Section>("overview");
+  const [clients, setClients] = useState<ClientRow[]>([]);
+  const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
+  const [deliveries, setDeliveries] = useState<DeliveryRow[]>([]);
+  const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [selectedMessageClientId, setSelectedMessageClientId] = useState("");
+  const [messageText, setMessageText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
+  const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState({ company: "", contact: "", email: "", phone: "", logoUrl: "" });
+  const [campaignForm, setCampaignForm] = useState({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", budget: "" });
+  const [deliveryForm, setDeliveryForm] = useState({ clientId: "", title: "", description: "", fileUrl: "" });
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const [clientResult, campaignResult, deliveryResult, messageResult] = await Promise.all([
+      supabase
+        .from("axon_client_clients")
+        .select("id,name,company_name,email,phone,status,created_at")
+        .eq("agency_id", agencyId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("axon_client_campaigns")
+        .select("id,client_id,name,channel,status,budget,start_date,end_date")
+        .eq("agency_id", agencyId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("axon_client_deliveries")
+        .select("id,client_id,title,description,file_url,file_name,approval_status,created_at")
+        .eq("agency_id", agencyId)
+        .order("created_at", { ascending: false })
+        .limit(30),
+      supabase
+        .from("axon_client_messages")
+        .select("id,client_id,sender_user_id,sender_type,body,created_at")
+        .eq("agency_id", agencyId)
+        .eq("is_internal", false)
+        .order("created_at", { ascending: true })
+        .limit(200)
+    ]);
+
+    if (clientResult.error || campaignResult.error || deliveryResult.error || messageResult.error) {
+      setError(
+        clientResult.error?.message ||
+          campaignResult.error?.message ||
+          deliveryResult.error?.message ||
+          messageResult.error?.message ||
+          "Não foi possível carregar os dados da agência."
+      );
+    } else {
+      setClients((clientResult.data || []) as ClientRow[]);
+      setCampaigns((campaignResult.data || []) as CampaignRow[]);
+      setDeliveries((deliveryResult.data || []) as DeliveryRow[]);
+      setMessages((messageResult.data || []) as MessageRow[]);
+      setSelectedMessageClientId((current) => current || (clientResult.data?.[0]?.id ?? ""));
+    }
+    setLoading(false);
+  }, [agencyId, supabase]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const filteredClients = clients.filter((client) =>
+    `${client.company_name || client.name} ${client.name} ${client.email || ""}`
+      .toLowerCase()
+      .includes(search.toLowerCase())
+  );
+  const pendingDeliveries = deliveries.filter((item) => item.approval_status === "pending");
+  const activeCampaigns = campaigns.filter((item) => item.status === "active");
+  const selectedMessages = messages.filter((message) => message.client_id === selectedMessageClientId);
+  const clientName = (clientId: string) => {
+    const found = clients.find((client) => client.id === clientId);
+    return found?.company_name || found?.name || "Empresa";
+  };
+
+  async function createClient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
+
+      const email = form.email.trim().toLowerCase();
+      const logoUrl = form.logoUrl.trim();
+      if (logoUrl && new URL(logoUrl).protocol !== "https:") {
+        throw new Error("O logotipo precisa utilizar um endereço HTTPS seguro.");
+      }
+      const { data: created, error: insertError } = await supabase
+        .from("axon_client_clients")
+        .insert({
+          agency_id: agencyId,
+          name: form.contact.trim(),
+          company_name: form.company.trim(),
+          email,
+          phone: form.phone.trim() || null,
+          company_logo_url: logoUrl || null,
+          status: "onboarding",
+          created_by: authData.user.id
+        })
+        .select("id,name,company_name,email,phone,status,created_at")
+        .single();
+
+      if (insertError) throw insertError;
+
+      const { error: inviteError } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: true,
+          emailRedirectTo: `${window.location.origin}/axon-client/login`,
+          data: { full_name: form.contact.trim() }
+        }
+      });
+
+      setClients((current) => [created as ClientRow, ...current]);
+      setForm({ company: "", contact: "", email: "", phone: "", logoUrl: "" });
+      setModalOpen(false);
+      setSection("clients");
+
+      if (inviteError) {
+        setNotice(
+          `Cadastro de ${form.company.trim()} criado, mas o e-mail automático não foi enviado. Compartilhe o endereço ${window.location.origin}/axon-client/login com o contato.`
+        );
+      } else {
+        setNotice(`Convite de acesso enviado para ${email}.`);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível cadastrar o cliente.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createCampaign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
+      const rawBudget = campaignForm.budget.trim();
+      const budget = rawBudget
+        ? Number(rawBudget.includes(",") ? rawBudget.replace(/\./g, "").replace(",", ".") : rawBudget)
+        : null;
+      if (budget !== null && (!Number.isFinite(budget) || budget < 0)) {
+        throw new Error("Informe um orçamento válido e não negativo.");
+      }
+      const { error: insertError } = await supabase.from("axon_client_campaigns").insert({
+        agency_id: agencyId,
+        client_id: campaignForm.clientId,
+        name: campaignForm.name.trim(),
+        channel: campaignForm.channel,
+        objective: campaignForm.objective,
+        budget,
+        status: "active",
+        created_by: authData.user.id
+      });
+      if (insertError) throw insertError;
+      setCampaignModalOpen(false);
+      setCampaignForm({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", budget: "" });
+      setNotice("Campanha cadastrada com sucesso.");
+      await loadData();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível cadastrar a campanha.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createDelivery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
+      const fileUrl = deliveryForm.fileUrl.trim();
+      if (fileUrl && new URL(fileUrl).protocol !== "https:") {
+        throw new Error("O link do material precisa utilizar HTTPS.");
+      }
+      const { error: insertError } = await supabase.from("axon_client_deliveries").insert({
+        agency_id: agencyId,
+        client_id: deliveryForm.clientId,
+        title: deliveryForm.title.trim(),
+        description: deliveryForm.description.trim() || null,
+        file_url: fileUrl || null,
+        approval_status: "pending",
+        submitted_by: authData.user.id
+      });
+      if (insertError) throw insertError;
+      setDeliveryModalOpen(false);
+      setDeliveryForm({ clientId: "", title: "", description: "", fileUrl: "" });
+      setNotice("Entrega enviada ao portal do cliente e aguardando aprovação.");
+      await loadData();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível cadastrar a entrega.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function sendAgencyMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = messageText.trim();
+    if (!body || !selectedMessageClientId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
+      const { data: created, error: insertError } = await supabase
+        .from("axon_client_messages")
+        .insert({
+          agency_id: agencyId,
+          client_id: selectedMessageClientId,
+          sender_user_id: authData.user.id,
+          sender_type: "staff",
+          is_internal: false,
+          body
+        })
+        .select("id,client_id,sender_user_id,sender_type,body,created_at")
+        .single();
+      if (insertError) throw insertError;
+      setMessages((current) => [...current, created as MessageRow]);
+      setMessageText("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível enviar a mensagem.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    window.location.assign("/axon-client/login");
+  }
+
+  return (
+    <div className="axon-agency-app">
+      <aside className="agency-sidebar">
+        <AxonClientBrand subtitle="CLIENT OPERATING SYSTEM" />
+        <div className="agency-switcher">
+          <span className="agency-avatar">{agencyName.slice(0, 1).toUpperCase()}</span>
+          <span><b>{agencyName}</b><small>Workspace da agência</small></span>
+          <span className="switch-chevron">⌄</span>
+        </div>
+        <div className="agency-nav-label">GESTÃO DA AGÊNCIA</div>
+        <nav className="agency-nav" aria-label="Navegação principal">
+          {nav.map((item) => (
+            <button
+              key={item.id}
+              className={section === item.id ? "active" : ""}
+              onClick={() => setSection(item.id)}
+            >
+              <span>{item.icon}</span>{item.label}
+              {item.id === "deliveries" && pendingDeliveries.length > 0 && (
+                <em>{pendingDeliveries.length}</em>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="agency-sidebar-bottom">
+          <div className="agency-profile">
+            <span className="profile-avatar">{userName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
+            <span><b>{userName}</b><small>{role === "owner" ? "Proprietário" : role === "admin" ? "Administrador" : "Equipe Axon"}</small></span>
+          </div>
+          <button className="agency-logout" onClick={signOut}>Sair da conta <span>↗</span></button>
+        </div>
+      </aside>
+
+      <main className="agency-main">
+        <header className="agency-topbar">
+          <div className="agency-breadcrumb"><span>Axon Client</span><b>/</b><strong>{nav.find((item) => item.id === section)?.label}</strong></div>
+          <div className="agency-topbar-right"><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{userName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span></div>
+        </header>
+
+        <div className="agency-content">
+          <div className="agency-heading">
+            <div>
+              <span className="axon-eyebrow">{agencyName.toUpperCase()}</span>
+              <h1>{section === "overview" ? "Visão geral" : nav.find((item) => item.id === section)?.label}</h1>
+              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : "Converse com cada empresa pelo canal privado do portal."}</p>
+            </div>
+            {(section === "overview" || section === "clients") && (
+              <button className="axon-primary-button" onClick={() => setModalOpen(true)}>＋ Adicionar cliente</button>
+            )}
+            {section === "campaigns" && (
+              <button className="axon-primary-button" disabled={!clients.length} onClick={() => { setCampaignForm({ ...campaignForm, clientId: clients[0]?.id || "" }); setCampaignModalOpen(true); }}>＋ Nova campanha</button>
+            )}
+            {section === "deliveries" && (
+              <button className="axon-primary-button" disabled={!clients.length} onClick={() => { setDeliveryForm({ ...deliveryForm, clientId: clients[0]?.id || "" }); setDeliveryModalOpen(true); }}>＋ Nova entrega</button>
+            )}
+          </div>
+
+          {notice && <div className="axon-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
+          {error && <div className="axon-error" role="alert">{error}</div>}
+
+          {section === "overview" && (
+            <>
+              <section className="agency-welcome">
+                <div>
+                  <span>OPERAÇÃO EM UM SÓ LUGAR</span>
+                  <h2>Olá, {userName.split(" ")[0] || "bem-vindo"}.</h2>
+                  <p>Seu painel está conectado aos dados da agência. Cada cliente acessa somente o próprio espaço.</p>
+                </div>
+                <div className="welcome-mark"><span>AX</span><i /><i /></div>
+              </section>
+              <section className="agency-metrics" aria-label="Indicadores da agência">
+                <article><span>Clientes cadastrados</span><strong>{loading ? "—" : clients.length}</strong><small>Na carteira da agência</small></article>
+                <article><span>Campanhas ativas</span><strong>{loading ? "—" : activeCampaigns.length}</strong><small>Em veiculação</small></article>
+                <article><span>Entregas pendentes</span><strong>{loading ? "—" : pendingDeliveries.length}</strong><small>Aguardando retorno do cliente</small></article>
+                <article><span>Entregas registradas</span><strong>{loading ? "—" : deliveries.length}</strong><small>Últimos registros</small></article>
+              </section>
+              <div className="agency-section-heading"><div><h2>Clientes recentes</h2><p>Empresas vinculadas a este workspace</p></div><button className="axon-text-button" onClick={() => setSection("clients")}>Ver carteira completa →</button></div>
+              <ClientTable clients={clients.slice(0, 5)} onSelect={() => setSection("clients")} />
+              <div className="agency-section-heading"><div><h2>Entregas aguardando aprovação</h2><p>Itens que precisam do retorno dos clientes</p></div><button className="axon-text-button" onClick={() => setSection("deliveries")}>Ver entregas →</button></div>
+              <DeliveryList deliveries={pendingDeliveries.slice(0, 4)} clientName={clientName} />
+            </>
+          )}
+
+          {section === "clients" && (
+            <section className="axon-panel">
+              <div className="axon-panel-heading"><div><h2>Carteira de clientes</h2><p>{clients.length} empresas cadastradas neste workspace</p></div><input className="axon-search" placeholder="Buscar empresa ou e-mail" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+              {loading ? <div className="axon-empty">Carregando clientes…</div> : <ClientTable clients={filteredClients} />}
+            </section>
+          )}
+
+          {section === "campaigns" && (
+            <section className="axon-panel">
+              <div className="axon-panel-heading"><div><h2>Campanhas</h2><p>Dados reais registrados no workspace</p></div></div>
+              {loading ? <div className="axon-empty">Carregando campanhas…</div> : campaigns.length === 0 ? <div className="axon-empty">Nenhuma campanha cadastrada ainda.</div> : (
+                <div className="axon-record-list">{campaigns.map((campaign) => (
+                  <article className="axon-record" key={campaign.id}><span className="record-symbol">◈</span><div className="record-main"><b>{campaign.name}</b><small>{clientName(campaign.client_id)} · {campaign.channel || "Canal não informado"}</small></div><span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span><strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong></article>
+                ))}</div>
+              )}
+            </section>
+          )}
+
+          {section === "deliveries" && (
+            <section className="axon-panel"><div className="axon-panel-heading"><div><h2>Central de entregas</h2><p>Aprovações e materiais enviados aos clientes</p></div></div>
+              {loading ? <div className="axon-empty">Carregando entregas…</div> : deliveries.length === 0 ? <div className="axon-empty">Nenhuma entrega cadastrada ainda.</div> : <DeliveryList deliveries={deliveries} clientName={clientName} />}
+            </section>
+          )}
+
+          {section === "messages" && (
+            <section className="axon-panel axon-messages-panel">
+              <div className="axon-panel-heading"><div><h2>Conversas com clientes</h2><p>Mensagens externas visíveis apenas à empresa selecionada</p></div>
+                <select className="axon-search axon-message-client" value={selectedMessageClientId} onChange={(event) => setSelectedMessageClientId(event.target.value)}>
+                  <option value="">Selecione uma empresa</option>
+                  {clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}
+                </select>
+              </div>
+              {!selectedMessageClientId ? <div className="axon-empty">Cadastre uma empresa para iniciar uma conversa.</div> : (
+                <>
+                  <div className="axon-agency-message-list">
+                    {selectedMessages.length === 0 ? <div className="axon-empty">Ainda não há mensagens com esta empresa. Envie a primeira mensagem.</div> : selectedMessages.map((message) => (
+                      <article key={message.id} className={message.sender_type === "staff" ? "agency-message from-staff" : "agency-message from-client"}>
+                        <small>{message.sender_type === "staff" ? "Axon" : clientName(message.client_id)} · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(message.created_at))}</small>
+                        <p>{message.body}</p>
+                      </article>
+                    ))}
+                  </div>
+                  <form className="axon-agency-message-form" onSubmit={sendAgencyMessage}>
+                    <textarea maxLength={5000} required rows={3} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Escreva uma mensagem para esta empresa…" />
+                    <button className="axon-primary-button" disabled={saving || !messageText.trim()}>{saving ? "Enviando…" : "Enviar mensagem ↗"}</button>
+                  </form>
+                </>
+              )}
+            </section>
+          )}
+
+          <footer className="agency-footer"><span>AXON CLIENT</span><span>Dados protegidos por autenticação e políticas de acesso do Supabase.</span></footer>
+        </div>
+      </main>
+
+      {modalOpen && (
+        <div className="axon-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }}>
+          <section className="axon-modal" role="dialog" aria-modal="true" aria-labelledby="add-client-title">
+            <button className="axon-modal-close" onClick={() => setModalOpen(false)} aria-label="Fechar">×</button>
+            <span className="axon-eyebrow">NOVO ACESSO</span>
+            <h2 id="add-client-title">Adicionar cliente</h2>
+            <p>O cliente será vinculado a esta agência e receberá um link seguro para acessar o próprio portal.</p>
+            <form onSubmit={createClient}>
+              <label>Nome da empresa<input required maxLength={160} value={form.company} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Ex.: Empresa Ltda." /></label>
+              <label>Nome do contato principal<input required maxLength={120} value={form.contact} onChange={(event) => setForm({ ...form, contact: event.target.value })} placeholder="Nome e sobrenome" /></label>
+              <label>E-mail de acesso<input type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="contato@empresa.com.br" /></label>
+              <label>Telefone <span className="label-optional">(opcional)</span><input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="(00) 00000-0000" /></label>
+              <label>URL do logotipo <span className="label-optional">(opcional · link público HTTPS)</span><input type="url" value={form.logoUrl} onChange={(event) => setForm({ ...form, logoUrl: event.target.value })} placeholder="https://empresa.com.br/logo.png" /></label>
+              <div className="axon-modal-actions"><button type="button" className="axon-secondary-button" onClick={() => setModalOpen(false)}>Cancelar</button><button disabled={saving} className="axon-primary-button">{saving ? "Cadastrando…" : "Cadastrar e enviar convite"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {campaignModalOpen && (
+        <div className="axon-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCampaignModalOpen(false); }}>
+          <section className="axon-modal" role="dialog" aria-modal="true" aria-labelledby="add-campaign-title">
+            <button className="axon-modal-close" onClick={() => setCampaignModalOpen(false)} aria-label="Fechar">×</button>
+            <span className="axon-eyebrow">NOVA CAMPANHA</span><h2 id="add-campaign-title">Cadastrar campanha</h2>
+            <p>Vincule a campanha a uma única empresa. Ela aparecerá somente no portal desse cliente.</p>
+            <form onSubmit={createCampaign}>
+              <label>Empresa<select required value={campaignForm.clientId} onChange={(event) => setCampaignForm({ ...campaignForm, clientId: event.target.value })}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
+              <label>Nome da campanha<input required maxLength={160} value={campaignForm.name} onChange={(event) => setCampaignForm({ ...campaignForm, name: event.target.value })} placeholder="Ex.: Campanha de geração de leads" /></label>
+              <label>Canal<select value={campaignForm.channel} onChange={(event) => setCampaignForm({ ...campaignForm, channel: event.target.value })}><option>Meta Ads</option><option>Google Ads</option><option>Instagram</option><option>Orgânico</option><option>Outros</option></select></label>
+              <label>Objetivo<input value={campaignForm.objective} onChange={(event) => setCampaignForm({ ...campaignForm, objective: event.target.value })} placeholder="Ex.: Geração de leads" /></label>
+              <label>Orçamento mensal (R$)<input inputMode="decimal" value={campaignForm.budget} onChange={(event) => setCampaignForm({ ...campaignForm, budget: event.target.value })} placeholder="Ex.: 1500,00" /></label>
+              <div className="axon-modal-actions"><button type="button" className="axon-secondary-button" onClick={() => setCampaignModalOpen(false)}>Cancelar</button><button disabled={saving} className="axon-primary-button">{saving ? "Salvando…" : "Cadastrar campanha"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {deliveryModalOpen && (
+        <div className="axon-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeliveryModalOpen(false); }}>
+          <section className="axon-modal" role="dialog" aria-modal="true" aria-labelledby="add-delivery-title">
+            <button className="axon-modal-close" onClick={() => setDeliveryModalOpen(false)} aria-label="Fechar">×</button>
+            <span className="axon-eyebrow">NOVA ENTREGA</span><h2 id="add-delivery-title">Enviar material</h2>
+            <p>O material será exibido apenas no portal da empresa selecionada, com opção de aprovação ou solicitação de ajuste.</p>
+            <form onSubmit={createDelivery}>
+              <label>Empresa<select required value={deliveryForm.clientId} onChange={(event) => setDeliveryForm({ ...deliveryForm, clientId: event.target.value })}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
+              <label>Título da entrega<input required maxLength={180} value={deliveryForm.title} onChange={(event) => setDeliveryForm({ ...deliveryForm, title: event.target.value })} placeholder="Ex.: Criativo para aprovação" /></label>
+              <label>Descrição <span className="label-optional">(opcional)</span><input value={deliveryForm.description} onChange={(event) => setDeliveryForm({ ...deliveryForm, description: event.target.value })} placeholder="Contexto ou instruções para o cliente" /></label>
+              <label>Link do material <span className="label-optional">(opcional · URL pública HTTPS)</span><input type="url" value={deliveryForm.fileUrl} onChange={(event) => setDeliveryForm({ ...deliveryForm, fileUrl: event.target.value })} placeholder="https://..." /></label>
+              <div className="axon-modal-actions"><button type="button" className="axon-secondary-button" onClick={() => setDeliveryModalOpen(false)}>Cancelar</button><button disabled={saving} className="axon-primary-button">{saving ? "Enviando…" : "Enviar para aprovação"}</button></div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      <style jsx global>{agencyStyles}</style>
+    </div>
+  );
+}
+
+function ClientTable({ clients, onSelect }: { clients: ClientRow[]; onSelect?: () => void }) {
+  if (!clients.length) return <div className="axon-empty">Nenhum cliente encontrado. Cadastre a primeira empresa para iniciar a carteira.</div>;
+  return (
+    <div className="axon-table-wrap"><table className="axon-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>E-MAIL DE ACESSO</th><th>STATUS</th><th>CADASTRO</th>{onSelect && <th />}</tr></thead><tbody>
+      {clients.map((client) => <tr key={client.id}><td><div className="axon-company-cell"><span>{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span><b>{client.company_name || client.name}</b></div></td><td>{client.name}</td><td>{client.email || "—"}</td><td><span className={`axon-status ${client.status}`}>{statusLabel(client.status)}</span></td><td>{displayDate(client.created_at)}</td>{onSelect && <td><button className="axon-row-action" onClick={onSelect}>Abrir →</button></td>}</tr>)}
+    </tbody></table></div>
+  );
+}
+
+function DeliveryList({ deliveries, clientName }: { deliveries: DeliveryRow[]; clientName: (id: string) => string }) {
+  if (!deliveries.length) return <div className="axon-empty">Não há entregas para mostrar.</div>;
+  return <div className="axon-record-list">{deliveries.map((delivery) => (
+    <article className="axon-record" key={delivery.id}><span className="record-symbol">↗</span><div className="record-main"><b>{delivery.title}</b><small>{clientName(delivery.client_id)} · {displayDate(delivery.created_at)}</small></div><span className={`axon-status ${delivery.approval_status}`}>{statusLabel(delivery.approval_status)}</span>{delivery.file_url && <a className="axon-row-action" href={delivery.file_url} target="_blank" rel="noreferrer">Abrir material ↗</a>}</article>
+  ))}</div>;
+}
+
+const agencyStyles = `
+.axon-agency-app{--bg:#100C09;--panel:#1A1411;--panel-alt:#241C17;--line:#362B24;--text:#FBF6EF;--muted:#A79A8E;--subtle:#6D6158;--orange:#FF7A18;--mint:#16D2A6;min-height:100vh;background:var(--bg);color:var(--text);font:15px Inter,system-ui,sans-serif}.axon-agency-app *{box-sizing:border-box}.axon-agency-app button,.axon-agency-app input{font:inherit}.axon-brand-lockup{display:flex;align-items:center;gap:12px}.axon-brand-type{display:flex;flex-direction:column;gap:4px}.axon-brand-type strong{font:800 21px/1 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.8px}.axon-brand-type em{font-style:normal;color:var(--orange)}.axon-brand-type small{font-size:9px;font-weight:700;letter-spacing:1.45px;color:var(--muted)}.agency-sidebar{width:276px;flex:0 0 276px;position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:#130F0C;padding:28px 20px 18px;display:flex;flex-direction:column}.agency-switcher{display:flex;align-items:center;gap:12px;padding:14px;margin:34px 0 30px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.agency-avatar{width:40px;height:40px;border-radius:12px;background:#3C2819;color:#FFB16F;display:grid;place-items:center;font:800 17px "Bricolage Grotesque",sans-serif}.agency-switcher>span:nth-child(2),.agency-profile>span:nth-child(2){display:flex;flex-direction:column;gap:4px;min-width:0}.agency-switcher b,.agency-profile b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.agency-switcher small,.agency-profile small{font-size:11px;color:var(--muted)}.switch-chevron{margin-left:auto;color:var(--muted)}.agency-nav-label{font-size:10px;letter-spacing:1.5px;font-weight:800;color:var(--subtle);padding:0 10px 11px}.agency-nav{display:grid;gap:6px}.agency-nav button{height:48px;border:1px solid transparent;background:transparent;color:#C7B9AC;border-radius:11px;padding:0 13px;display:flex;align-items:center;gap:13px;text-align:left;font-size:14px;cursor:pointer}.agency-nav button>span{width:22px;text-align:center;font-size:19px;color:var(--muted)}.agency-nav button.active{background:#FF7A1815;border-color:#FF7A183D;color:var(--text)}.agency-nav button.active>span{color:var(--orange)}.agency-nav button em{margin-left:auto;font-size:11px;font-style:normal;background:#FF7A1822;color:#FFB16F;padding:3px 8px;border-radius:20px}.agency-sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:18px}.agency-profile{display:flex;align-items:center;gap:11px;padding:5px 4px 15px}.profile-avatar,.topbar-initials{width:37px;height:37px;border-radius:50%;background:#2E382D;color:#B4E9CF;display:grid;place-items:center;font-weight:750;font-size:12px;flex-shrink:0}.agency-logout{width:100%;border:0;background:transparent;text-align:left;padding:10px 4px;color:var(--muted);font-size:12px;cursor:pointer}.agency-logout span{float:right}.agency-main{min-width:0;flex:1}.agency-topbar{height:76px;padding:0 clamp(20px,4vw,58px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#100C09F2;position:sticky;top:0;z-index:4;backdrop-filter:blur(12px)}.agency-breadcrumb{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}.agency-breadcrumb b{color:var(--subtle)}.agency-breadcrumb strong{color:var(--text);font-weight:650}.agency-topbar-right{display:flex;align-items:center;gap:17px}.secure-indicator{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}.secure-indicator i{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px #16D2A666}.topbar-initials{width:36px;height:36px}.agency-content{max-width:1500px;margin:0 auto;padding:40px clamp(20px,4vw,58px) 28px}.agency-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:30px}.axon-eyebrow{display:block;color:var(--orange);font-size:10px;font-weight:800;letter-spacing:1.6px}.agency-heading h1{font:800 clamp(30px,3vw,38px)/1.08 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-1.4px;margin:10px 0 8px}.agency-heading p{margin:0;color:var(--muted);font-size:15px;line-height:1.6}.axon-primary-button,.axon-secondary-button{min-height:46px;padding:0 18px;border-radius:11px;font-size:13px;font-weight:750;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}.axon-primary-button{border:1px solid #FF9A4E;background:var(--orange);color:#1B1008;box-shadow:0 8px 24px #FF7A1820}.axon-primary-button:hover{background:#FFA04D}.axon-primary-button:disabled{opacity:.6;cursor:wait}.axon-secondary-button{border:1px solid var(--line);background:transparent;color:var(--text)}.agency-welcome{min-height:188px;border:1px solid #70421F;background:radial-gradient(ellipse at 82% 35%,#FF7A182A,transparent 42%),linear-gradient(108deg,#24180F,#19120D 78%);border-radius:20px;padding:30px 34px;display:flex;align-items:center;justify-content:space-between;overflow:hidden;position:relative}.agency-welcome>div:first-child{max-width:670px;position:relative;z-index:1}.agency-welcome span{font-size:10px;letter-spacing:1.7px;color:#FFB16F;font-weight:800}.agency-welcome h2{font:800 31px/1.15 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.9px;margin:13px 0 8px}.agency-welcome p{font-size:14px;line-height:1.65;color:#C2B2A3;margin:0;max-width:610px}.welcome-mark{width:180px;height:135px;position:relative;display:grid;place-items:center;flex-shrink:0}.welcome-mark span{font:800 32px "Bricolage Grotesque";letter-spacing:-2px;color:var(--mint);border:1px solid #16D2A655;width:74px;height:74px;border-radius:23px;display:grid;place-items:center;background:#16D2A611}.welcome-mark i{position:absolute;width:162px;height:76px;border:1px solid #FF9A4E50;border-radius:50%;transform:rotate(-25deg)}.welcome-mark i:last-child{transform:rotate(58deg);width:125px;height:120px}.agency-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0 34px}.agency-metrics article{background:linear-gradient(145deg,#1D1712,#17110E);border:1px solid var(--line);border-radius:16px;padding:19px 20px;min-width:0}.agency-metrics article span{display:block;font-size:13px;color:var(--muted)}.agency-metrics article strong{display:block;font:800 30px/1.2 "Bricolage Grotesque",sans-serif;letter-spacing:-.8px;margin:13px 0 6px}.agency-metrics article small{font-size:11px;color:var(--subtle)}.agency-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:28px 0 13px}.agency-section-heading h2{font:750 20px "Bricolage Grotesque",sans-serif;margin:0 0 5px}.agency-section-heading p{color:var(--muted);font-size:13px;margin:0}.axon-text-button{border:0;background:transparent;color:#FFA04D;font-size:12px;font-weight:750;cursor:pointer;padding:6px 0}.axon-panel{border:1px solid var(--line);background:linear-gradient(145deg,#1B1511,#17110E);border-radius:17px;padding:22px;min-width:0}.axon-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}.axon-panel-heading h2{font:750 19px "Bricolage Grotesque",sans-serif;margin:0 0 5px}.axon-panel-heading p{font-size:13px;color:var(--muted);margin:0}.axon-search{width:min(100%,300px);height:43px;background:#120E0B;border:1px solid var(--line);border-radius:10px;padding:0 13px;color:var(--text);font-size:13px;outline:none}.axon-search:focus{border-color:var(--orange)}.axon-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px;background:#17110E}.axon-table{width:100%;border-collapse:collapse;min-width:780px}.axon-table th{text-align:left;padding:14px 16px;color:var(--subtle);font-size:10px;letter-spacing:1px;font-weight:800;background:#211912}.axon-table td{padding:15px 16px;border-top:1px solid var(--line);font-size:13px;color:#C5B6A8;white-space:nowrap}.axon-company-cell{display:flex;align-items:center;gap:10px;color:var(--text)}.axon-company-cell>span{width:35px;height:35px;border-radius:10px;background:#3C2819;color:#FFB16F;display:grid;place-items:center;font-weight:800}.axon-company-cell b{font-size:13px}.axon-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:20px;background:#FFFFFF0A;color:var(--muted);font-size:11px;font-weight:700;white-space:nowrap}.axon-status.active,.axon-status.approved{background:#16D2A61A;color:#67DDBB}.axon-status.onboarding,.axon-status.pending,.axon-status.changes_requested{background:#FF7A181A;color:#FFB16F}.axon-status.inactive,.axon-status.cancelled,.axon-status.paused{background:#FFFFFF0A;color:#A79A8E}.axon-row-action{border:0;background:transparent;color:#FFA04D;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}.axon-record-list{display:flex;flex-direction:column}.axon-record{display:flex;align-items:center;gap:13px;min-height:68px;padding:12px 4px;border-bottom:1px solid var(--line)}.axon-record:last-child{border-bottom:0}.record-symbol{width:39px;height:39px;border-radius:12px;background:#FF7A1818;color:var(--orange);display:grid;place-items:center;font-size:20px;flex-shrink:0}.record-main{min-width:0;flex:1}.record-main b{display:block;font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.record-main small{display:block;font-size:12px;color:var(--muted);margin-top:5px}.record-budget{font-size:13px;min-width:110px;text-align:right}.axon-empty{padding:35px 18px;text-align:center;color:var(--muted);font-size:14px;line-height:1.6}.agency-footer{display:flex;justify-content:space-between;gap:16px;padding:24px 2px 0;margin-top:20px;color:var(--subtle);font-size:11px}.agency-footer span:first-child{font-weight:800;letter-spacing:1.2px}.axon-notice,.axon-error{padding:13px 16px;border-radius:11px;font-size:13px;line-height:1.5;margin:0 0 14px;display:flex;justify-content:space-between;gap:10px}.axon-notice{background:#16D2A612;border:1px solid #16D2A644;color:#9BE8D2}.axon-notice button{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}.axon-error{background:#E04A3F14;border:1px solid #E04A3F66;color:#FFB2AB}.axon-modal-backdrop{position:fixed;inset:0;background:#050403CC;z-index:20;display:grid;place-items:center;padding:18px;overflow:auto}.axon-modal{position:relative;width:min(100%,510px);background:#1A1411;border:1px solid #59402D;border-radius:20px;padding:30px;box-shadow:0 30px 100px #000A}.axon-modal-close{position:absolute;right:17px;top:12px;border:0;background:transparent;color:var(--muted);font-size:27px;cursor:pointer}.axon-modal h2{font:800 27px "Bricolage Grotesque",sans-serif;margin:10px 0 7px}.axon-modal>p{font-size:14px;color:var(--muted);line-height:1.6;margin:0 0 22px}.axon-modal form{display:grid;gap:15px}.axon-modal label{display:grid;gap:7px;font-size:13px;font-weight:650;color:#D7C9BA}.axon-modal input,.axon-modal select{width:100%;height:46px;background:#100C09;border:1px solid var(--line);border-radius:10px;padding:0 12px;color:var(--text);font-size:14px;outline:none}.axon-modal input:focus{border-color:var(--orange)}.label-optional{font-weight:400;color:var(--muted)}.axon-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:7px}.agency-nav button:focus-visible,.agency-logout:focus-visible,.axon-agency-app button:focus-visible,.axon-agency-app a:focus-visible,.axon-agency-app input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.axon-messages-panel{min-height:520px}.axon-message-client{max-width:340px}.axon-agency-message-list{display:flex;flex-direction:column;gap:12px;min-height:190px;max-height:440px;overflow:auto;padding:7px 2px 20px}.agency-message{width:min(78%,650px);padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#241C17}.agency-message.from-staff{align-self:flex-end;background:#302014;border-color:#684224}.agency-message.from-client{align-self:flex-start}.agency-message small{font-size:10px;color:var(--muted)}.agency-message p{font-size:14px;line-height:1.6;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.axon-agency-message-form{display:flex;align-items:flex-end;gap:12px;border-top:1px solid var(--line);padding-top:17px}.axon-agency-message-form textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:#100C09;color:var(--text);padding:12px;font:14px Inter,system-ui,sans-serif;line-height:1.5;resize:vertical}.axon-agency-message-form textarea:focus{outline:2px solid #FF7A1850;border-color:var(--orange)}
+@media(max-width:1050px){.agency-sidebar{width:238px;flex-basis:238px;padding:24px 15px 16px}.agency-content{padding:30px 25px}.agency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.agency-sidebar{position:static;width:auto;height:auto;display:block;padding:15px 16px 12px;border-right:0;border-bottom:1px solid var(--line)}.agency-sidebar>.axon-brand-lockup{padding:0 3px}.agency-switcher{display:none}.agency-nav-label{display:none}.agency-nav{display:flex;gap:7px;overflow-x:auto;padding:14px 0 2px;scrollbar-width:none}.agency-nav::-webkit-scrollbar{display:none}.agency-nav button{height:41px;flex:0 0 auto;padding:0 12px;font-size:12px;background:#1A1411;border-color:var(--line)}.agency-nav button>span{font-size:16px;width:auto}.agency-nav button em{display:none}.agency-sidebar-bottom{display:none}.agency-topbar{height:55px;padding:0 17px}.agency-topbar-right{gap:10px}.secure-indicator{font-size:10px}.topbar-initials{width:30px;height:30px;font-size:10px}.agency-content{padding:26px 16px 22px}.agency-heading{align-items:flex-start;flex-direction:column;margin-bottom:21px;gap:15px}.agency-heading h1{font-size:30px}.agency-heading p{font-size:13px}.agency-heading>.axon-primary-button{width:100%}.agency-welcome{padding:22px;min-height:160px}.agency-welcome h2{font-size:25px}.agency-welcome p{font-size:13px;max-width:520px}.welcome-mark{position:absolute;right:-75px;opacity:.26}.agency-metrics{gap:9px;margin:13px 0 25px}.agency-metrics article{padding:14px}.agency-metrics article span{font-size:11px}.agency-metrics article strong{font-size:26px;margin:9px 0 4px}.agency-metrics article small{font-size:10px}.agency-section-heading{align-items:flex-start}.agency-section-heading h2{font-size:18px}.agency-section-heading p{font-size:11px}.agency-section-heading>.axon-text-button{font-size:10px}.axon-panel{padding:16px}.axon-panel-heading{align-items:flex-start;flex-direction:column}.axon-search{width:100%}.agency-footer{font-size:9px;flex-direction:column;gap:6px}.axon-modal{padding:25px 19px}.axon-modal h2{font-size:24px}.axon-modal-actions{flex-direction:column-reverse}.axon-modal-actions button{width:100%}.axon-agency-message-form{flex-direction:column;align-items:stretch}.axon-agency-message-form button{align-self:flex-end}.axon-message-client{width:100%;max-width:none}.agency-message{width:92%}}
+@media(max-width:420px){.agency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.agency-topbar-right .secure-indicator{display:none}.agency-breadcrumb{font-size:11px}.agency-heading h1{font-size:28px}.agency-welcome{padding:19px}.agency-section-heading{flex-direction:column;gap:8px}.agency-record{gap:9px}.record-budget{min-width:0;font-size:11px}.axon-status{font-size:10px}.record-main b{font-size:12px}.record-main small{font-size:10px}}
+`;
