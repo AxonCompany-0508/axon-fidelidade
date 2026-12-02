@@ -85,6 +85,7 @@ export default function AgencyDashboard({
   role: string;
 }) {
   const supabase = useMemo(() => criarCliente(), []);
+  const [authReady, setAuthReady] = useState(false);
   const [section, setSection] = useState<Section>("overview");
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
@@ -152,8 +153,34 @@ export default function AgencyDashboard({
   }, [agencyId, supabase]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+
+    async function verifySession() {
+      try {
+        const { data, error: authError } = await supabase.auth.getUser();
+
+        if (!active) return;
+
+        if (authError || !data.user) {
+          window.location.replace("/axon-client/login");
+          return;
+        }
+
+        setAuthReady(true);
+        await loadData();
+      } catch {
+        if (active) {
+          window.location.replace("/axon-client/login");
+        }
+      }
+    }
+
+    void verifySession();
+
+    return () => {
+      active = false;
+    };
+  }, [loadData, supabase]);
 
   const filteredClients = clients.filter((client) =>
     `${client.company_name || client.name} ${client.name} ${client.email || ""}`
@@ -334,6 +361,53 @@ export default function AgencyDashboard({
   async function signOut() {
     await supabase.auth.signOut();
     window.location.assign("/axon-client/login");
+  }
+
+  if (!authReady) {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          background: "#100C09",
+          color: "#FBF6EF",
+          display: "grid",
+          placeItems: "center",
+          padding: "24px",
+          fontFamily: "Inter, system-ui, sans-serif"
+        }}
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <div style={{ textAlign: "center" }}>
+          <div
+            style={{
+              width: "40px",
+              height: "40px",
+              border: "3px solid #45372B",
+              borderTopColor: "#16D2A6",
+              borderRadius: "50%",
+              margin: "0 auto 20px",
+              animation: "axon-auth-spin .8s linear infinite"
+            }}
+          />
+          <strong
+            style={{
+              color: "#16D2A6",
+              letterSpacing: "2px",
+              fontSize: "12px"
+            }}
+          >
+            AXON CLIENT
+          </strong>
+          <p style={{ color: "#A79A8E" }}>Verificando seu acesso...</p>
+        </div>
+        <style>{`
+          @keyframes axon-auth-spin {
+            to { transform: rotate(360deg); }
+          }
+        `}</style>
+      </main>
+    );
   }
 
   return (
