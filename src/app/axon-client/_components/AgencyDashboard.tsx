@@ -250,7 +250,7 @@ export default function AgencyDashboard({
         setNotice(`Convite de acesso enviado para ${email}.`);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível cadastrar o cliente.");
+      const errorInfo = cause as {   message?: string;   details?: string;   hint?: string;   code?: string; };  console.error("Erro ao cadastrar cliente:", cause);  setError(   [     errorInfo?.message || "Falha ao cadastrar cliente.",     errorInfo?.details,     errorInfo?.hint,     errorInfo?.code ? `Código: ${errorInfo.code}` : null   ]     .filter(Boolean)     .join(" | ") );
     } finally {
       setSaving(false);
     }
