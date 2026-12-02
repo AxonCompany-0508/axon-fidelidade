@@ -338,6 +338,7 @@ export default function AgencyDashboard({
 
   return (
     <div className="axon-agency-app">
+      <style jsx global>{agencyStyles}</style>
       <aside className="agency-sidebar">
         <AxonClientBrand subtitle="CLIENT OPERATING SYSTEM" />
         <div className="agency-switcher">
@@ -528,7 +529,6 @@ export default function AgencyDashboard({
         </div>
       )}
 
-      <style jsx global>{agencyStyles}</style>
     </div>
   );
 }
