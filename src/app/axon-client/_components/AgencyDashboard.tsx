@@ -228,14 +228,19 @@ export default function AgencyDashboard({
 
       if (insertError) throw insertError;
 
-      const { error: inviteError } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/axon-client/login?first_access=1`,
-          data: { full_name: form.contact.trim() }
-        }
+      const inviteResponse = await fetch("/api/axon-client/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: created.id,
+          email,
+          fullName: form.contact.trim()
+        })
       });
+      const invitePayload = await inviteResponse.json().catch(() => ({}));
+      const inviteError = inviteResponse.ok
+        ? null
+        : invitePayload.error || "Não foi possível enviar o convite.";
 
       setClients((current) => [created as ClientRow, ...current]);
       setForm({ company: "", contact: "", email: "", phone: "", logoUrl: "" });
@@ -244,7 +249,7 @@ export default function AgencyDashboard({
 
       if (inviteError) {
         setNotice(
-          `Cadastro de ${form.company.trim()} criado, mas o e-mail automático não foi enviado. Compartilhe o endereço ${window.location.origin}/axon-client/login com o contato.`
+          `Cadastro de ${form.company.trim()} criado, mas o convite não foi enviado: ${inviteError}`
         );
       } else {
         setNotice(`Convite de acesso enviado para ${email}.`);
