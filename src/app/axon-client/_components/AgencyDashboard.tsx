@@ -243,13 +243,16 @@ export default function AgencyDashboard({
   }
 
   async function copyClientAccessLink(client: ClientRow) {
-    const accessLink = `${window.location.origin}/axon-client/login?first_access=1`;
+    const accessUrl = new URL("/axon-client/login", window.location.origin);
+    accessUrl.searchParams.set("first_access", "1");
+    if (client.email) accessUrl.searchParams.set("email", client.email);
+    const accessLink = accessUrl.toString();
 
     try {
       await navigator.clipboard.writeText(accessLink);
       setError("");
       setNotice(
-        `Link de ativação copiado. Envie para ${client.email || client.company_name || client.name} e peça para abrir no mesmo navegador em que solicitar o acesso.`
+        `Link de ativação copiado com o e-mail de ${client.company_name || client.name} já preenchido. Envie ao contato para criar a senha e confirmar o acesso.`
       );
     } catch {
       setError("Não foi possível copiar automaticamente. Use este link de ativação: " + accessLink);
