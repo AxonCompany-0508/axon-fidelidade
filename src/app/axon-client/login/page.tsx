@@ -36,6 +36,22 @@ export default function AxonClientLoginPage() {
     const recoveryLink =
       window.location.hash.includes("type=recovery") ||
       window.location.search.includes("type=recovery");
+    const inviteError = params.get("invite_error");
+
+    if (inviteError === "invalid") {
+      setError(
+        "Este convite expirou, já foi utilizado ou não pôde ser confirmado. Peça à agência para enviar um novo convite."
+      );
+      params.delete("invite_error");
+      const remainingQuery = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        window.location.pathname +
+          (remainingQuery ? `?${remainingQuery}` : "") +
+          window.location.hash
+      );
+    }
 
     supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
