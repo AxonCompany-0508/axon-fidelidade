@@ -131,7 +131,7 @@ begin
 end;
 $$;
 
-revoke all on function public.axon_client_claim_my_invitation() from public;
+revoke all on function public.axon_client_claim_my_invitation() from public, anon;
 grant execute on function public.axon_client_claim_my_invitation() to authenticated;
 
 commit;
