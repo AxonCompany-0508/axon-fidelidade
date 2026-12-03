@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
       options: {
         shouldCreateUser: true,
         data: fullName ? { full_name: fullName } : undefined,
-        emailRedirectTo: `${request.nextUrl.origin}/auth/confirm?next=%2Faxon-client%2Flogin%3Ffirst_access%3D1`
+        emailRedirectTo: `${request.nextUrl.origin}/axon-client/login?first_access=1`
       }
     });
 
