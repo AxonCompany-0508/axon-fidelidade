@@ -10,6 +10,7 @@ type View =
   | "login"
   | "signup"
   | "recovery"
+  | "verify-invite"
   | "new-password"
   | "setup"
   | "confirmation";
@@ -22,6 +23,7 @@ export default function AxonClientLoginPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [agencyName, setAgencyName] = useState("Axon Agência");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,6 +39,8 @@ export default function AxonClientLoginPage() {
       window.location.hash.includes("type=recovery") ||
       window.location.search.includes("type=recovery");
     const inviteError = params.get("invite_error");
+    const invitedEmail = params.get("email");
+    if (invitedEmail) setEmail(invitedEmail.trim().toLowerCase());
 
     if (inviteError === "invalid") {
       setError(
@@ -62,14 +66,13 @@ export default function AxonClientLoginPage() {
       }
 
       if (firstAccessLink) {
+        setFirstAccess(true);
         if (data.session) {
-          setFirstAccess(true);
           setView("new-password");
         } else {
-          setView("login");
-          setError(
-            "O convite não gerou uma sessão autenticada. Peça à agência para enviar um novo convite e abra o link recebido."
-          );
+          // The email link only opens this screen. The customer enters the
+          // one-time code manually so mail security scanners cannot consume it.
+          setView("verify-invite");
         }
         return;
       }
@@ -255,6 +258,47 @@ export default function AxonClientLoginPage() {
     }
   }
 
+  async function handleVerifyInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    clearFeedback();
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCode = inviteCode.trim().replace(/\\s/g, "");
+
+    if (!cleanEmail || cleanCode.length < 6) {
+      setError("Informe o e-mail do convite e o código recebido por e-mail.");
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanCode,
+        type: "email"
+      });
+
+      if (verifyError) throw verifyError;
+      if (!data.session) {
+        throw new Error("O código foi verificado, mas não foi possível iniciar sua sessão. Solicite um novo código à agência.");
+      }
+
+      setInviteCode("");
+      setFirstAccess(true);
+      setView("new-password");
+      setNotice("E-mail confirmado. Agora crie sua senha de acesso.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível confirmar o código. Confira os números e tente novamente."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleUpdatePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearFeedback();
@@ -349,6 +393,7 @@ export default function AxonClientLoginPage() {
     await supabase.auth.signOut();
 
     setPassword("");
+    setInviteCode("");
     setFirstAccess(false);
     clearFeedback();
     setView("login");
@@ -549,6 +594,46 @@ export default function AxonClientLoginPage() {
                 ← Voltar para o login
               </button>
             </div>
+          </>
+        )}
+
+        {view === "verify-invite" && (
+          <>
+            <h1>Confirme seu e-mail.</h1>
+            <p className="auth-description">
+              Enviamos um código de uso único para o endereço informado no cadastro. Digite o e-mail e o código recebido para ativar seu acesso.
+            </p>
+            <form onSubmit={handleVerifyInvite} className="auth-form">
+              <label>
+                E-mail do convite
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="voce@empresa.com.br"
+                />
+              </label>
+              <label>
+                Código de confirmação
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  minLength={6}
+                  maxLength={8}
+                  required
+                  value={inviteCode}
+                  onChange={(event) => setInviteCode(event.target.value.replace(/\\D/g, "").slice(0, 8))}
+                  placeholder="Digite o código recebido"
+                />
+              </label>
+              <button className="auth-submit" disabled={busy}>
+                {busy ? "Confirmando e-mail…" : "Confirmar e continuar"}
+                <span>↗</span>
+              </button>
+            </form>
           </>
         )}
 
