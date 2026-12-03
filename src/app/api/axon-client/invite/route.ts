@@ -61,6 +61,7 @@ export async function POST(request: NextRequest) {
     // The email template must use TokenHash so the recipient can confirm on another device.
     const emailClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
+        flowType: "implicit",
         autoRefreshToken: false,
         persistSession: false,
         detectSessionInUrl: false
