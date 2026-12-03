@@ -65,6 +65,17 @@ function aggregate(snapshots: Snapshot[]) {
     revenue: total.revenue + Number(item.conversion_value || 0)
   }), { spend: 0, impressions: 0, reach: 0, clicks: 0, leads: 0, conversions: 0, revenue: 0 });
 }
+function accountRollupSnapshots(snapshots: Snapshot[]) {
+  const groups = new Map<string, Snapshot[]>();
+  snapshots.forEach((item) => {
+    const key = [item.source, item.period_start, item.period_end].join("|");
+    groups.set(key, [...(groups.get(key) || []), item]);
+  });
+  return Array.from(groups.values()).flatMap((group) => {
+    const accountRows = group.filter((item) => item.campaign_id == null);
+    return accountRows.length > 0 ? accountRows : group;
+  });
+}
 function comparison(current: number, previous: number) {
   return previous <= 0 ? null : ((current - previous) / previous) * 100;
 }
@@ -105,10 +116,13 @@ export default function ClientPortalDashboard({
     previousStart.setDate(previousStart.getDate() - days + 1);
     return { start: isoDate(start), end: isoDate(end), previousStart: isoDate(previousStart), previousEnd: isoDate(previousEnd) };
   }, [period]);
-  const currentSnapshots = initialSnapshots.filter((item) => item.period_start <= dateRange.end && item.period_end >= dateRange.start);
-  const previousSnapshots = initialSnapshots.filter((item) => item.period_start <= dateRange.previousEnd && item.period_end >= dateRange.previousStart);
-  const totals = aggregate(currentSnapshots);
-  const previousTotals = aggregate(previousSnapshots);
+  // Só considera períodos inteiramente contidos na janela selecionada: evita atribuir o total de um mês a apenas sete dias.
+  const currentSnapshots = initialSnapshots.filter((item) => item.period_start >= dateRange.start && item.period_end <= dateRange.end);
+  const previousSnapshots = initialSnapshots.filter((item) => item.period_start >= dateRange.previousStart && item.period_end <= dateRange.previousEnd);
+  const rollupSnapshots = accountRollupSnapshots(currentSnapshots);
+  const previousRollupSnapshots = accountRollupSnapshots(previousSnapshots);
+  const totals = aggregate(rollupSnapshots);
+  const previousTotals = aggregate(previousRollupSnapshots);
   const hasCurrentData = currentSnapshots.length > 0;
   const hasPreviousData = previousSnapshots.length > 0;
   const cpl = totals.leads > 0 ? totals.spend / totals.leads : null;
@@ -118,20 +132,20 @@ export default function ClientPortalDashboard({
   const roas = totals.spend > 0 && totals.revenue > 0 ? totals.revenue / totals.spend : null;
 
   const trendMap = new Map<string, { leads: number }>();
-  currentSnapshots.forEach((item) => {
+  rollupSnapshots.forEach((item) => {
     const old = trendMap.get(item.period_start) || { leads: 0 };
     trendMap.set(item.period_start, { leads: old.leads + Number(item.leads || 0) });
   });
   const trend = Array.from(trendMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-9);
   const maxLeads = Math.max(1, ...trend.map((item) => item[1].leads));
   const sourceMap = new Map<string, { spend: number; leads: number; impressions: number }>();
-  currentSnapshots.forEach((item) => {
+  rollupSnapshots.forEach((item) => {
     const old = sourceMap.get(item.source) || { spend: 0, leads: 0, impressions: 0 };
     sourceMap.set(item.source, { spend: old.spend + Number(item.spend || 0), leads: old.leads + Number(item.leads || 0), impressions: old.impressions + Number(item.impressions || 0) });
   });
   const sources = Array.from(sourceMap.entries()).sort((a, b) => b[1].spend - a[1].spend);
   const goalsWithProgress = initialGoals.filter((goal) => goal.is_active).map((goal) => {
-    const related = initialSnapshots.filter((item) => item.period_start <= goal.period_end && item.period_end >= goal.period_start);
+    const related = accountRollupSnapshots(initialSnapshots.filter((item) => item.period_start >= goal.period_start && item.period_end <= goal.period_end));
     const actual = related.reduce((sum, item) => sum + metricValue(item, goal.metric_key), 0);
     const target = Number(goal.target_value);
     return { ...goal, actual, progress: target > 0 ? actual / target * 100 : 0 };
