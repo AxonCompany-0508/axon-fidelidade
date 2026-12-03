@@ -102,6 +102,7 @@ export default function ClientPortalDashboard({
   const [error, setError] = useState("");
 
   const companyName = profile.company_name?.trim() || profile.name;
+  const latestMessage = messages[messages.length - 1] || null;
   const pending = deliveries.filter((item) => item.approval_status === "pending");
   const activeCampaigns = campaigns.filter((item) => item.status === "active");
   const dateRange = useMemo(() => {
@@ -208,7 +209,11 @@ export default function ClientPortalDashboard({
       agency_id: profile.agency_id, client_id: profile.id, sender_user_id: userId, sender_type: "client", is_internal: false, body
     }).select("id,body,sender_user_id,sender_type,created_at").single();
     if (sendError) setError(sendError.message);
-    else if (created) { setMessages((current) => [...current, created as Message]); setMessageText(""); }
+    else if (created) {
+      setMessages((current) => [...current, created as Message]);
+      setMessageText("");
+      setNotice("Mensagem enviada. A equipe da agência poderá responder por este mesmo canal.");
+    }
     setBusy(false);
   }
 
@@ -240,7 +245,7 @@ export default function ClientPortalDashboard({
           <div className="client-hero-copy"><span>SEU MARKETING, MAIS TRANSPARENTE</span><h2>Olá, {companyName}.</h2><p>Resultados, campanhas, metas e entregas organizados em um só lugar.</p></div>
         </section>
         <nav className="client-tabs" aria-label="Seções do portal">
-          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Comunicação"]] as [Tab, string][]).map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{label}{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
+          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Falar com a equipe"]] as [Tab, string][]).map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{label}{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
         </nav>
         {notice && <div className="client-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
         {error && <div className="client-error" role="alert">{error}</div>}
@@ -269,6 +274,16 @@ export default function ClientPortalDashboard({
             <CampaignList campaigns={activeCampaigns.slice(0, 3)} snapshots={currentSnapshots} />
             <div className="cp-section-heading"><div><h3>O que precisa da sua atenção</h3><p>Materiais aguardando sua validação</p></div><button onClick={() => setTab("deliveries")}>Ver entregas →</button></div>
             <section className="cp-panel">{pending.length === 0 ? <div className="cp-empty"><b>Tudo em dia.</b><span>Não há entregas aguardando aprovação neste momento.</span></div> : pending.slice(0, 3).map((delivery) => <article className="cp-delivery-row" key={delivery.id}><span className="cp-file-icon">↗</span><div><b>{delivery.title}</b><small>Enviada em {dateLabel(delivery.created_at, true)}</small></div><button onClick={() => openReview(delivery.id, "approved")}>Revisar</button></article>)}</section>
+            <section className="cp-contact-card">
+              <div className="cp-contact-icon">✉</div>
+              <div className="cp-contact-copy">
+                <span>CANAL DIRETO COM A AGÊNCIA</span>
+                <h3>Precisa falar com a equipe?</h3>
+                <p>Envie dúvidas sobre campanhas, compartilhe informações ou alinhe os próximos passos. A conversa fica registrada aqui no seu portal.</p>
+                {latestMessage && <small>Última mensagem em {dateTimeLabel(latestMessage.created_at)}</small>}
+              </div>
+              <button className="cp-button-primary" onClick={() => setTab("messages")}>Falar com a equipe Axon →</button>
+            </section>
           </>
         )}
 
@@ -306,9 +321,34 @@ export default function ClientPortalDashboard({
         )}
 
         {tab === "messages" && (
-          <section className="cp-panel cp-messages-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">CANAL DIRETO</span><h3>Comunicação com a {agencyName}</h3><p>Este canal é exclusivo da sua empresa e da equipe responsável.</p></div></div>
-            <div className="cp-message-list">{messages.length === 0 ? <div className="cp-empty"><b>Comece a conversa.</b><span>Envie uma mensagem para falar com a equipe Axon.</span></div> : messages.map((message) => <article key={message.id} className={"cp-message " + (message.sender_user_id === userId ? "from-client" : "from-agency")}><span>{message.sender_user_id === userId ? "Você" : "Equipe Axon"}</span><p>{message.body}</p><small>{dateTimeLabel(message.created_at)}</small></article>)}</div>
-            <form className="cp-message-form" onSubmit={sendMessage}><textarea value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Escreva sua mensagem para a equipe…" rows={3} maxLength={5000} /><button className="cp-button-primary" disabled={busy || !messageText.trim()}>{busy ? "Enviando…" : "Enviar mensagem ↗"}</button></form>
+          <section className="cp-panel cp-messages-panel">
+            <div className="cp-panel-heading">
+              <div><span className="cp-eyebrow">ATENDIMENTO DA AGÊNCIA</span><h3>Falar com a equipe Axon</h3><p>Este é o canal oficial para conversar com a equipe responsável pela sua conta.</p></div>
+            </div>
+            <div className="cp-message-instructions">
+              <div><b>Use esta conversa para:</b><span>Dúvidas sobre campanhas e resultados, alinhamentos, envio de informações e próximos passos.</span></div>
+              <div><b>Precisa aprovar um material?</b><span>Abra a seção Entregas e aprovações para aprovar uma peça ou solicitar alterações.</span><button type="button" onClick={() => setTab("deliveries")}>Ir para entregas →</button></div>
+            </div>
+            <div className="cp-message-thread-label"><b>Histórico da conversa</b><span>Somente sua empresa e a equipe responsável têm acesso a este canal.</span></div>
+            <div className="cp-message-list" aria-live="polite">
+              {messages.length === 0 ? (
+                <div className="cp-message-empty">
+                  <span>✉</span><b>Esta conversa ainda não começou.</b>
+                  <p>Escreva sua primeira mensagem abaixo. A equipe poderá responder por este mesmo espaço.</p>
+                  <small>Exemplo: “Gostaria de entender o resultado da campanha desta semana.”</small>
+                </div>
+              ) : messages.map((message) => (
+                <article key={message.id} className={"cp-message " + (message.sender_user_id === userId ? "from-client" : "from-agency")}>
+                  <span>{message.sender_user_id === userId ? "Você" : `Equipe ${agencyName}`}</span>
+                  <p>{message.body}</p><small>{dateTimeLabel(message.created_at)}</small>
+                </article>
+              ))}
+            </div>
+            <form className="cp-message-form" onSubmit={sendMessage}>
+              <label htmlFor="cp-client-message-input">Sua mensagem</label>
+              <textarea id="cp-client-message-input" value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Digite sua dúvida, solicitação ou atualização…" rows={4} maxLength={5000} required />
+              <div className="cp-message-form-footer"><small>Ao enviar, sua mensagem ficará registrada neste portal e será direcionada à equipe da agência.</small><button className="cp-button-primary" disabled={busy || !messageText.trim()}>{busy ? "Enviando…" : "Enviar mensagem à equipe ↗"}</button></div>
+            </form>
           </section>
         )}
         <footer className="client-footer"><span>AXON CLIENT</span><span>Portal privado de {companyName} · Dados por período</span></footer>
