@@ -3,8 +3,9 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
+import AgencyPerformanceManager from "./AgencyPerformanceManager";
 
-type Section = "overview" | "clients" | "campaigns" | "deliveries" | "messages";
+type Section = "overview" | "clients" | "campaigns" | "performance" | "deliveries" | "messages";
 type ClientRow = {
   id: string;
   name: string;
@@ -47,6 +48,7 @@ const nav: { id: Section; label: string; icon: string }[] = [
   { id: "overview", label: "Visão geral", icon: "⌂" },
   { id: "clients", label: "Clientes", icon: "◎" },
   { id: "campaigns", label: "Campanhas", icon: "◈" },
+  { id: "performance", label: "Performance", icon: "↗" },
   { id: "deliveries", label: "Entregas", icon: "↗" },
   { id: "messages", label: "Mensagens", icon: "✉" }
 ];
@@ -483,7 +485,7 @@ export default function AgencyDashboard({
             <div>
               <span className="axon-eyebrow">{agencyName.toUpperCase()}</span>
               <h1>{section === "overview" ? "Visão geral" : nav.find((item) => item.id === section)?.label}</h1>
-              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : "Converse com cada empresa pelo canal privado do portal."}</p>
+              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "performance" ? "Registre indicadores, acompanhe o histórico e defina metas para cada empresa." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : "Converse com cada empresa pelo canal privado do portal."}</p>
             </div>
             {(section === "overview" || section === "clients") && (
               <button className="axon-primary-button" onClick={() => setModalOpen(true)}>＋ Adicionar cliente</button>
@@ -539,6 +541,8 @@ export default function AgencyDashboard({
               )}
             </section>
           )}
+
+          {section === "performance" && <AgencyPerformanceManager agencyId={agencyId} clients={clients} campaigns={campaigns} />}
 
           {section === "deliveries" && (
             <section className="axon-panel"><div className="axon-panel-heading"><div><h2>Central de entregas</h2><p>Aprovações e materiais enviados aos clientes</p></div></div>
