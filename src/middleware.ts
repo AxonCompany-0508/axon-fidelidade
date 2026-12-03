@@ -2,8 +2,26 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
-/** Mantém a sessão Supabase e protege as áreas autenticadas do produto. */
+/** Keeps Supabase sessions in sync and protects authenticated product areas. */
 export async function middleware(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const isAxonClient = path === "/axon-client" || path.startsWith("/axon-client/");
+  const isAxonClientLogin = path === "/axon-client/login";
+  const isAxonClientManifest = path === "/axon-client/manifest.webmanifest";
+  const needsLegacyLogin = path.startsWith("/painel") || path.startsWith("/nova-loja");
+  const isLegacyLogin = path === "/entrar";
+
+  // Public routes should not refresh the Supabase token on every request.
+  // This avoids concurrent refreshes while the login and callback screens load.
+  const needsAuthCheck =
+    (isAxonClient && !isAxonClientLogin && !isAxonClientManifest) ||
+    needsLegacyLogin ||
+    isLegacyLogin;
+
+  if (!needsAuthCheck) {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -25,12 +43,6 @@ export async function middleware(request: NextRequest) {
     data: { user }
   } = await supabase.auth.getUser();
 
-  const path = request.nextUrl.pathname;
-  const isAxonClient = path === "/axon-client" || path.startsWith("/axon-client/");
-  const isAxonClientLogin = path === "/axon-client/login";
-  const isAxonClientManifest = path === "/axon-client/manifest.webmanifest";
-  const needsLegacyLogin = path.startsWith("/painel") || path.startsWith("/nova-loja");
-
   if (isAxonClient && !isAxonClientLogin && !isAxonClientManifest && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/axon-client/login";
@@ -45,7 +57,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (path === "/entrar" && user) {
+  if (isLegacyLogin && user) {
     const url = request.nextUrl.clone();
     url.pathname = "/painel";
     url.search = "";
