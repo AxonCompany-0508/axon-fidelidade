@@ -86,27 +86,26 @@ export default async function AxonClientPortalPage() {
     );
   }
 
-  const [agencyResult, campaignResult, deliveryResult, messageResult] = await Promise.all([
-    supabase
-      .from("axon_client_agencies")
-      .select("name")
-      .eq("id", profile.agency_id)
-      .maybeSingle(),
-    supabase
-      .from("axon_client_campaigns")
-      .select("id,name,description,channel,objective,status,budget,start_date,end_date")
-      .eq("client_id", profile.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("axon_client_deliveries")
-      .select("id,title,description,file_url,file_name,approval_status,client_comment,created_at")
-      .eq("client_id", profile.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("axon_client_messages")
-      .select("id,body,sender_user_id,sender_type,created_at")
-      .eq("client_id", profile.id)
-      .order("created_at", { ascending: true })
+  const historyFrom = new Date();
+  historyFrom.setFullYear(historyFrom.getFullYear() - 1);
+  const historyStart = historyFrom.toISOString().slice(0, 10);
+
+  const [agencyResult, campaignResult, deliveryResult, messageResult, performanceResult, goalsResult] = await Promise.all([
+    supabase.from("axon_client_agencies").select("name").eq("id", profile.agency_id).maybeSingle(),
+    supabase.from("axon_client_campaigns").select("id,name,description,channel,objective,status,budget,start_date,end_date")
+      .eq("client_id", profile.id).order("created_at", { ascending: false }),
+    supabase.from("axon_client_deliveries").select("id,title,description,file_url,file_name,approval_status,client_comment,created_at")
+      .eq("client_id", profile.id).order("created_at", { ascending: false }),
+    supabase.from("axon_client_messages").select("id,body,sender_user_id,sender_type,created_at")
+      .eq("client_id", profile.id).order("created_at", { ascending: true }),
+    supabase.from("axon_client_performance_snapshots")
+      .select("id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,currency,notes,created_at")
+      .eq("client_id", profile.id).gte("period_end", historyStart)
+      .order("period_start", { ascending: true }).limit(500),
+    supabase.from("axon_client_goals")
+      .select("id,name,metric_key,target_value,period_start,period_end,notes,is_active")
+      .eq("client_id", profile.id).eq("is_active", true)
+      .order("period_end", { ascending: true }).limit(100)
   ]);
 
   return (
@@ -117,6 +116,8 @@ export default async function AxonClientPortalPage() {
       campaigns={campaignResult.data || []}
       deliveries={deliveryResult.data || []}
       messages={messageResult.data || []}
+      snapshots={performanceResult.data || []}
+      goals={goalsResult.data || []}
     />
   );
 }
