@@ -1,4 +1,4 @@
-import { EmailOtpType } from "@supabase/supabase-js";
+import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { criarClienteServidor } from "@/lib/supabase/server";
 
