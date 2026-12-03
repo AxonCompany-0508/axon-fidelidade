@@ -12,7 +12,7 @@ type Message = { id: string; body: string; sender_user_id: string | null; sender
 type Snapshot = { id: string; campaign_id: string | null; source: string; period_start: string; period_end: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; conversion_value: number | null; currency: string; notes: string | null; created_at: string };
 type Goal = { id: string; name: string; metric_key: string; target_value: number; period_start: string; period_end: string; notes: string | null; is_active: boolean };
 type Tab = "overview" | "performance" | "campaigns" | "deliveries" | "messages";
-type Period = "7" | "30" | "90" | "365";
+type Period = "7" | "30" | "90" | "365" | "current_month" | "previous_month";
 
 function isoDate(value: Date) {
   const year = value.getFullYear();
@@ -105,15 +105,23 @@ export default function ClientPortalDashboard({
   const pending = deliveries.filter((item) => item.approval_status === "pending");
   const activeCampaigns = campaigns.filter((item) => item.status === "active");
   const dateRange = useMemo(() => {
-    const end = new Date();
-    end.setHours(12, 0, 0, 0);
-    const days = Number(period);
-    const start = new Date(end);
-    start.setDate(start.getDate() - days + 1);
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    let start = new Date(today);
+    let end = new Date(today);
+    if (period === "current_month") {
+      start = new Date(today.getFullYear(), today.getMonth(), 1, 12);
+    } else if (period === "previous_month") {
+      start = new Date(today.getFullYear(), today.getMonth() - 1, 1, 12);
+      end = new Date(today.getFullYear(), today.getMonth(), 0, 12);
+    } else {
+      start.setDate(start.getDate() - Number(period) + 1);
+    }
+    const durationDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
     const previousEnd = new Date(start);
     previousEnd.setDate(previousEnd.getDate() - 1);
     const previousStart = new Date(previousEnd);
-    previousStart.setDate(previousStart.getDate() - days + 1);
+    previousStart.setDate(previousStart.getDate() - durationDays + 1);
     return { start: isoDate(start), end: isoDate(end), previousStart: isoDate(previousStart), previousEnd: isoDate(previousEnd) };
   }, [period]);
   // Só considera períodos inteiramente contidos na janela selecionada: evita atribuir o total de um mês a apenas sete dias.
@@ -239,7 +247,7 @@ export default function ClientPortalDashboard({
 
         {tab === "overview" && (
           <>
-            <div className="cp-toolbar"><div><span className="cp-eyebrow">PAINEL EXECUTIVO</span><h2>Visão geral</h2><p>Um resumo da operação e dos resultados registrados.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
+            <div className="cp-toolbar"><div><span className="cp-eyebrow">PAINEL EXECUTIVO</span><h2>Visão geral</h2><p>Um resumo da operação e dos resultados registrados.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
             <section className="cp-metrics-grid">
               {metricCard("Investimento registrado", hasCurrentData ? money(totals.spend) : "—", hasCurrentData ? "Soma dos registros no período" : "Aguardando dados", hasPreviousData ? comparison(totals.spend, previousTotals.spend) : null, "R$")}
               {metricCard("Leads gerados", hasCurrentData ? numberLabel(totals.leads) : "—", hasCurrentData ? "Leads contabilizados" : "Aguardando dados", hasPreviousData ? comparison(totals.leads, previousTotals.leads) : null, "↗")}
@@ -266,7 +274,7 @@ export default function ClientPortalDashboard({
 
         {tab === "performance" && (
           <>
-            <div className="cp-toolbar"><div><span className="cp-eyebrow">ANÁLISE DETALHADA</span><h2>Performance</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
+            <div className="cp-toolbar"><div><span className="cp-eyebrow">ANÁLISE DETALHADA</span><h2>Performance</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
             <section className="cp-metrics-grid cp-metrics-detailed">
               {metricCard("Investimento", hasCurrentData ? money(totals.spend) : "—", hasCurrentData ? "Registros do período" : "Aguardando dados", null, "R$")}
               {metricCard("Alcance", hasCurrentData ? numberLabel(totals.reach) : "—", "Pessoas alcançadas, quando informado", null, "◎")}
