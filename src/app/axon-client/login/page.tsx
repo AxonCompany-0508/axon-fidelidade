@@ -28,11 +28,56 @@ export default function AxonClientLoginPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [firstAccess, setFirstAccess] = useState(false);
+  const [inviteToken, setInviteToken] = useState("");
+  const [inviteCompany, setInviteCompany] = useState("");
 
   useEffect(() => {
     let active = true;
 
     const params = new URLSearchParams(window.location.search);
+    const portalInviteToken = params.get("invite");
+
+    if (portalInviteToken) {
+      setInviteToken(portalInviteToken);
+      setView("activate-client");
+      supabase.functions
+        .invoke("axon-client-invites", {
+          body: { action: "preview", token: portalInviteToken }
+        })
+        .then(({ data, error: invitePreviewError }) => {
+          if (!active) return;
+          if (invitePreviewError || !data?.ok) {
+            setView("login");
+            setError("Este convite expirou, já foi utilizado ou não é válido. Peça à agência para gerar um novo link.");
+            return;
+          }
+          setEmail(String(data.email || "").trim().toLowerCase());
+          setInviteCompany(String(data.company_name || "sua empresa"));
+          setView("activate-client");
+        })
+        .catch(() => {
+          if (!active) return;
+          setView("login");
+          setError("Não foi possível validar o convite. Peça à agência para gerar um novo link.");
+        });
+
+      return () => {
+        active = false;
+      };
+    }
+
+    const legacyFirstAccessLink = params.get("first_access") === "1";
+    if (legacyFirstAccessLink) {
+      setView("login");
+      setError("Este link de ativação é antigo. Peça à agência para gerar um novo convite individual.");
+      params.delete("first_access");
+      params.delete("email");
+      window.history.replaceState({}, "", window.location.pathname + (params.toString() ? `?${params.toString()}` : ""));
+      return () => {
+        active = false;
+      };
+    }
+
     const hasPkceCallback = params.has("code");
     const firstAccessLink = params.get("first_access") === "1";
     const recoveryLink =
@@ -252,7 +297,10 @@ export default function AxonClientLoginPage() {
     event.preventDefault();
     clearFeedback();
 
-    const cleanEmail = email.trim().toLowerCase();
+    if (!inviteToken) {
+      setError("Este convite não é válido. Peça à agência para gerar um novo link.");
+      return;
+    }
     if (password.length < 8) {
       setError("Crie uma senha com pelo menos 8 caracteres.");
       return;
@@ -261,46 +309,80 @@ export default function AxonClientLoginPage() {
     setBusy(true);
 
     try {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password,
-        options: {
-          data: { full_name: fullName.trim() || cleanEmail.split("@")[0] },
-          emailRedirectTo: `${window.location.origin}/axon-client/login?first_access=1`
+      const { data, error: activationError } = await supabase.functions.invoke(
+        "axon-client-invites",
+        {
+          body: {
+            action: "activate",
+            token: inviteToken,
+            password
+          }
         }
-      });
-
-      if (signUpError) throw signUpError;
-
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        setView("login");
-        setPassword("");
-        setError("Este e-mail já possui uma conta. Entre com a senha que você já cadastrou.");
-        return;
-      }
-
-      if (data.session) {
-        setFirstAccess(false);
-        await identifyAccess();
-        return;
-      }
-
-      setView("confirmation");
-      setNotice(
-        "Conta criada. Enviamos uma confirmação para seu e-mail. Abra o link recebido para entrar diretamente no portal."
       );
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "";
-      const alreadyRegistered =
-        /already registered|already exists|user exists/i.test(message);
 
-      if (alreadyRegistered) {
-        setView("login");
-        setPassword("");
-        setError("Este e-mail já possui uma conta. Entre com a senha que você já cadastrou.");
+      if (activationError) throw activationError;
+
+      if (data?.code === "account_exists") {
+        const { error: loginError } = await supabase.auth.signInWithPassword({
+          email: String(data.email || email).trim().toLowerCase(),
+          password
+        });
+
+        if (loginError) {
+          throw new Error("Este e-mail já possui uma conta. Digite a senha que já utiliza ou recupere sua senha antes de aceitar o convite.");
+        }
+
+        const { data: accepted, error: acceptError } = await supabase.functions.invoke(
+          "axon-client-invites",
+          {
+            body: {
+              action: "accept",
+              token: inviteToken
+            }
+          }
+        );
+
+        if (acceptError) throw acceptError;
+        if (!accepted?.ok) {
+          throw new Error("Não foi possível associar sua conta a este convite. Solicite um novo link à agência.");
+        }
+      } else if (data?.ok) {
+        const { error: loginError } = await supabase.auth.signInWithPassword({
+          email: String(data.email || email).trim().toLowerCase(),
+          password
+        });
+
+        if (loginError) {
+          throw new Error("Seu acesso foi criado. Entre na tela de login com a senha que acabou de cadastrar.");
+        }
       } else {
-        setError(message || "Não foi possível criar seu acesso.");
+        const messages: Record<string, string> = {
+          invalid_invite: "Este convite expirou, já foi utilizado ou não é válido. Peça à agência para gerar outro.",
+          weak_password: "Crie uma senha com pelo menos 8 caracteres.",
+          already_linked: "Este cliente já possui um acesso vinculado ao portal."
+        };
+        throw new Error(messages[data?.code] || data?.message || "Não foi possível ativar seu portal.");
       }
+
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.delete("invite");
+      window.history.replaceState(
+        {},
+        "",
+        currentUrl.pathname +
+          (currentUrl.search ? currentUrl.search : "") +
+          currentUrl.hash
+      );
+
+      setInviteToken("");
+      setNotice("Acesso ativado. Abrindo seu portal…");
+      await identifyAccess();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível ativar seu portal."
+      );
     } finally {
       setBusy(false);
     }
@@ -600,24 +682,16 @@ export default function AxonClientLoginPage() {
             <h1>Ative seu portal.</h1>
 
             <p className="auth-description">
-              Confirme o e-mail cadastrado pela agência e escolha uma senha. Depois, você terá acesso direto ao seu portal.
+              Seu convite individual para {inviteCompany || "sua empresa"} foi validado. Crie sua senha para liberar o acesso ao portal.
             </p>
+
+            <div className="auth-invite-note">
+              Acesso vinculado a <strong>{email}</strong>. O convite vale por 48 horas e só pode ser utilizado uma vez.
+            </div>
 
             <form onSubmit={handleActivateClient} className="auth-form">
               <label>
-                E-mail cadastrado
-                <input
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="voce@empresa.com.br"
-                />
-              </label>
-
-              <label>
-                Crie sua senha
+                Crie sua senha ou informe a senha que já utiliza
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -630,27 +704,13 @@ export default function AxonClientLoginPage() {
               </label>
 
               <button className="auth-submit" disabled={busy}>
-                {busy ? "Criando seu acesso…" : "Criar acesso ao portal"}
+                {busy ? "Ativando seu acesso…" : "Criar senha e acessar portal"}
                 <span>↗</span>
               </button>
             </form>
 
             <div className="auth-invite-note">
-              Você receberá uma confirmação por e-mail. Depois de confirmá-la, o portal abrirá automaticamente.
-            </div>
-
-            <div className="auth-switch">
-              Já possui uma conta?{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  clearFeedback();
-                  setPassword("");
-                  setView("login");
-                }}
-              >
-                Entrar com minha senha
-              </button>
+              Não é necessário confirmar o e-mail. O link individual é a validação do convite.
             </div>
           </>
         )}
