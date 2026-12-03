@@ -555,7 +555,7 @@ export default function AgencyDashboard({
             <button className="axon-modal-close" onClick={() => setModalOpen(false)} aria-label="Fechar">×</button>
             <span className="axon-eyebrow">NOVO ACESSO</span>
             <h2 id="add-client-title">Adicionar cliente</h2>
-            <p>O cliente será vinculado a esta agência e receberá um link seguro para acessar o próprio portal.</p>
+            <p>O cliente será vinculado a esta agência. Depois, copie o link de ativação na carteira e envie ao contato; ele solicitará o próprio link seguro pelo navegador.</p>
             <form onSubmit={createClient}>
               <label>Nome da empresa<input required maxLength={160} value={form.company} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Ex.: Empresa Ltda." /></label>
               <label>Nome do contato principal<input required maxLength={120} value={form.contact} onChange={(event) => setForm({ ...form, contact: event.target.value })} placeholder="Nome e sobrenome" /></label>
