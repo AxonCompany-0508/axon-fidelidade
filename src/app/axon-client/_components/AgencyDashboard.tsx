@@ -95,6 +95,7 @@ export default function AgencyDashboard({
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [selectedMessageClientId, setSelectedMessageClientId] = useState("");
   const [messageText, setMessageText] = useState("");
+  const [messageSearch, setMessageSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -132,7 +133,7 @@ export default function AgencyDashboard({
         .select("id,client_id,sender_user_id,sender_type,body,created_at")
         .eq("agency_id", agencyId)
         .eq("is_internal", false)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
         .limit(200)
     ]);
 
@@ -148,8 +149,9 @@ export default function AgencyDashboard({
       setClients((clientResult.data || []) as ClientRow[]);
       setCampaigns((campaignResult.data || []) as CampaignRow[]);
       setDeliveries((deliveryResult.data || []) as DeliveryRow[]);
-      setMessages((messageResult.data || []) as MessageRow[]);
-      setSelectedMessageClientId((current) => current || (clientResult.data?.[0]?.id ?? ""));
+      const newestMessages = ((messageResult.data || []) as MessageRow[]).reverse();
+      setMessages(newestMessages);
+      setSelectedMessageClientId((current) => current || newestMessages[newestMessages.length - 1]?.client_id || (clientResult.data?.[0]?.id ?? ""));
     }
     setLoading(false);
   }, [agencyId, supabase]);
@@ -192,6 +194,23 @@ export default function AgencyDashboard({
   const pendingDeliveries = deliveries.filter((item) => item.approval_status === "pending");
   const activeCampaigns = campaigns.filter((item) => item.status === "active");
   const selectedMessages = messages.filter((message) => message.client_id === selectedMessageClientId);
+  const conversationClients = clients
+    .map((client) => {
+      const clientMessages = messages.filter((message) => message.client_id === client.id);
+      const lastMessage = clientMessages[clientMessages.length - 1] || null;
+      return { client, lastMessage, messageCount: clientMessages.length };
+    })
+    .filter(({ client }) =>
+      `${client.company_name || client.name} ${client.name} ${client.email || ""}`
+        .toLowerCase()
+        .includes(messageSearch.toLowerCase())
+    )
+    .sort((a, b) => {
+      const aTime = a.lastMessage ? new Date(a.lastMessage.created_at).getTime() : 0;
+      const bTime = b.lastMessage ? new Date(b.lastMessage.created_at).getTime() : 0;
+      return bTime - aTime;
+    });
+  const selectedMessageClient = clients.find((client) => client.id === selectedMessageClientId) || null;
   const clientName = (clientId: string) => {
     const found = clients.find((client) => client.id === clientId);
     return found?.company_name || found?.name || "Empresa";
@@ -381,6 +400,7 @@ export default function AgencyDashboard({
       if (insertError) throw insertError;
       setMessages((current) => [...current, created as MessageRow]);
       setMessageText("");
+      setNotice(`Resposta enviada para ${clientName(selectedMessageClientId)}. Ela ficará disponível no portal da empresa.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível enviar a mensagem.");
     } finally {
