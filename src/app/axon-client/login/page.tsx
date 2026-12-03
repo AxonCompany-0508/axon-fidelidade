@@ -17,6 +17,12 @@ type View =
 
 export default function AxonClientLoginPage() {
   const router = useRouter();
+  // Capture the PKCE callback before createBrowserClient processes ?code=.
+  const [hasPkceCallback] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).has("code")
+  );
   const supabase = useMemo(() => criarCliente(), []);
 
   const [view, setView] = useState<View>("login");
@@ -58,7 +64,7 @@ export default function AxonClientLoginPage() {
 
     // createBrowserClient uses PKCE and exchanges the ?code= callback
     // automatically. getSession waits for that initialization to finish.
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+    supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!active) return;
 
       if (sessionError) {
@@ -69,11 +75,22 @@ export default function AxonClientLoginPage() {
 
       if (firstAccessLink) {
         setFirstAccess(true);
-        if (data.session) {
+        const verifiedFirstAccess =
+          hasPkceCallback ||
+          window.sessionStorage.getItem("axon-client:first-access") === "1";
+
+        if (data.session && verifiedFirstAccess) {
+          if (hasPkceCallback) {
+            window.sessionStorage.setItem("axon-client:first-access", "1");
+          }
           setView("new-password");
         } else {
-          // The customer must request their own sign-in link from this browser
-          // so the PKCE verifier is stored on the same device that opens it.
+          // Never let an already signed-in agency account become the client's
+          // first-access session just because the activation URL was opened.
+          if (data.session) {
+            await supabase.auth.signOut();
+          }
+          window.sessionStorage.removeItem("axon-client:first-access");
           setView("request-access");
         }
         return;
@@ -319,6 +336,7 @@ export default function AxonClientLoginPage() {
 
       // Só remove o marcador de primeiro acesso depois que a senha foi salva.
       if (firstAccess) {
+        window.sessionStorage.removeItem("axon-client:first-access");
         const url = new URL(window.location.href);
         url.searchParams.delete("first_access");
         window.history.replaceState(
@@ -387,6 +405,7 @@ export default function AxonClientLoginPage() {
     await supabase.auth.signOut();
 
     setPassword("");
+    window.sessionStorage.removeItem("axon-client:first-access");
     setFirstAccess(false);
     clearFeedback();
     setView("login");
