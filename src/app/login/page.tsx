@@ -1,14 +1,23 @@
+
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { criarCliente } from "@/lib/supabase/client";
+import AxonClientBrand from "../_components/Brand";
 
-type View = "login" | "signup" | "recovery" | "new-password" | "setup" | "client" | "confirmation";
+type View =
+  | "login"
+  | "signup"
+  | "recovery"
+  | "new-password"
+  | "setup"
+  | "confirmation";
 
 export default function AxonClientLoginPage() {
   const router = useRouter();
   const supabase = useMemo(() => criarCliente(), []);
+
   const [view, setView] = useState<View>("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -17,29 +26,56 @@ export default function AxonClientLoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [firstAccess, setFirstAccess] = useState(false);
 
-  // Reaproveita uma sessão existente do mesmo projeto Supabase, caso
-  // o proprietário já esteja autenticado no Axon Fidelidade.
   useEffect(() => {
     let active = true;
-    const recoveryLink = window.location.hash.includes("type=recovery");
-    if (recoveryLink) setView("new-password");
+
+    const params = new URLSearchParams(window.location.search);
+    const firstAccessLink = params.get("first_access") === "1";
+
+    const recoveryLink =
+      window.location.hash.includes("type=recovery") ||
+      window.location.search.includes("type=recovery");
+
+    if (firstAccessLink) {
+      setFirstAccess(true);
+      setView("new-password");
+
+      // Remove o indicador da URL para não solicitar senha novamente
+      // caso o cliente atualize a página após concluir o primeiro acesso.
+      params.delete("first_access");
+      const cleanQuery = params.toString();
+      const cleanUrl =
+        window.location.pathname +
+        (cleanQuery ? `?${cleanQuery}` : "") +
+        window.location.hash;
+
+      window.history.replaceState({}, "", cleanUrl);
+    } else if (recoveryLink) {
+      setView("new-password");
+    }
 
     supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!active || sessionError || !data.session || recoveryLink) return;
+      if (!active || sessionError || !data.session) return;
+
+      if (firstAccessLink || recoveryLink) return;
+
       identifyAccess().catch((cause) => {
         if (active) {
           setError(
             cause instanceof Error
               ? cause.message
-              : "Não foi possível identificar as permissões desta conta."
+              : "Não foi possível identificar seu acesso."
           );
         }
       });
     });
+
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase]);
 
   function clearFeedback() {
@@ -49,16 +85,17 @@ export default function AxonClientLoginPage() {
 
   async function identifyAccess() {
     const { data: auth, error: authError } = await supabase.auth.getUser();
+
     if (authError) throw authError;
+
     if (!auth.user) {
       setView("login");
       return;
     }
 
-    // O RLS permite que o usuário consulte sua própria associação.
     const { data: memberships, error: membershipError } = await supabase
       .from("axon_client_agency_members")
-      .select("agency_id, role")
+      .select("agency_id,role")
       .eq("user_id", auth.user.id)
       .limit(1);
 
@@ -69,20 +106,36 @@ export default function AxonClientLoginPage() {
       return;
     }
 
-    // Clientes consultam o próprio perfil por uma função segura,
-    // sem acesso direto aos campos internos da tabela.
-    const { data: profile, error: profileError } = await supabase.rpc(
-      "axon_client_get_my_profile"
-    );
+    const { data: claimedClient, error: claimError } =
+      await supabase.rpc("axon_client_claim_my_invitation");
 
-    if (profileError) throw profileError;
+    if (claimError) {
+      throw new Error(
+        claimError.message.includes("axon_client_claim_my_invitation")
+          ? "A etapa de convites ainda não foi ativada no Supabase. A agência precisa aplicar a migração do Axon Client."
+          : claimError.message
+      );
+    }
 
-    if (profile) {
-      setView("client");
+    if (claimedClient) {
+      router.replace("/axon-client/portal");
       return;
     }
 
-    // Usuário autenticado, mas ainda sem agência ou vínculo de cliente.
+    const { data: linkedClient, error: clientError } = await supabase
+      .from("axon_client_clients")
+      .select("id")
+      .eq("user_id", auth.user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (clientError) throw clientError;
+
+    if (linkedClient) {
+      router.replace("/axon-client/portal");
+      return;
+    }
+
     setView("setup");
   }
 
@@ -93,11 +146,12 @@ export default function AxonClientLoginPage() {
 
     try {
       const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         password
       });
 
       if (signInError) throw signInError;
+
       await identifyAccess();
     } catch (cause) {
       setError(
@@ -117,7 +171,7 @@ export default function AxonClientLoginPage() {
 
     try {
       const { data, error: signUpError } = await supabase.auth.signUp({
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         password,
         options: {
           data: { full_name: fullName.trim() },
@@ -132,7 +186,7 @@ export default function AxonClientLoginPage() {
       } else {
         setView("confirmation");
         setNotice(
-          "Enviamos uma confirmação para seu e-mail. Confirme o endereço e depois entre no Axon Client."
+          "Enviamos uma confirmação para seu e-mail. Confirme o endereço e depois entre para configurar o workspace da agência."
         );
       }
     } catch (cause) {
@@ -153,9 +207,12 @@ export default function AxonClientLoginPage() {
 
     try {
       const { error: recoveryError } =
-        await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/axon-client/login`
-        });
+        await supabase.auth.resetPasswordForEmail(
+          email.trim().toLowerCase(),
+          {
+            redirectTo: `${window.location.origin}/axon-client/login`
+          }
+        );
 
       if (recoveryError) throw recoveryError;
 
@@ -176,14 +233,31 @@ export default function AxonClientLoginPage() {
   async function handleUpdatePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearFeedback();
+
+    if (password.length < 8) {
+      setError("Sua senha precisa ter pelo menos 8 caracteres.");
+      return;
+    }
+
     setBusy(true);
+
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      const { error: updateError } = await supabase.auth.updateUser({
+        password
+      });
+
       if (updateError) throw updateError;
-      setNotice("Senha atualizada. Identificando seu acesso...");
+
+      setNotice("Senha salva! Preparando seu acesso…");
+
+      // Após salvar a senha, identifica o convite e libera o portal.
       await identifyAccess();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar a senha.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível atualizar sua senha."
+      );
     } finally {
       setBusy(false);
     }
@@ -194,6 +268,7 @@ export default function AxonClientLoginPage() {
     clearFeedback();
 
     const cleanName = agencyName.trim();
+
     if (cleanName.length < 2) {
       setError("Informe um nome de agência com pelo menos 2 caracteres.");
       return;
@@ -202,50 +277,16 @@ export default function AxonClientLoginPage() {
     setBusy(true);
 
     try {
-      // A assinatura da função pode usar um nome de parâmetro diferente.
-      // O fallback tenta nomes comuns; uma chamada só é executada quando
-      // o PostgREST reconhece o argumento da função.
-      const argumentNames = [
-        "p_name",
-        "p_agency_name",
-        "agency_name",
-        "name"
-      ];
-
-      let created = false;
-      let lastSignatureError = "";
-
-      for (const argumentName of argumentNames) {
-        const result = await supabase.rpc("axon_client_create_agency", {
-          [argumentName]: cleanName
-        });
-
-        if (!result.error) {
-          created = true;
-          break;
+      const { error: createError } = await supabase.rpc(
+        "axon_client_create_agency",
+        {
+          p_name: cleanName
         }
+      );
 
-        const signatureMismatch =
-          result.error.code === "PGRST202" ||
-          result.error.message.toLowerCase().includes(
-            "could not find the function"
-          ) ||
-          result.error.message.toLowerCase().includes("schema cache");
+      if (createError) throw createError;
 
-        if (!signatureMismatch) throw result.error;
-        lastSignatureError = result.error.message;
-      }
-
-      if (!created) {
-        throw new Error(
-          "Não foi possível identificar o parâmetro da função de criação da agência. " +
-            "Precisamos conferir a assinatura dessa função no Supabase. " +
-            lastSignatureError
-        );
-      }
-
-      setNotice("Agência criada. Abrindo seu workspace...");
-      await identifyAccess();
+      router.replace("/axon-client");
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -259,8 +300,11 @@ export default function AxonClientLoginPage() {
 
   async function handleSignOut() {
     setBusy(true);
+
     await supabase.auth.signOut();
+
     setPassword("");
+    setFirstAccess(false);
     clearFeedback();
     setView("login");
     setBusy(false);
@@ -268,39 +312,34 @@ export default function AxonClientLoginPage() {
 
   return (
     <main className="axon-auth-page">
-      <div className="axon-auth-glow axon-auth-glow-one" />
-      <div className="axon-auth-glow axon-auth-glow-two" />
+      <div className="axon-auth-glow auth-glow-one" />
+      <div className="axon-auth-glow auth-glow-two" />
 
       <header className="axon-auth-header">
-        <div className="axon-auth-brand">
-          <span className="axon-auth-mark">A</span>
-          <span className="axon-auth-brand-copy">
-            <strong>
-              axon<span>client</span>
-            </strong>
-            <small>CLIENT OPERATING SYSTEM</small>
-          </span>
-        </div>
-        <span className="axon-auth-header-note">
-          WORKSPACE <i /> ACESSO SEGURO
+        <AxonClientBrand subtitle="CLIENT OPERATING SYSTEM" />
+        <span className="auth-header-note">
+          <i /> AMBIENTE PRIVADO
         </span>
       </header>
 
       <section className="axon-auth-card">
-        <div className="axon-auth-card-top">
-          <span className="axon-auth-eyebrow">
-            GESTÃO INTELIGENTE DE CLIENTES
+        <div className="auth-card-top">
+          <span className="auth-eyebrow">
+            GESTÃO E EXPERIÊNCIA DO CLIENTE
           </span>
-          <span className="axon-auth-lock">⌑</span>
+          <span className="auth-lock">⌑</span>
         </div>
 
         {view === "login" && (
           <>
             <h1>Bem-vindo de volta.</h1>
-            <p className="axon-auth-description">
-              Entre no seu workspace para continuar de onde parou.
+
+            <p className="auth-description">
+              Entre para acessar o workspace da agência ou o portal exclusivo
+              da sua empresa.
             </p>
-            <form onSubmit={handleLogin} className="axon-auth-form">
+
+            <form onSubmit={handleLogin} className="auth-form">
               <label>
                 E-mail
                 <input
@@ -312,6 +351,7 @@ export default function AxonClientLoginPage() {
                   placeholder="voce@empresa.com.br"
                 />
               </label>
+
               <label>
                 Senha
                 <input
@@ -323,8 +363,9 @@ export default function AxonClientLoginPage() {
                   placeholder="Sua senha"
                 />
               </label>
+
               <button
-                className="axon-auth-forgot"
+                className="auth-forgot"
                 type="button"
                 onClick={() => {
                   clearFeedback();
@@ -333,41 +374,55 @@ export default function AxonClientLoginPage() {
               >
                 Esqueci minha senha
               </button>
-              <button className="axon-auth-submit" disabled={busy}>
-                {busy ? "Entrando..." : "Entrar no Axon Client"} <span>↗</span>
+
+              <button className="auth-submit" disabled={busy}>
+                {busy ? "Entrando…" : "Entrar no Axon Client"}
+                <span>↗</span>
               </button>
             </form>
-            <div className="axon-auth-switch">
-              Ainda não tem uma conta?{" "}
+
+            <div className="auth-switch">
+              É a primeira vez por aqui?{" "}
               <button
                 onClick={() => {
                   clearFeedback();
                   setView("signup");
                 }}
               >
-                Criar acesso
+                Criar workspace da agência
               </button>
+            </div>
+
+            <div className="auth-invite-note">
+              É cliente de uma agência? Use o link de acesso enviado ao seu
+              e-mail. O portal é ativado somente para empresas previamente
+              cadastradas pela equipe.
             </div>
           </>
         )}
 
         {view === "signup" && (
           <>
-            <h1>Crie seu acesso.</h1>
-            <p className="axon-auth-description">
-              Cadastre sua conta para iniciar um workspace. O acesso de cliente
-              será vinculado por convite da agência.
+            <h1>Crie o workspace.</h1>
+
+            <p className="auth-description">
+              Cadastre o responsável pela agência. Depois, você poderá
+              adicionar empresas e enviar convites individuais para cada
+              portal.
             </p>
-            <form onSubmit={handleSignup} className="axon-auth-form">
+
+            <form onSubmit={handleSignup} className="auth-form">
               <label>
                 Nome completo
                 <input
                   required
+                  autoComplete="name"
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
                   placeholder="Seu nome"
                 />
               </label>
+
               <label>
                 E-mail
                 <input
@@ -376,9 +431,10 @@ export default function AxonClientLoginPage() {
                   required
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="voce@empresa.com.br"
+                  placeholder="voce@agencia.com.br"
                 />
               </label>
+
               <label>
                 Senha
                 <input
@@ -391,19 +447,21 @@ export default function AxonClientLoginPage() {
                   placeholder="Mínimo de 8 caracteres"
                 />
               </label>
-              <button className="axon-auth-submit" disabled={busy}>
-                {busy ? "Criando acesso..." : "Criar minha conta"} <span>↗</span>
+
+              <button className="auth-submit" disabled={busy}>
+                {busy ? "Criando acesso…" : "Criar acesso da agência"}
+                <span>↗</span>
               </button>
             </form>
-            <div className="axon-auth-switch">
-              Já tem uma conta?{" "}
+
+            <div className="auth-switch">
               <button
                 onClick={() => {
                   clearFeedback();
                   setView("login");
                 }}
               >
-                Fazer login
+                ← Voltar para o login
               </button>
             </div>
           </>
@@ -412,10 +470,12 @@ export default function AxonClientLoginPage() {
         {view === "recovery" && (
           <>
             <h1>Recuperar senha.</h1>
-            <p className="axon-auth-description">
+
+            <p className="auth-description">
               Informe seu e-mail. Enviaremos um link para criar uma nova senha.
             </p>
-            <form onSubmit={handleRecovery} className="axon-auth-form">
+
+            <form onSubmit={handleRecovery} className="auth-form">
               <label>
                 E-mail
                 <input
@@ -427,12 +487,14 @@ export default function AxonClientLoginPage() {
                   placeholder="voce@empresa.com.br"
                 />
               </label>
-              <button className="axon-auth-submit" disabled={busy}>
-                {busy ? "Enviando..." : "Enviar link de recuperação"}{" "}
+
+              <button className="auth-submit" disabled={busy}>
+                {busy ? "Enviando…" : "Enviar link de recuperação"}
                 <span>↗</span>
               </button>
             </form>
-            <div className="axon-auth-switch">
+
+            <div className="auth-switch">
               <button
                 onClick={() => {
                   clearFeedback();
@@ -447,13 +509,24 @@ export default function AxonClientLoginPage() {
 
         {view === "new-password" && (
           <>
-            <h1>Crie uma nova senha.</h1>
-            <p className="axon-auth-description">
-              Escolha uma senha forte com pelo menos 8 caracteres para recuperar seu acesso.
+            <h1>
+              {firstAccess
+                ? "Defina sua senha de acesso."
+                : "Crie uma nova senha."}
+            </h1>
+
+            <p className="auth-description">
+              {firstAccess
+                ? "Seu convite foi confirmado. Crie uma senha para acessar seu portal sempre que quiser."
+                : "Escolha uma senha forte com pelo menos 8 caracteres."}
             </p>
-            <form onSubmit={handleUpdatePassword} className="axon-auth-form">
+
+            <form
+              onSubmit={handleUpdatePassword}
+              className="auth-form"
+            >
               <label>
-                Nova senha
+                {firstAccess ? "Sua nova senha" : "Nova senha"}
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -464,8 +537,14 @@ export default function AxonClientLoginPage() {
                   placeholder="Mínimo de 8 caracteres"
                 />
               </label>
-              <button className="axon-auth-submit" disabled={busy}>
-                {busy ? "Atualizando..." : "Salvar nova senha"} <span>↗</span>
+
+              <button className="auth-submit" disabled={busy}>
+                {busy
+                  ? "Salvando senha…"
+                  : firstAccess
+                    ? "Criar senha e acessar portal"
+                    : "Salvar nova senha"}
+                <span>↗</span>
               </button>
             </form>
           </>
@@ -473,10 +552,13 @@ export default function AxonClientLoginPage() {
 
         {view === "confirmation" && (
           <>
-            <div className="axon-auth-success-icon">✉</div>
-            <h1>Confira seu e-mail.</h1>
-            <p className="axon-auth-description">{notice}</p>
-            <div className="axon-auth-switch">
+            <div className="auth-success-icon">✓</div>
+
+            <h1>Confirme seu e-mail.</h1>
+
+            <p className="auth-description">{notice}</p>
+
+            <div className="auth-switch">
               <button
                 onClick={() => {
                   clearFeedback();
@@ -491,14 +573,17 @@ export default function AxonClientLoginPage() {
 
         {view === "setup" && (
           <>
-            <div className="axon-auth-success-icon">✦</div>
+            <div className="auth-success-icon">✦</div>
+
             <h1>Vamos configurar sua agência.</h1>
-            <p className="axon-auth-description">
-              Sua conta está autenticada, mas ainda não possui um workspace.
-              Informe o nome da agência para criar o primeiro ambiente e
-              vincular sua conta como proprietária.
+
+            <p className="auth-description">
+              Sua conta está autenticada, mas ainda não possui um workspace nem
+              um convite de cliente associado. Informe o nome da agência para
+              criar o primeiro ambiente.
             </p>
-            <form onSubmit={handleCreateAgency} className="axon-auth-form">
+
+            <form onSubmit={handleCreateAgency} className="auth-form">
               <label>
                 Nome da agência
                 <input
@@ -510,46 +595,32 @@ export default function AxonClientLoginPage() {
                   placeholder="Ex.: Axon Agência"
                 />
               </label>
-              <button className="axon-auth-submit" disabled={busy}>
-                {busy ? "Configurando workspace..." : "Criar agência e continuar"}{" "}
+
+              <button className="auth-submit" disabled={busy}>
+                {busy ? "Configurando workspace…" : "Criar agência e continuar"}
                 <span>↗</span>
               </button>
             </form>
-            <div className="axon-auth-note">
-              A criação utiliza a função de segurança do Supabase. A conta
-              autenticada será associada ao papel de proprietário.
+
+            <div className="auth-invite-note">
+              Se você deveria acessar o portal de uma empresa, peça à agência
+              para conferir se o convite foi enviado para este mesmo e-mail.
             </div>
-            <div className="axon-auth-switch">
+
+            <div className="auth-switch">
               <button onClick={handleSignOut}>Sair desta conta</button>
             </div>
           </>
         )}
 
-        {view === "client" && (
-          <>
-            <div className="axon-auth-success-icon">✓</div>
-            <h1>Acesso de cliente reconhecido.</h1>
-            <p className="axon-auth-description">
-              Sua conta está vinculada a um cadastro de cliente. O portal
-              individual será conectado na próxima etapa, com acesso aos seus
-              projetos, entregas e mensagens.
-            </p>
-            <div className="axon-auth-note">
-              Esta conta não recebe permissões administrativas da agência.
-            </div>
-            <div className="axon-auth-switch">
-              <button onClick={handleSignOut}>Sair da conta</button>
-            </div>
-          </>
-        )}
-
         {error && (
-          <div className="axon-auth-alert error" role="alert">
+          <div className="auth-alert error" role="alert">
             {error}
           </div>
         )}
+
         {notice && view !== "confirmation" && (
-          <div className="axon-auth-alert success" role="status">
+          <div className="auth-alert success" role="status">
             {notice}
           </div>
         )}
@@ -557,301 +628,172 @@ export default function AxonClientLoginPage() {
 
       <footer className="axon-auth-footer">
         <span>AXON CLIENT</span>
-        <span>Autenticação gerenciada pelo Supabase</span>
+        <span>Um espaço por empresa. Acesso protegido.</span>
       </footer>
 
-      <style jsx global>{`
-        .axon-auth-page {
-          --auth-bg: #0b0e14;
-          --auth-border: #2a3547;
-          --auth-text: #f0f3f8;
-          --auth-muted: #929eb0;
-          min-height: 100vh;
-          background: var(--auth-bg);
-          color: var(--auth-text);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          padding: 30px 18px;
-          position: relative;
-          overflow: hidden;
-          font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-        }
-        .axon-auth-page * {
-          box-sizing: border-box;
-        }
-        .axon-auth-glow {
-          position: absolute;
-          width: 430px;
-          height: 430px;
-          border-radius: 50%;
-          filter: blur(100px);
-          pointer-events: none;
-          opacity: 0.17;
-        }
-        .axon-auth-glow-one {
-          background: #6979ff;
-          top: -230px;
-          left: -100px;
-        }
-        .axon-auth-glow-two {
-          background: #4d64b4;
-          bottom: -270px;
-          right: -120px;
-        }
-        .axon-auth-header {
-          width: min(100%, 980px);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 38px;
-          position: relative;
-          z-index: 1;
-        }
-        .axon-auth-brand {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-        }
-        .axon-auth-mark {
-          width: 39px;
-          height: 39px;
-          border-radius: 11px;
-          background: linear-gradient(145deg, #a8b1ff, #6879f3);
-          display: grid;
-          place-items: center;
-          color: #111827;
-          font: 800 22px Georgia;
-          box-shadow: 0 5px 20px #6879f344;
-        }
-        .axon-auth-brand-copy {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
-        .axon-auth-brand strong {
-          font-size: 19px;
-          letter-spacing: -0.8px;
-        }
-        .axon-auth-brand strong span {
-          color: #a5afff;
-        }
-        .axon-auth-brand small {
-          font-size: 8px;
-          letter-spacing: 1.4px;
-          color: #748198;
-          font-weight: 700;
-        }
-        .axon-auth-header-note {
-          font-size: 8px;
-          letter-spacing: 1.1px;
-          color: #7f8ca2;
-        }
-        .axon-auth-header-note i {
-          display: inline-block;
-          width: 5px;
-          height: 5px;
-          background: #60c99c;
-          border-radius: 50%;
-          margin: 0 6px 1px;
-        }
-        .axon-auth-card {
-          width: min(100%, 450px);
-          background: linear-gradient(145deg, #151e2b, #111822);
-          border: 1px solid var(--auth-border);
-          border-radius: 18px;
-          padding: 30px;
-          box-shadow: 0 26px 80px #0008;
-          position: relative;
-          z-index: 1;
-        }
-        .axon-auth-card-top {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 22px;
-        }
-        .axon-auth-eyebrow {
-          font-size: 8px;
-          letter-spacing: 1.5px;
-          color: #9caaff;
-          font-weight: 750;
-        }
-        .axon-auth-lock,
-        .axon-auth-success-icon {
-          width: 29px;
-          height: 29px;
-          display: grid;
-          place-items: center;
-          border-radius: 9px;
-          background: #293454;
-          color: #aebaff;
-        }
-        .axon-auth-card h1 {
-          font-size: 25px;
-          letter-spacing: -1px;
-          margin: 0 0 8px;
-          font-weight: 800;
-        }
-        .axon-auth-description {
-          font-size: 11px;
-          line-height: 1.65;
-          color: var(--auth-muted);
-          margin: 0 0 23px;
-        }
-        .axon-auth-form {
-          display: flex;
-          flex-direction: column;
-          gap: 14px;
-        }
-        .axon-auth-form label {
-          display: flex;
-          flex-direction: column;
-          gap: 7px;
-          font-size: 10px;
-          color: #c5cedc;
-          font-weight: 600;
-        }
-        .axon-auth-form input {
-          height: 43px;
-          width: 100%;
-          border: 1px solid #303c50;
-          border-radius: 9px;
-          background: #0c131d;
-          color: #edf1f8;
-          padding: 0 12px;
-          font-size: 11px;
-          outline: none;
-          transition: 0.15s;
-        }
-        .axon-auth-form input:focus {
-          border-color: #8795ff;
-          box-shadow: 0 0 0 3px #8491ff19;
-        }
-        .axon-auth-form input::placeholder {
-          color: #58677d;
-        }
-        .axon-auth-forgot {
-          align-self: flex-end;
-          background: none;
-          border: 0;
-          color: #aab5ff;
-          font-size: 9px;
-          padding: 0;
-          cursor: pointer;
-          margin-top: -5px;
-        }
-        .axon-auth-submit {
-          min-height: 44px;
-          border: 1px solid #99a4ff;
-          border-radius: 9px;
-          background: #8996ff;
-          color: #12192a;
-          font-weight: 750;
-          font-size: 11px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          cursor: pointer;
-          transition: 0.15s;
-          margin-top: 3px;
-        }
-        .axon-auth-submit:hover {
-          background: #aab3ff;
-          transform: translateY(-1px);
-        }
-        .axon-auth-submit:disabled {
-          opacity: 0.6;
-          cursor: wait;
-          transform: none;
-        }
-        .axon-auth-submit span {
-          font-size: 15px;
-        }
-        .axon-auth-switch {
-          border-top: 1px solid #273244;
-          margin-top: 20px;
-          padding-top: 17px;
-          text-align: center;
-          font-size: 10px;
-          color: #8794a8;
-        }
-        .axon-auth-switch button {
-          border: 0;
-          background: none;
-          color: #abb6ff;
-          font-size: 10px;
-          font-weight: 700;
-          cursor: pointer;
-          margin-left: 3px;
-        }
-        .axon-auth-switch button:hover {
-          color: #d4d9ff;
-        }
-        .axon-auth-alert {
-          font-size: 10px;
-          line-height: 1.55;
-          padding: 11px 12px;
-          border-radius: 9px;
-          margin-top: 15px;
-        }
-        .axon-auth-alert.error {
-          color: #ffb0b0;
-          background: #5a25292c;
-          border: 1px solid #864449;
-        }
-        .axon-auth-alert.success {
-          color: #9be2bf;
-          background: #1c543d38;
-          border: 1px solid #3b7d60;
-        }
-        .axon-auth-success-icon {
-          width: 39px;
-          height: 39px;
-          font-size: 18px;
-          margin-bottom: 16px;
-        }
-        .axon-auth-note {
-          font-size: 9px;
-          line-height: 1.6;
-          color: #9ba8bc;
-          background: #1b2637;
-          border: 1px solid #2e3c53;
-          border-radius: 9px;
-          padding: 11px 12px;
-          margin-top: 14px;
-        }
-        .axon-auth-footer {
-          width: min(100%, 980px);
-          display: flex;
-          justify-content: space-between;
-          color: #5f6d82;
-          font-size: 8px;
-          letter-spacing: 0.7px;
-          margin-top: 28px;
-          position: relative;
-          z-index: 1;
-        }
-        @media (max-width: 540px) {
-          .axon-auth-header {
-            margin-bottom: 25px;
-          }
-          .axon-auth-header-note {
-            display: none;
-          }
-          .axon-auth-card {
-            padding: 23px 19px;
-          }
-          .axon-auth-card h1 {
-            font-size: 22px;
-          }
-          .axon-auth-footer {
-            font-size: 7px;
-          }
-        }
-      `}</style>
+      <style jsx global>{authStyles}</style>
     </main>
   );
 }
+
+const authStyles = `
+.axon-auth-page{--bg:#100C09;--panel:#1A1411;--line:#362B24;--text:#FBF6EF;--muted:#A79A8E;--orange:#FF7A18;--mint:#16D2A6;min-height:100vh;background:radial-gradient(ellipse at 5% 5%,#FF7A1815,transparent 32%),radial-gradient(ellipse at 100% 100%,#16D2A60D,transparent 30%),var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:36px 18px;font:15px Inter,system-ui,sans-serif;position:relative;overflow:hidden}
+.axon-auth-page *{box-sizing:border-box}
+.axon-auth-page .axon-brand-lockup{display:flex;align-items:center;gap:12px}
+.axon-auth-page .axon-brand-type{display:flex;flex-direction:column;gap:4px}
+.axon-auth-page .axon-brand-type strong{font:800 22px/1 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.8px}
+.axon-auth-page .axon-brand-type em{font-style:normal;color:var(--orange)}
+.axon-auth-page .axon-brand-type small{font-size:9px;font-weight:700;letter-spacing:1.45px;color:var(--muted)}
+.axon-auth-glow{position:absolute;width:370px;height:370px;border-radius:50%;filter:blur(110px);pointer-events:none;opacity:.12}
+.auth-glow-one{background:var(--orange);top:-240px;left:-140px}
+.auth-glow-two{background:var(--mint);right:-170px;bottom:-250px}
+.axon-auth-header,.axon-auth-footer{width:min(100%,1020px);display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1}
+.axon-auth-header{margin-bottom:33px}
+.auth-header-note{font-size:10px;letter-spacing:1.1px;color:var(--muted)}
+.auth-header-note i{display:inline-block;width:7px;height:7px;background:var(--mint);border-radius:50%;margin-right:8px}
+.axon-auth-card{width:min(100%,500px);background:linear-gradient(145deg,#1D1712,#17110E);border:1px solid #4A3728;border-radius:22px;padding:34px;box-shadow:0 28px 100px #0008;position:relative;z-index:1}
+.auth-card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px}
+.auth-eyebrow{font-size:9px;font-weight:800;letter-spacing:1.6px;color:#FFB16F}
+.auth-lock,.auth-success-icon{width:36px;height:36px;border-radius:11px;background:#16D2A617;border:1px solid #16D2A644;color:var(--mint);display:grid;place-items:center;font-size:17px}
+.axon-auth-card h1{font:800 31px/1.1 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-1px;margin:0 0 9px}
+.auth-description{font-size:14px;line-height:1.7;color:var(--muted);margin:0 0 25px}
+.auth-form{display:grid;gap:16px}
+.auth-form label{display:grid;gap:8px;color:#E0D4C8;font-size:13px;font-weight:650}
+.auth-form input{width:100%;height:49px;border-radius:11px;border:1px solid var(--line);background:#100C09;color:var(--text);padding:0 14px;font:14px Inter,system-ui,sans-serif;outline:none}
+.auth-form input::placeholder{color:#6D6158}
+.auth-form input:focus{border-color:var(--orange);box-shadow:0 0 0 3px #FF7A1820}
+.auth-forgot{border:0;background:transparent;color:#FFA04D;font-size:12px;font-weight:700;justify-self:end;margin-top:-5px;cursor:pointer}
+.auth-submit{min-height:49px;border-radius:11px;border:1px solid #FFA04D;background:var(--orange);color:#1B1008;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:11px;cursor:pointer;margin-top:3px}
+.auth-submit:hover{background:#FFA04D}
+.auth-submit:disabled{opacity:.6;cursor:wait}
+.auth-submit span{font-size:17px}
+.auth-switch{border-top:1px solid var(--line);margin-top:22px;padding-top:18px;text-align:center;color:var(--muted);font-size:12px}
+.auth-switch button{border:0;background:transparent;color:#FFA04D;font-weight:750;font-size:12px;cursor:pointer}
+.auth-invite-note{margin-top:17px;padding:12px 13px;border:1px solid #16D2A633;background:#16D2A60B;border-radius:10px;color:#A7BDB4;font-size:11px;line-height:1.6}
+.auth-alert{padding:12px 13px;border-radius:10px;margin-top:15px;font-size:12px;line-height:1.55}
+.auth-alert.error{background:#E04A3F14;border:1px solid #E04A3F66;color:#FFB2AB}
+.auth-alert.success{background:#16D2A612;border:1px solid #16D2A644;color:#9BE8D2}
+.auth-success-icon{width:43px;height:43px;font-size:20px;margin-bottom:17px}
+.axon-auth-footer{margin-top:26px;color:#6D6158;font-size:10px;letter-spacing:.7px}
+.axon-auth-footer span:first-child{font-weight:800;letter-spacing:1.3px}
+
+@media(max-width:560px){
+  .axon-auth-page{justify-content:flex-start;padding:26px 15px}
+  .axon-auth-header{margin-bottom:24px}
+  .auth-header-note{display:none}
+  .axon-auth-card{padding:25px 19px;border-radius:18px}
+  .axon-auth-card h1{font-size:27px}
+  .auth-description{font-size:13px}
+  .axon-auth-footer{font-size:9px;gap:18px}
+  .axon-auth-footer span:last-child{text-align:right}
+}
+
+/* AXON CLIENT — REFINAMENTO VISUAL */
+.axon-auth-page {
+  background:
+    radial-gradient(ellipse at 12% 18%, #FF7A1820, transparent 34%),
+    radial-gradient(ellipse at 88% 82%, #16D2A614, transparent 34%),
+    linear-gradient(135deg, #100C09 0%, #15100D 55%, #100C09 100%);
+}
+
+.axon-auth-card {
+  max-width: 520px;
+  padding: 40px;
+  border: 1px solid #57402E;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #211912 0%, #18120E 55%, #15100D 100%);
+  box-shadow:
+    0 35px 100px #000A,
+    0 0 0 1px #FFFFFF06,
+    inset 0 1px 0 #FFFFFF0A;
+}
+
+.auth-card-top {
+  padding-bottom: 20px;
+  border-bottom: 1px solid #FFFFFF12;
+}
+
+.axon-auth-card h1 {
+  font-size: 34px;
+  letter-spacing: -1.3px;
+  line-height: 1.12;
+}
+
+.auth-description {
+  color: #B8AA9D;
+  line-height: 1.75;
+}
+
+.auth-form {
+  gap: 19px;
+}
+
+.auth-form label {
+  gap: 9px;
+  font-size: 13px;
+  letter-spacing: .15px;
+}
+
+.auth-form input {
+  height: 53px;
+  padding: 0 16px;
+  border: 1px solid #45372B;
+  border-radius: 12px;
+  background: #100C09;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+
+.auth-form input:hover {
+  border-color: #806044;
+  background: #120D0A;
+}
+
+.auth-form input:focus {
+  border-color: #FF7A18;
+  box-shadow: 0 0 0 4px #FF7A181A;
+}
+
+.auth-submit {
+  min-height: 53px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px #FF7A1825;
+  transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+.auth-submit:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 30px #FF7A1835;
+}
+
+.auth-switch {
+  margin-top: 25px;
+  padding-top: 21px;
+}
+
+.auth-invite-note {
+  padding: 15px;
+  border-radius: 12px;
+  line-height: 1.7;
+  background: linear-gradient(120deg, #16D2A610, #16D2A604);
+}
+
+.auth-header-note {
+  font-weight: 700;
+}
+
+@media (min-width: 1100px) {
+  .axon-auth-card {
+    padding: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .axon-auth-card {
+    padding: 26px 20px;
+    border-radius: 19px;
+  }
+
+  .axon-auth-card h1 {
+    font-size: 28px;
+  }
+}`;
