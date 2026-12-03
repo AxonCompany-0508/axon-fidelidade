@@ -233,7 +233,7 @@ export default function AgencyDashboard({
       setModalOpen(false);
       setSection("clients");
       setNotice(
-        `Cadastro de ${form.company.trim()} criado. Copie o link de ativação na carteira e envie para ${email}. O cliente solicitará o próprio link de autenticação pelo navegador dele.`
+        `Cadastro de ${form.company.trim()} criado. Gere o convite individual na lista de clientes e envie para ${email}. O link permite criar a senha e entrar sem confirmação por e-mail.`
       );
     } catch (cause) {
       const errorInfo = cause as {   message?: string;   details?: string;   hint?: string;   code?: string; };  console.error("Erro ao cadastrar cliente:", cause);  setError(   [     errorInfo?.message || "Falha ao cadastrar cliente.",     errorInfo?.details,     errorInfo?.hint,     errorInfo?.code ? `Código: ${errorInfo.code}` : null   ]     .filter(Boolean)     .join(" | ") );
