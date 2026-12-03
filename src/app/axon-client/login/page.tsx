@@ -33,22 +33,42 @@ export default function AxonClientLoginPage() {
 
     const params = new URLSearchParams(window.location.search);
     const firstAccessLink = params.get("first_access") === "1";
-
     const recoveryLink =
       window.location.hash.includes("type=recovery") ||
       window.location.search.includes("type=recovery");
 
-    if (firstAccessLink) {
-      setFirstAccess(true);
-      setView("new-password");
-    } else if (recoveryLink) {
-      setView("new-password");
-    }
-
     supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!active || sessionError || !data.session) return;
+      if (!active) return;
 
-      if (firstAccessLink || recoveryLink) return;
+      if (sessionError) {
+        setError(sessionError.message);
+        return;
+      }
+
+      if (firstAccessLink) {
+        if (data.session) {
+          setFirstAccess(true);
+          setView("new-password");
+        } else {
+          setView("login");
+          setError(
+            "O convite não gerou uma sessão autenticada. Peça à agência para enviar um novo convite e abra o link recebido."
+          );
+        }
+        return;
+      }
+
+      if (recoveryLink) {
+        if (data.session) {
+          setView("new-password");
+        } else {
+          setView("login");
+          setError("O link de recuperação expirou ou já foi utilizado. Solicite outro.");
+        }
+        return;
+      }
+
+      if (!data.session) return;
 
       identifyAccess().catch((cause) => {
         if (active) {
@@ -231,6 +251,12 @@ export default function AxonClientLoginPage() {
     setBusy(true);
 
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) {
+        throw new Error("Sua sessão de convite não está ativa. Peça um novo convite e abra o link recebido no mesmo navegador.");
+      }
+
       const { error: updateError } = await supabase.auth.updateUser({
         password
       });
