@@ -552,27 +552,55 @@ export default function AgencyDashboard({
 
           {section === "messages" && (
             <section className="axon-panel axon-messages-panel">
-              <div className="axon-panel-heading"><div><h2>Conversas com clientes</h2><p>Mensagens externas visíveis apenas à empresa selecionada</p></div>
-                <select className="axon-search axon-message-client" value={selectedMessageClientId} onChange={(event) => setSelectedMessageClientId(event.target.value)}>
-                  <option value="">Selecione uma empresa</option>
-                  {clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}
-                </select>
+              <div className="axon-panel-heading">
+                <div><span className="axon-eyebrow">CANAL DE ATENDIMENTO</span><h2>Conversas com clientes</h2><p>Escolha uma empresa para consultar o histórico e responder. Tudo o que for enviado aqui aparece no portal daquele cliente.</p></div>
               </div>
-              {!selectedMessageClientId ? <div className="axon-empty">Cadastre uma empresa para iniciar uma conversa.</div> : (
-                <>
-                  <div className="axon-agency-message-list">
-                    {selectedMessages.length === 0 ? <div className="axon-empty">Ainda não há mensagens com esta empresa. Envie a primeira mensagem.</div> : selectedMessages.map((message) => (
-                      <article key={message.id} className={message.sender_type === "staff" ? "agency-message from-staff" : "agency-message from-client"}>
-                        <small>{message.sender_type === "staff" ? "Axon" : clientName(message.client_id)} · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(message.created_at))}</small>
-                        <p>{message.body}</p>
-                      </article>
-                    ))}
+              {clients.length === 0 ? (
+                <div className="axon-empty"><b>Nenhum cliente cadastrado</b><span>Cadastre uma empresa na seção Clientes para começar uma conversa.</span></div>
+              ) : (
+                <div className="axon-conversation-workspace">
+                  <aside className="axon-conversation-sidebar" aria-label="Lista de conversas">
+                    <div className="axon-conversation-sidebar-head"><b>Empresas</b><span>{clients.length}</span></div>
+                    <input className="axon-search" value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Buscar empresa…" aria-label="Buscar conversa por empresa" />
+                    <div className="axon-conversation-list">
+                      {conversationClients.map(({ client, lastMessage, messageCount }) => (
+                        <button type="button" key={client.id} className={selectedMessageClientId === client.id ? "axon-conversation-item active" : "axon-conversation-item"} onClick={() => { setSelectedMessageClientId(client.id); setMessageText(""); setError(""); setNotice(""); }} aria-pressed={selectedMessageClientId === client.id}>
+                          <span className="axon-conversation-avatar">{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span>
+                          <span className="axon-conversation-copy">
+                            <b>{client.company_name || client.name}</b>
+                            <small>{lastMessage ? `${lastMessage.sender_type === "client" ? "Cliente: " : "Axon: "}${lastMessage.body}` : "Conversa ainda não iniciada"}</small>
+                            <em>{lastMessage ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(lastMessage.created_at)) : "Sem mensagens"} · {messageCount} {messageCount === 1 ? "mensagem" : "mensagens"}</em>
+                          </span>
+                        </button>
+                      ))}
+                      {conversationClients.length === 0 && <div className="axon-conversation-no-results">Nenhuma empresa encontrada.</div>}
+                    </div>
+                  </aside>
+                  <div className="axon-conversation-thread">
+                    {!selectedMessageClient ? <div className="axon-empty">Selecione uma empresa para abrir a conversa.</div> : (
+                      <>
+                        <header className="axon-conversation-thread-head">
+                          <span className="axon-conversation-avatar">{(selectedMessageClient.company_name || selectedMessageClient.name).slice(0, 1).toUpperCase()}</span>
+                          <div><b>{selectedMessageClient.company_name || selectedMessageClient.name}</b><small>Conversa privada · visível para esta empresa e para a equipe da agência</small></div>
+                        </header>
+                        <div className="axon-conversation-guidance"><b>Este é o canal direto com o cliente.</b><span>Use para dúvidas, alinhamentos, atualizações e orientações. Aprovações de materiais continuam na seção Entregas.</span></div>
+                        <div className="axon-agency-message-list" aria-live="polite">
+                          {selectedMessages.length === 0 ? <div className="axon-empty"><b>Comece a conversa com {selectedMessageClient.company_name || selectedMessageClient.name}</b><span>Envie uma mensagem abaixo. O cliente receberá o conteúdo diretamente no portal.</span></div> : selectedMessages.map((message) => (
+                            <article key={message.id} className={message.sender_type === "staff" ? "agency-message from-staff" : "agency-message from-client"}>
+                              <small>{message.sender_type === "staff" ? "Você · Equipe Axon" : selectedMessageClient.company_name || selectedMessageClient.name} · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(message.created_at))}</small>
+                              <p>{message.body}</p>
+                            </article>
+                          ))}
+                        </div>
+                        <form className="axon-agency-message-form" onSubmit={sendAgencyMessage}>
+                          <label htmlFor="axon-agency-message-input">Sua resposta</label>
+                          <textarea id="axon-agency-message-input" maxLength={5000} required rows={3} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Escreva uma resposta clara para o cliente…" />
+                          <div className="axon-message-composer-footer"><small>Esta mensagem ficará visível no portal de {selectedMessageClient.company_name || selectedMessageClient.name}.</small><button className="axon-primary-button" disabled={saving || !messageText.trim()}>{saving ? "Enviando…" : "Enviar resposta ↗"}</button></div>
+                        </form>
+                      </>
+                    )}
                   </div>
-                  <form className="axon-agency-message-form" onSubmit={sendAgencyMessage}>
-                    <textarea maxLength={5000} required rows={3} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Escreva uma mensagem para esta empresa…" />
-                    <button className="axon-primary-button" disabled={saving || !messageText.trim()}>{saving ? "Enviando…" : "Enviar mensagem ↗"}</button>
-                  </form>
-                </>
+                </div>
               )}
             </section>
           )}
@@ -669,4 +697,35 @@ const agencyStyles = `
 @media(max-width:1050px){.agency-sidebar{width:238px;flex-basis:238px;padding:24px 15px 16px}.agency-content{padding:30px 25px}.agency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.axon-agency-app{flex-direction:column;align-items:stretch}.agency-sidebar{flex:0 0 auto}.agency-main{width:100%;min-width:0}.agency-sidebar{position:static;width:auto;height:auto;display:block;padding:calc(15px + env(safe-area-inset-top)) 16px 12px;border-right:0;border-bottom:1px solid var(--line)}.agency-sidebar>.axon-brand-lockup{padding:0 3px}.agency-switcher{display:none}.agency-nav-label{display:none}.agency-nav{display:flex;gap:7px;overflow-x:auto;padding:14px 0 2px;scrollbar-width:none}.agency-nav::-webkit-scrollbar{display:none}.agency-nav button{height:41px;flex:0 0 auto;padding:0 12px;font-size:12px;background:#1A1411;border-color:var(--line)}.agency-nav button>span{font-size:16px;width:auto}.agency-nav button em{display:none}.agency-sidebar-bottom{display:none}.agency-topbar{height:55px;padding:0 17px}.agency-topbar-right{gap:10px}.secure-indicator{font-size:10px}.topbar-initials{width:30px;height:30px;font-size:10px}.agency-content{padding:26px 16px 22px}.agency-heading{align-items:flex-start;flex-direction:column;margin-bottom:21px;gap:15px}.agency-heading h1{font-size:30px}.agency-heading p{font-size:13px}.agency-heading>.axon-primary-button{width:100%}.agency-welcome{padding:22px;min-height:160px}.agency-welcome h2{font-size:25px}.agency-welcome p{font-size:13px;max-width:520px}.welcome-mark{position:absolute;right:-75px;opacity:.26}.agency-metrics{gap:9px;margin:13px 0 25px}.agency-metrics article{padding:14px}.agency-metrics article span{font-size:11px}.agency-metrics article strong{font-size:26px;margin:9px 0 4px}.agency-metrics article small{font-size:10px}.agency-section-heading{align-items:flex-start}.agency-section-heading h2{font-size:18px}.agency-section-heading p{font-size:11px}.agency-section-heading>.axon-text-button{font-size:10px}.axon-panel{padding:16px}.axon-panel-heading{align-items:flex-start;flex-direction:column}.axon-search{width:100%}.agency-footer{font-size:9px;flex-direction:column;gap:6px}.axon-modal{padding:25px 19px}.axon-modal h2{font-size:24px}.axon-modal-actions{flex-direction:column-reverse}.axon-modal-actions button{width:100%}.axon-agency-message-form{flex-direction:column;align-items:stretch}.axon-agency-message-form button{align-self:flex-end}.axon-message-client{width:100%;max-width:none}.agency-message{width:92%}}
 @media(max-width:420px){.agency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.agency-topbar-right .secure-indicator{display:none}.agency-breadcrumb{font-size:11px}.agency-heading h1{font-size:28px}.agency-welcome{padding:19px}.agency-section-heading{flex-direction:column;gap:8px}.agency-record{gap:9px}.record-budget{min-width:0;font-size:11px}.axon-status{font-size:10px}.record-main b{font-size:12px}.record-main small{font-size:10px}}
+.axon-messages-panel{min-height:560px}
+.axon-messages-panel>.axon-panel-heading{align-items:flex-start;margin-bottom:20px}
+.axon-conversation-workspace{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:16px;min-height:460px}
+.axon-conversation-sidebar{min-width:0;border:1px solid var(--line);background:#120E0B;border-radius:13px;padding:13px;display:flex;flex-direction:column}
+.axon-conversation-sidebar-head{display:flex;justify-content:space-between;align-items:center;margin:1px 2px 10px}
+.axon-conversation-sidebar-head b{font-size:13px}.axon-conversation-sidebar-head span{font-size:10px;color:var(--muted);background:#FFFFFF0B;border-radius:20px;padding:4px 8px}
+.axon-conversation-sidebar>.axon-search{width:100%;height:39px;font-size:12px;margin-bottom:10px}
+.axon-conversation-list{display:grid;gap:6px;align-content:start;max-height:560px;overflow:auto}
+.axon-conversation-item{width:100%;min-width:0;display:flex;align-items:flex-start;gap:10px;text-align:left;padding:11px 9px;background:transparent;border:1px solid transparent;border-radius:10px;color:var(--text);cursor:pointer}
+.axon-conversation-item:hover{background:#FFFFFF06}.axon-conversation-item.active{border-color:#FF7A184D;background:#FF7A1812}
+.axon-conversation-avatar{width:35px;height:35px;flex:0 0 35px;border-radius:10px;display:grid;place-items:center;background:#3C2819;color:#FFB16F;font-weight:800;font-size:13px}
+.axon-conversation-copy{display:block;min-width:0;flex:1}
+.axon-conversation-copy b{display:block;font-size:12px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.axon-conversation-copy small{display:block;margin-top:4px;color:var(--muted);font-size:10px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.axon-conversation-copy em{display:block;margin-top:5px;color:#786D63;font-style:normal;font-size:9px}
+.axon-conversation-no-results{padding:18px 8px;color:var(--muted);text-align:center;font-size:11px}
+.axon-conversation-thread{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:13px;background:#15100D;padding:15px}
+.axon-conversation-thread-head{display:flex;align-items:center;gap:11px;padding:2px 2px 14px;border-bottom:1px solid var(--line)}
+.axon-conversation-thread-head>div{display:grid;gap:4px;min-width:0}.axon-conversation-thread-head b{font-size:14px}.axon-conversation-thread-head small{color:var(--muted);font-size:10px;line-height:1.4}
+.axon-conversation-guidance{display:grid;gap:4px;padding:11px 13px;margin:12px 0;border:1px solid #16D2A62B;background:#16D2A609;border-radius:10px}
+.axon-conversation-guidance b{color:#A9E8D5;font-size:11px}.axon-conversation-guidance span{color:var(--muted);font-size:10px;line-height:1.55}
+.axon-agency-message-list{flex:1;min-height:180px;max-height:410px;overflow:auto;padding:7px 2px 16px}
+.axon-agency-message-form{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:13px}
+.axon-agency-message-form>label{font-size:11px;color:#D7C9BA;font-weight:750}
+.axon-agency-message-form textarea{min-height:90px}
+.axon-message-composer-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.axon-message-composer-footer small{color:var(--muted);font-size:10px;line-height:1.5}
+.agency-message small{display:block;font-size:10px;color:var(--muted)}
+.agency-message.from-staff small{color:#E5B78D}
+@media(max-width:900px){.axon-conversation-workspace{grid-template-columns:1fr}.axon-conversation-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:220px}.axon-conversation-thread{min-height:420px}}
+@media(max-width:760px){.axon-conversation-list{grid-template-columns:1fr;max-height:250px}.axon-conversation-workspace{gap:12px}.axon-conversation-thread{padding:12px}.axon-message-composer-footer{align-items:stretch;flex-direction:column}.axon-message-composer-footer button{align-self:flex-end}.axon-conversation-thread-head small{font-size:9px}}
 `;
