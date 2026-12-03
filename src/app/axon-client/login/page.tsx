@@ -10,7 +10,7 @@ type View =
   | "login"
   | "signup"
   | "recovery"
-  | "request-access"
+  | "activate-client"
   | "new-password"
   | "setup"
   | "confirmation";
@@ -62,36 +62,42 @@ export default function AxonClientLoginPage() {
       );
     }
 
-    // createBrowserClient uses PKCE and exchanges the ?code= callback
-    // automatically. getSession waits for that initialization to finish.
+    // Supabase's browser client exchanges the confirmation code automatically.
     supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!active) return;
 
       if (sessionError) {
         setError(sessionError.message);
-        if (firstAccessLink) setView("request-access");
+        if (firstAccessLink) setView("activate-client");
         return;
       }
 
       if (firstAccessLink) {
-        setFirstAccess(true);
-        const verifiedFirstAccess =
-          hasPkceCallback ||
-          window.sessionStorage.getItem("axon-client:first-access") === "1";
+        setFirstAccess(false);
 
-        if (data.session && verifiedFirstAccess) {
-          if (hasPkceCallback) {
-            window.sessionStorage.setItem("axon-client:first-access", "1");
-          }
-          setView("new-password");
-        } else {
-          // Never let an already signed-in agency account become the client's
-          // first-access session just because the activation URL was opened.
-          if (data.session) {
-            await supabase.auth.signOut();
-          }
+        if (data.session && hasPkceCallback) {
           window.sessionStorage.removeItem("axon-client:first-access");
-          setView("request-access");
+          const url = new URL(window.location.href);
+          url.searchParams.delete("first_access");
+          window.history.replaceState({}, "", url.pathname + (url.search ? url.search : ""));
+
+          try {
+            await identifyAccess();
+          } catch (cause) {
+            if (active) {
+              setView("login");
+              setError(
+                cause instanceof Error
+                  ? cause.message
+                  : "Não foi possível abrir o portal da empresa."
+              );
+            }
+          }
+        } else {
+          // One form for email + password; confirmation uses Supabase's
+          // existing default Confirm Signup email template.
+          window.sessionStorage.removeItem("axon-client:first-access");
+          setView("activate-client");
         }
         return;
       }
@@ -117,7 +123,7 @@ export default function AxonClientLoginPage() {
           );
         }
       });
-    });
+    });;
 
     return () => {
       active = false;
@@ -247,33 +253,52 @@ export default function AxonClientLoginPage() {
     }
   }
 
-  async function handleRequestFirstAccess(event: FormEvent<HTMLFormElement>) {
+  async function handleActivateClient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearFeedback();
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (password.length < 8) {
+      setError("Crie uma senha com pelo menos 8 caracteres.");
+      return;
+    }
+
     setBusy(true);
 
     try {
-      const { error: otpError } = await supabase.auth.signInWithOtp({
-        email: email.trim().toLowerCase(),
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
         options: {
-          // The client requests this from their own browser, keeping the PKCE
-          // verifier on the same device that will open the email link.
-          shouldCreateUser: true,
+          data: { full_name: fullName.trim() || cleanEmail.split("@")[0] },
           emailRedirectTo: `${window.location.origin}/axon-client/login?first_access=1`
         }
       });
 
-      if (otpError) throw otpError;
+      if (signUpError) throw signUpError;
+
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setView("login");
+        setPassword("");
+        setError("Este e-mail já possui uma conta. Entre com a senha que você já cadastrou.");
+        return;
+      }
+
+      if (data.session) {
+        setFirstAccess(false);
+        await identifyAccess();
+        return;
+      }
 
       setView("confirmation");
       setNotice(
-        "Enviamos um link seguro para seu e-mail. Abra a mensagem neste mesmo navegador/dispositivo para concluir a ativação do portal."
+        "Conta criada. Enviamos uma confirmação para seu e-mail. Abra o link recebido para entrar diretamente no portal."
       );
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Não foi possível enviar o link de acesso."
+          : "Não foi possível criar seu acesso."
       );
     } finally {
       setBusy(false);
@@ -569,15 +594,15 @@ export default function AxonClientLoginPage() {
           </>
         )}
 
-        {view === "request-access" && (
+        {view === "activate-client" && (
           <>
             <h1>Ative seu portal.</h1>
 
             <p className="auth-description">
-              Informe o mesmo e-mail cadastrado pela agência. Enviaremos um link seguro para confirmar seu acesso e criar sua senha.
+              Confirme o e-mail cadastrado pela agência e escolha uma senha. Depois, você terá acesso direto ao seu portal.
             </p>
 
-            <form onSubmit={handleRequestFirstAccess} className="auth-form">
+            <form onSubmit={handleActivateClient} className="auth-form">
               <label>
                 E-mail cadastrado
                 <input
@@ -590,14 +615,27 @@ export default function AxonClientLoginPage() {
                 />
               </label>
 
+              <label>
+                Crie sua senha
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Mínimo de 8 caracteres"
+                />
+              </label>
+
               <button className="auth-submit" disabled={busy}>
-                {busy ? "Enviando link seguro…" : "Enviar link de acesso"}
+                {busy ? "Criando seu acesso…" : "Criar acesso ao portal"}
                 <span>↗</span>
               </button>
             </form>
 
             <div className="auth-invite-note">
-              Abra o link recebido no mesmo navegador em que solicitou o acesso. Isso protege a confirmação da sua conta.
+              Você receberá uma confirmação por e-mail. Depois de confirmá-la, o portal abrirá automaticamente.
             </div>
           </>
         )}
