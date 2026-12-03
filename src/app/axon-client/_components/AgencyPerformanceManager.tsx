@@ -31,6 +31,18 @@ function sourceLabel(source: string) {
   return ({ meta_ads: "Meta Ads", google_ads: "Google Ads", manual: "Registro manual", other: "Outra origem" } as Record<string, string>)[source] || source;
 }
 
+function accountRollupSnapshots(snapshots: Snapshot[]) {
+  const groups = new Map<string, Snapshot[]>();
+  snapshots.forEach((item) => {
+    const key = [item.source, item.period_start, item.period_end].join("|");
+    groups.set(key, [...(groups.get(key) || []), item]);
+  });
+  return Array.from(groups.values()).flatMap((group) => {
+    const accountRows = group.filter((item) => item.campaign_id == null);
+    return accountRows.length > 0 ? accountRows : group;
+  });
+}
+
 export default function AgencyPerformanceManager({
   agencyId, clients, campaigns
 }: {
@@ -145,9 +157,10 @@ export default function AgencyPerformanceManager({
     } finally { setSaving(false); }
   }
 
-  const currentMonthSnapshots = snapshots.filter((item) => item.period_start <= localDate() && item.period_end >= monthStart());
-  const totalSpend = currentMonthSnapshots.reduce((sum, item) => sum + Number(item.spend || 0), 0);
-  const totalLeads = currentMonthSnapshots.reduce((sum, item) => sum + Number(item.leads || 0), 0);
+  const currentMonthSnapshots = snapshots.filter((item) => item.period_start >= monthStart() && item.period_end <= localDate());
+  const monthRollupSnapshots = accountRollupSnapshots(currentMonthSnapshots);
+  const totalSpend = monthRollupSnapshots.reduce((sum, item) => sum + Number(item.spend || 0), 0);
+  const totalLeads = monthRollupSnapshots.reduce((sum, item) => sum + Number(item.leads || 0), 0);
 
   return (
     <section className="axon-performance-manager">
