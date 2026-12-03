@@ -243,19 +243,44 @@ export default function AgencyDashboard({
   }
 
   async function copyClientAccessLink(client: ClientRow) {
-    const accessUrl = new URL("/axon-client/login", window.location.origin);
-    accessUrl.searchParams.set("first_access", "1");
-    if (client.email) accessUrl.searchParams.set("email", client.email);
-    const accessLink = accessUrl.toString();
+    setSaving(true);
+    setError("");
+    setNotice("");
 
     try {
-      await navigator.clipboard.writeText(accessLink);
-      setError("");
-      setNotice(
-        `Link de ativação copiado com o e-mail de ${client.company_name || client.name} já preenchido. Envie ao contato para criar a senha e confirmar o acesso.`
+      const { data, error: inviteError } = await supabase.functions.invoke(
+        "axon-client-invites",
+        {
+          body: {
+            action: "issue",
+            client_id: client.id
+          }
+        }
       );
-    } catch {
-      setError("Não foi possível copiar automaticamente. Use este link de ativação: " + accessLink);
+
+      if (inviteError) throw inviteError;
+      if (!data?.ok || !data.link) {
+        const messages: Record<string, string> = {
+          missing_email: "Cadastre um e-mail para este cliente antes de gerar o convite.",
+          already_linked: "Este cliente já possui um acesso vinculado ao portal.",
+          client_inactive: "Ative o cadastro do cliente antes de enviar o convite.",
+          not_authorized: "Sua conta não tem permissão para gerar este convite."
+        };
+        throw new Error(messages[data?.code] || "Não foi possível gerar o convite individual.");
+      }
+
+      try {
+        await navigator.clipboard.writeText(data.link);
+        setNotice(
+          `Convite individual de ${client.company_name || client.name} copiado. O link vale por 48 horas, pode ser usado uma única vez e já permite criar a senha sem confirmação por e-mail.`
+        );
+      } catch {
+        setError("Não foi possível copiar automaticamente. Use este link: " + data.link);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível gerar o convite.");
+    } finally {
+      setSaving(false);
     }
   }
 
