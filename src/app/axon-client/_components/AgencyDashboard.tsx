@@ -220,7 +220,7 @@ export default function AgencyDashboard({
           email,
           phone: form.phone.trim() || null,
           company_logo_url: logoUrl || null,
-          status: "onboarding",
+          status: "active",
           created_by: authData.user.id
         })
         .select("id,name,company_name,email,phone,status,created_at")
