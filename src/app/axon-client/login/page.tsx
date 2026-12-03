@@ -263,7 +263,7 @@ export default function AxonClientLoginPage() {
     clearFeedback();
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanCode = inviteCode.trim().replace(/\\s/g, "");
+    const cleanCode = inviteCode.trim().replaceAll(" ", "").replaceAll("-", "");
 
     if (!cleanEmail || cleanCode.length < 6) {
       setError("Informe o e-mail do convite e o código recebido por e-mail.");
@@ -625,7 +625,7 @@ export default function AxonClientLoginPage() {
                   maxLength={8}
                   required
                   value={inviteCode}
-                  onChange={(event) => setInviteCode(event.target.value.replace(/\\D/g, "").slice(0, 8))}
+                  onChange={(event) => setInviteCode(event.target.value.replaceAll(" ", "").replaceAll("-", "").slice(0, 8))}
                   placeholder="Digite o código recebido"
                 />
               </label>
