@@ -10,6 +10,7 @@ type View =
   | "login"
   | "signup"
   | "recovery"
+  | "request-access"
   | "new-password"
   | "setup"
   | "confirmation";
@@ -35,7 +36,7 @@ export default function AxonClientLoginPage() {
     const firstAccessLink = params.get("first_access") === "1";
     const recoveryLink =
       window.location.hash.includes("type=recovery") ||
-      window.location.search.includes("type=recovery");
+      params.get("type") === "recovery";
     const inviteError = params.get("invite_error");
     const invitedEmail = params.get("email");
     if (invitedEmail) setEmail(invitedEmail.trim().toLowerCase());
@@ -55,84 +56,51 @@ export default function AxonClientLoginPage() {
       );
     }
 
-    async function initializeSession() {
-      try {
-        // Supabase's default email template redirects with session tokens in
-        // the URL fragment. Read them before getSession(), then persist them
-        // in the browser auth storage.
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-        const accessToken = hashParams.get("access_token");
-        const refreshToken = hashParams.get("refresh_token");
+    // createBrowserClient uses PKCE and exchanges the ?code= callback
+    // automatically. getSession waits for that initialization to finish.
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
 
-        if (accessToken && refreshToken) {
-          const { error: setSessionError } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken
-          });
+      if (sessionError) {
+        setError(sessionError.message);
+        if (firstAccessLink) setView("request-access");
+        return;
+      }
 
-          if (setSessionError) throw setSessionError;
-
-          // Remove credentials from the address bar after Supabase stores them.
-          window.history.replaceState(
-            {},
-            "",
-            window.location.pathname + window.location.search
-          );
+      if (firstAccessLink) {
+        setFirstAccess(true);
+        if (data.session) {
+          setView("new-password");
         } else {
-          const authError =
-            hashParams.get("error_description") || hashParams.get("error");
-          if (authError) {
-            throw new Error(decodeURIComponent(authError.replace(/\+/g, " ")));
-          }
+          // The customer must request their own sign-in link from this browser
+          // so the PKCE verifier is stored on the same device that opens it.
+          setView("request-access");
         }
+        return;
+      }
 
-        const { data, error: sessionError } = await supabase.auth.getSession();
-        if (!active) return;
-
-        if (sessionError) {
-          setError(sessionError.message);
-          return;
-        }
-
-        if (firstAccessLink) {
-          setFirstAccess(true);
-          if (data.session) {
-            setView("new-password");
-          } else {
-            setView("login");
-            setError(
-              "Não foi possível validar o link de acesso. Solicite um novo convite à agência e abra o link mais recente."
-            );
-          }
-          return;
-        }
-
-        if (recoveryLink) {
-          if (data.session) {
-            setView("new-password");
-          } else {
-            setView("login");
-            setError("O link de recuperação expirou ou já foi utilizado. Solicite outro.");
-          }
-          return;
-        }
-
-        if (!data.session) return;
-
-        await identifyAccess();
-      } catch (cause) {
-        if (active) {
+      if (recoveryLink) {
+        if (data.session) {
+          setView("new-password");
+        } else {
           setView("login");
+          setError("O link de recuperação expirou ou já foi utilizado. Solicite outro.");
+        }
+        return;
+      }
+
+      if (!data.session) return;
+
+      identifyAccess().catch((cause) => {
+        if (active) {
           setError(
             cause instanceof Error
               ? cause.message
-              : "Não foi possível confirmar seu acesso."
+              : "Não foi possível identificar seu acesso."
           );
         }
-      }
-    }
-
-    void initializeSession();
+      });
+    });
 
     return () => {
       active = false;
@@ -256,6 +224,39 @@ export default function AxonClientLoginPage() {
         cause instanceof Error
           ? cause.message
           : "Não foi possível criar sua conta."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequestFirstAccess(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    clearFeedback();
+    setBusy(true);
+
+    try {
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: email.trim().toLowerCase(),
+        options: {
+          // The client requests this from their own browser, keeping the PKCE
+          // verifier on the same device that will open the email link.
+          shouldCreateUser: true,
+          emailRedirectTo: `${window.location.origin}/axon-client/login?first_access=1`
+        }
+      });
+
+      if (otpError) throw otpError;
+
+      setView("confirmation");
+      setNotice(
+        "Enviamos um link seguro para seu e-mail. Abra a mensagem neste mesmo navegador/dispositivo para concluir a ativação do portal."
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível enviar o link de acesso."
       );
     } finally {
       setBusy(false);
@@ -545,6 +546,39 @@ export default function AxonClientLoginPage() {
               >
                 ← Voltar para o login
               </button>
+            </div>
+          </>
+        )}
+
+        {view === "request-access" && (
+          <>
+            <h1>Ative seu portal.</h1>
+
+            <p className="auth-description">
+              Informe o mesmo e-mail cadastrado pela agência. Enviaremos um link seguro para confirmar seu acesso e criar sua senha.
+            </p>
+
+            <form onSubmit={handleRequestFirstAccess} className="auth-form">
+              <label>
+                E-mail cadastrado
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="voce@empresa.com.br"
+                />
+              </label>
+
+              <button className="auth-submit" disabled={busy}>
+                {busy ? "Enviando link seguro…" : "Enviar link de acesso"}
+                <span>↗</span>
+              </button>
+            </form>
+
+            <div className="auth-invite-note">
+              Abra o link recebido no mesmo navegador em que solicitou o acesso. Isso protege a confirmação da sua conta.
             </div>
           </>
         )}
