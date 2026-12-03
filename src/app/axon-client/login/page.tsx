@@ -41,17 +41,6 @@ export default function AxonClientLoginPage() {
     if (firstAccessLink) {
       setFirstAccess(true);
       setView("new-password");
-
-      // Remove o indicador da URL para não solicitar senha novamente
-      // caso o cliente atualize a página após concluir o primeiro acesso.
-      params.delete("first_access");
-      const cleanQuery = params.toString();
-      const cleanUrl =
-        window.location.pathname +
-        (cleanQuery ? `?${cleanQuery}` : "") +
-        window.location.hash;
-
-      window.history.replaceState({}, "", cleanUrl);
     } else if (recoveryLink) {
       setView("new-password");
     }
@@ -247,6 +236,20 @@ export default function AxonClientLoginPage() {
       });
 
       if (updateError) throw updateError;
+
+      // Só remove o marcador de primeiro acesso depois que a senha foi salva.
+      if (firstAccess) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("first_access");
+        window.history.replaceState(
+          {},
+          "",
+          url.pathname +
+            (url.search ? url.search : "") +
+            url.hash
+        );
+        setFirstAccess(false);
+      }
 
       setNotice("Senha salva! Preparando seu acesso…");
 
