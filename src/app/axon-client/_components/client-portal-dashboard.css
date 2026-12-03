@@ -31,3 +31,34 @@
 @media(max-width:900px){.axon-client-portal .cp-main-grid{grid-template-columns:1fr}.axon-client-portal .cp-goals-grid{grid-template-columns:1fr 1fr}.axon-client-portal .cp-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.axon-client-portal .client-header{min-height:64px;padding:0 15px}.axon-client-portal .client-header-right{gap:10px}.axon-client-portal .client-secure{display:none}.axon-client-portal .client-page-content{padding:22px 15px}.axon-client-portal .client-hero{grid-template-columns:1fr;gap:18px;padding:21px}.axon-client-portal .client-company-identity{gap:13px}.axon-client-portal .client-company-identity>span,.axon-client-portal .client-company-identity img{width:58px;height:58px}.axon-client-portal .client-company-identity h1{font-size:21px}.axon-client-portal .client-hero-copy{border-left:0;border-top:1px solid #68472D;padding:15px 0 0}.axon-client-portal .client-hero-copy h2{font-size:20px}.axon-client-portal .client-tabs{padding:14px 0;margin-bottom:16px;gap:4px}.axon-client-portal .client-tabs button{height:38px;padding:0 11px;font-size:10px}.axon-client-portal .cp-toolbar{align-items:stretch;flex-direction:column}.axon-client-portal .cp-toolbar label{justify-content:space-between}.axon-client-portal .cp-toolbar select{min-width:145px}.axon-client-portal .cp-panel{padding:15px}.axon-client-portal .cp-section-heading{align-items:flex-start}.axon-client-portal .cp-section-heading h3{font-size:15px}.axon-client-portal .cp-campaign-grid{grid-template-columns:1fr}.axon-client-portal .cp-goals-grid{grid-template-columns:1fr}.axon-client-portal .cp-bar-column>small{font-size:8px}.axon-client-portal .cp-chip{display:none}.axon-client-portal .cp-message-form{flex-direction:column;align-items:stretch}.axon-client-portal .cp-message-form button{align-self:flex-end}.axon-client-portal .cp-message{width:92%}.axon-client-portal .client-footer{flex-direction:column;gap:5px}.axon-client-portal .cp-review-modal{padding:23px 17px}.axon-client-portal .cp-modal-actions{flex-direction:column-reverse}.axon-client-portal .cp-modal-actions button{width:100%}}
 @media(max-width:420px){.axon-client-portal .axon-brand-type strong{font-size:18px}.axon-client-portal .axon-brand-type small{font-size:8px}.axon-client-portal .cp-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.axon-client-portal .cp-metric{padding:13px}.axon-client-portal .cp-metric>strong{font-size:22px}.axon-client-portal .cp-metric-top{font-size:10px}.axon-client-portal .cp-bars{gap:5px}.axon-client-portal .cp-bar-track{width:min(100%,27px)}.axon-client-portal .cp-bar-column>small{font-size:7px}.axon-client-portal .cp-panel-heading{flex-direction:column}}
+
+
+/* Comunicação mais explícita para o cliente */
+.axon-client-portal .cp-contact-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:19px 21px;margin-top:18px;border:1px solid #654225;border-radius:15px;background:radial-gradient(ellipse at 100% 0%,#FF7A181C,transparent 48%),#1A1411}
+.axon-client-portal .cp-contact-icon{width:43px;height:43px;border-radius:12px;display:grid;place-items:center;background:#FF7A181A;color:#FFB16F;font-size:19px}
+.axon-client-portal .cp-contact-copy{min-width:0}.axon-client-portal .cp-contact-copy>span{font-size:9px;font-weight:800;letter-spacing:1.2px;color:#FFB16F}
+.axon-client-portal .cp-contact-copy h3{font-size:16px;font-weight:800;margin:5px 0}.axon-client-portal .cp-contact-copy p{font-size:11px;line-height:1.55;color:var(--muted);margin:0}.axon-client-portal .cp-contact-copy small{display:block;margin-top:6px;color:#80746A;font-size:9px}
+.axon-client-portal .cp-contact-card>button{white-space:nowrap}
+.axon-client-portal .cp-message-instructions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:17px}
+.axon-client-portal .cp-message-instructions>div{display:grid;gap:5px;padding:13px 14px;border:1px solid var(--line);border-radius:11px;background:#17110E}
+.axon-client-portal .cp-message-instructions b{font-size:11px;color:#F3E6D8}.axon-client-portal .cp-message-instructions span{font-size:10px;line-height:1.55;color:var(--muted)}
+.axon-client-portal .cp-message-instructions button{justify-self:start;border:0;background:transparent;color:#FFB16F;font-weight:750;font-size:10px;padding:3px 0;cursor:pointer}
+.axon-client-portal .cp-message-thread-label{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.axon-client-portal .cp-message-thread-label b{font-size:12px}.axon-client-portal .cp-message-thread-label span{color:var(--muted);font-size:9px}
+.axon-client-portal .cp-message-empty{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:25px 15px}
+.axon-client-portal .cp-message-empty>span{width:39px;height:39px;border-radius:12px;background:#FF7A181A;color:#FFB16F;display:grid;place-items:center;font-size:18px}
+.axon-client-portal .cp-message-empty b{font-size:14px}.axon-client-portal .cp-message-empty p{max-width:400px;color:var(--muted);font-size:11px;line-height:1.6;margin:0}.axon-client-portal .cp-message-empty small{color:#80746A;font-size:9px}
+.axon-client-portal .cp-message-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.axon-client-portal .cp-message-form>label{font-size:11px;font-weight:750;color:#E1D4C7}
+.axon-client-portal .cp-message-form-footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.axon-client-portal .cp-message-form-footer small{max-width:470px;font-size:9px;line-height:1.5;color:var(--muted)}
+.axon-client-portal .cp-message{width:min(84%,680px)}.axon-client-portal .cp-message>span{display:block}
+@media(max-width:700px){
+ .axon-client-portal .cp-contact-card{grid-template-columns:auto minmax(0,1fr);padding:15px;gap:11px}
+ .axon-client-portal .cp-contact-card>button{grid-column:1/-1;width:100%}
+ .axon-client-portal .cp-message-instructions{grid-template-columns:1fr}
+ .axon-client-portal .cp-message-thread-label{align-items:flex-start;flex-direction:column;gap:4px}
+ .axon-client-portal .cp-message-form-footer{align-items:stretch;flex-direction:column}
+ .axon-client-portal .cp-message-form-footer button{align-self:flex-end;max-width:100%;white-space:normal}
+ .axon-client-portal .cp-message{width:94%}
+}
