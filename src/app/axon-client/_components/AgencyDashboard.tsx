@@ -232,7 +232,7 @@ export default function AgencyDashboard({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/axon-client/login`,
+          emailRedirectTo: `${window.location.origin}/axon-client/login?first_access=1`,
           data: { full_name: form.contact.trim() }
         }
       });
