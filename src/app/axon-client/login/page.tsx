@@ -10,7 +10,6 @@ type View =
   | "login"
   | "signup"
   | "recovery"
-  | "verify-invite"
   | "new-password"
   | "setup"
   | "confirmation";
@@ -23,7 +22,6 @@ export default function AxonClientLoginPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
   const [agencyName, setAgencyName] = useState("Axon Agência");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,48 +55,84 @@ export default function AxonClientLoginPage() {
       );
     }
 
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!active) return;
+    async function initializeSession() {
+      try {
+        // Supabase's default email template redirects with session tokens in
+        // the URL fragment. Read them before getSession(), then persist them
+        // in the browser auth storage.
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
 
-      if (sessionError) {
-        setError(sessionError.message);
-        return;
-      }
+        if (accessToken && refreshToken) {
+          const { error: setSessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken
+          });
 
-      if (firstAccessLink) {
-        setFirstAccess(true);
-        if (data.session) {
-          setView("new-password");
+          if (setSessionError) throw setSessionError;
+
+          // Remove credentials from the address bar after Supabase stores them.
+          window.history.replaceState(
+            {},
+            "",
+            window.location.pathname + window.location.search
+          );
         } else {
-          // The email link only opens this screen. The customer enters the
-          // one-time code manually so mail security scanners cannot consume it.
-          setView("verify-invite");
+          const authError =
+            hashParams.get("error_description") || hashParams.get("error");
+          if (authError) {
+            throw new Error(decodeURIComponent(authError.replace(/\+/g, " ")));
+          }
         }
-        return;
-      }
 
-      if (recoveryLink) {
-        if (data.session) {
-          setView("new-password");
-        } else {
-          setView("login");
-          setError("O link de recuperação expirou ou já foi utilizado. Solicite outro.");
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (!active) return;
+
+        if (sessionError) {
+          setError(sessionError.message);
+          return;
         }
-        return;
-      }
 
-      if (!data.session) return;
+        if (firstAccessLink) {
+          setFirstAccess(true);
+          if (data.session) {
+            setView("new-password");
+          } else {
+            setView("login");
+            setError(
+              "Não foi possível validar o link de acesso. Solicite um novo convite à agência e abra o link mais recente."
+            );
+          }
+          return;
+        }
 
-      identifyAccess().catch((cause) => {
+        if (recoveryLink) {
+          if (data.session) {
+            setView("new-password");
+          } else {
+            setView("login");
+            setError("O link de recuperação expirou ou já foi utilizado. Solicite outro.");
+          }
+          return;
+        }
+
+        if (!data.session) return;
+
+        await identifyAccess();
+      } catch (cause) {
         if (active) {
+          setView("login");
           setError(
             cause instanceof Error
               ? cause.message
-              : "Não foi possível identificar seu acesso."
+              : "Não foi possível confirmar seu acesso."
           );
         }
-      });
-    });
+      }
+    }
+
+    void initializeSession();
 
     return () => {
       active = false;
@@ -258,47 +292,6 @@ export default function AxonClientLoginPage() {
     }
   }
 
-  async function handleVerifyInvite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    clearFeedback();
-
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanCode = inviteCode.trim().replaceAll(" ", "").replaceAll("-", "");
-
-    if (!cleanEmail || cleanCode.length < 6) {
-      setError("Informe o e-mail do convite e o código recebido por e-mail.");
-      return;
-    }
-
-    setBusy(true);
-
-    try {
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: cleanEmail,
-        token: cleanCode,
-        type: "email"
-      });
-
-      if (verifyError) throw verifyError;
-      if (!data.session) {
-        throw new Error("O código foi verificado, mas não foi possível iniciar sua sessão. Solicite um novo código à agência.");
-      }
-
-      setInviteCode("");
-      setFirstAccess(true);
-      setView("new-password");
-      setNotice("E-mail confirmado. Agora crie sua senha de acesso.");
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível confirmar o código. Confira os números e tente novamente."
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleUpdatePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearFeedback();
@@ -393,7 +386,6 @@ export default function AxonClientLoginPage() {
     await supabase.auth.signOut();
 
     setPassword("");
-    setInviteCode("");
     setFirstAccess(false);
     clearFeedback();
     setView("login");
@@ -594,46 +586,6 @@ export default function AxonClientLoginPage() {
                 ← Voltar para o login
               </button>
             </div>
-          </>
-        )}
-
-        {view === "verify-invite" && (
-          <>
-            <h1>Confirme seu e-mail.</h1>
-            <p className="auth-description">
-              Enviamos um código de uso único para o endereço informado no cadastro. Digite o e-mail e o código recebido para ativar seu acesso.
-            </p>
-            <form onSubmit={handleVerifyInvite} className="auth-form">
-              <label>
-                E-mail do convite
-                <input
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="voce@empresa.com.br"
-                />
-              </label>
-              <label>
-                Código de confirmação
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  minLength={6}
-                  maxLength={8}
-                  required
-                  value={inviteCode}
-                  onChange={(event) => setInviteCode(event.target.value.replaceAll(" ", "").replaceAll("-", "").slice(0, 8))}
-                  placeholder="Digite o código recebido"
-                />
-              </label>
-              <button className="auth-submit" disabled={busy}>
-                {busy ? "Confirmando e-mail…" : "Confirmar e continuar"}
-                <span>↗</span>
-              </button>
-            </form>
           </>
         )}
 
