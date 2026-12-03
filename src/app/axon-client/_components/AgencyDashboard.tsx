@@ -261,6 +261,44 @@ export default function AgencyDashboard({
     }
   }
 
+  async function resendClientInvite(client: ClientRow) {
+    if (!client.email) {
+      setNotice("Este cadastro não possui um e-mail de acesso.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const inviteResponse = await fetch("/api/axon-client/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: client.id,
+          email: client.email,
+          fullName: client.name
+        })
+      });
+      const invitePayload = await inviteResponse.json().catch(() => ({}));
+
+      if (!inviteResponse.ok) {
+        throw new Error(invitePayload.error || "Não foi possível reenviar o acesso.");
+      }
+
+      setNotice(`Novo link de acesso enviado para ${client.email}.`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível reenviar o acesso."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function createCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -502,7 +540,7 @@ export default function AgencyDashboard({
           {section === "clients" && (
             <section className="axon-panel">
               <div className="axon-panel-heading"><div><h2>Carteira de clientes</h2><p>{clients.length} empresas cadastradas neste workspace</p></div><input className="axon-search" placeholder="Buscar empresa ou e-mail" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-              {loading ? <div className="axon-empty">Carregando clientes…</div> : <ClientTable clients={filteredClients} />}
+              {loading ? <div className="axon-empty">Carregando clientes…</div> : <ClientTable clients={filteredClients} onResend={resendClientInvite} resending={saving} />}
             </section>
           )}
 
@@ -612,11 +650,21 @@ export default function AgencyDashboard({
   );
 }
 
-function ClientTable({ clients, onSelect }: { clients: ClientRow[]; onSelect?: () => void }) {
+function ClientTable({
+  clients,
+  onSelect,
+  onResend,
+  resending = false
+}: {
+  clients: ClientRow[];
+  onSelect?: () => void;
+  onResend?: (client: ClientRow) => void;
+  resending?: boolean;
+}) {
   if (!clients.length) return <div className="axon-empty">Nenhum cliente encontrado. Cadastre a primeira empresa para iniciar a carteira.</div>;
   return (
-    <div className="axon-table-wrap"><table className="axon-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>E-MAIL DE ACESSO</th><th>STATUS</th><th>CADASTRO</th>{onSelect && <th />}</tr></thead><tbody>
-      {clients.map((client) => <tr key={client.id}><td><div className="axon-company-cell"><span>{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span><b>{client.company_name || client.name}</b></div></td><td>{client.name}</td><td>{client.email || "—"}</td><td><span className={`axon-status ${client.status}`}>{statusLabel(client.status)}</span></td><td>{displayDate(client.created_at)}</td>{onSelect && <td><button className="axon-row-action" onClick={onSelect}>Abrir →</button></td>}</tr>)}
+    <div className="axon-table-wrap"><table className="axon-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>E-MAIL DE ACESSO</th><th>STATUS</th><th>CADASTRO</th>{(onSelect || onResend) && <th>AÇÕES</th>}</tr></thead><tbody>
+      {clients.map((client) => <tr key={client.id}><td><div className="axon-company-cell"><span>{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span><b>{client.company_name || client.name}</b></div></td><td>{client.name}</td><td>{client.email || "—"}</td><td><span className={`axon-status ${client.status}`}>{statusLabel(client.status)}</span></td><td>{displayDate(client.created_at)}</td>{(onSelect || onResend) && <td>{onSelect && <button className="axon-row-action" onClick={onSelect}>Abrir →</button>}{onResend && <button className="axon-row-action" disabled={resending || !client.email} onClick={() => onResend(client)}>{resending ? "Enviando…" : "Reenviar acesso ↗"}</button>}</td>}</tr>)}
     </tbody></table></div>
   );
 }
