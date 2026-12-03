@@ -120,6 +120,9 @@ export default function AgencyPerformanceManager({
         conversion_value: snapshotForm.revenue.trim() ? Number(snapshotForm.revenue) : null,
         currency: "BRL", notes: snapshotForm.notes.trim() || null, created_by: authData.user.id
       });
+      if (insertError?.code === "23505") {
+        throw new Error("Já existe um registro desta origem, campanha e período. Para evitar duplicidade, escolha outro intervalo.");
+      }
       if (insertError) throw insertError;
       setNotice("Resultados registrados e disponíveis no portal da empresa.");
       setSnapshotOpen(false);
