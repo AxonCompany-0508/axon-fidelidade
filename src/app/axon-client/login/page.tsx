@@ -17,12 +17,6 @@ type View =
 
 export default function AxonClientLoginPage() {
   const router = useRouter();
-  // Capture the PKCE callback before createBrowserClient processes ?code=.
-  const [hasPkceCallback] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).has("code")
-  );
   const supabase = useMemo(() => criarCliente(), []);
 
   const [view, setView] = useState<View>("login");
@@ -39,6 +33,7 @@ export default function AxonClientLoginPage() {
     let active = true;
 
     const params = new URLSearchParams(window.location.search);
+    const hasPkceCallback = params.has("code");
     const firstAccessLink = params.get("first_access") === "1";
     const recoveryLink =
       window.location.hash.includes("type=recovery") ||
@@ -295,11 +290,17 @@ export default function AxonClientLoginPage() {
         "Conta criada. Enviamos uma confirmação para seu e-mail. Abra o link recebido para entrar diretamente no portal."
       );
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível criar seu acesso."
-      );
+      const message = cause instanceof Error ? cause.message : "";
+      const alreadyRegistered =
+        /already registered|already exists|user exists/i.test(message);
+
+      if (alreadyRegistered) {
+        setView("login");
+        setPassword("");
+        setError("Este e-mail já possui uma conta. Entre com a senha que você já cadastrou.");
+      } else {
+        setError(message || "Não foi possível criar seu acesso.");
+      }
     } finally {
       setBusy(false);
     }
@@ -636,6 +637,20 @@ export default function AxonClientLoginPage() {
 
             <div className="auth-invite-note">
               Você receberá uma confirmação por e-mail. Depois de confirmá-la, o portal abrirá automaticamente.
+            </div>
+
+            <div className="auth-switch">
+              Já possui uma conta?{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  clearFeedback();
+                  setPassword("");
+                  setView("login");
+                }}
+              >
+                Entrar com minha senha
+              </button>
             </div>
           </>
         )}
