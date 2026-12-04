@@ -31,6 +31,7 @@ export default async function AxonClientHome() {
         <AgencyDashboard
           agencyId={agency.id}
           agencyName={agency.name}
+          userId={user.id}
           userName={user.user_metadata?.full_name || user.email || "Equipe Axon"}
           role={membership.role}
         />

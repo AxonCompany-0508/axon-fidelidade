@@ -1,8 +1,10 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
+import NotificationCenter from "./NotificationCenter";
+import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 import "./client-portal-dashboard.css";
 
 type ClientProfile = { id: string; agency_id: string; name: string; company_name: string | null; email: string | null; phone: string | null; company_logo_url: string | null };
@@ -101,6 +103,12 @@ export default function ClientPortalDashboard({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    const allowed: Tab[] = ["overview", "performance", "campaigns", "deliveries", "messages"];
+    if (requested && allowed.includes(requested as Tab)) setTab(requested as Tab);
+  }, []);
+
   const companyName = profile.company_name?.trim() || profile.name;
   const latestMessage = messages[messages.length - 1] || null;
   const pending = deliveries.filter((item) => item.approval_status === "pending");
@@ -194,6 +202,7 @@ export default function ClientPortalDashboard({
       setError(reviewError.message);
     } else {
       setDeliveries((current) => current.map((item) => item.id === reviewingId ? { ...item, approval_status: reviewMode, client_comment: reviewComment.trim() || null } : item));
+      await dispatchAxonClientNotification(supabase, "delivery_reviewed", reviewingId);
       setNotice(reviewMode === "approved" ? "Entrega aprovada. A equipe da agência já pode seguir." : "Sua solicitação de ajuste foi enviada à equipe.");
       setReviewingId(""); setReviewComment("");
     }
@@ -212,6 +221,7 @@ export default function ClientPortalDashboard({
     else if (created) {
       setMessages((current) => [...current, created as Message]);
       setMessageText("");
+      await dispatchAxonClientNotification(supabase, "message_received", created.id);
       setNotice("Mensagem enviada. A equipe da agência poderá responder por este mesmo canal.");
     }
     setBusy(false);
@@ -235,7 +245,7 @@ export default function ClientPortalDashboard({
 
   return (
     <div className="axon-client-portal">
-      <header className="client-header"><AxonClientBrand subtitle="PORTAL DO CLIENTE" /><div className="client-header-right"><span className="client-secure"><i /> Área privada</span><button onClick={signOut}>Sair</button></div></header>
+      <header className="client-header"><AxonClientBrand subtitle="PORTAL DO CLIENTE" /><div className="client-header-right"><NotificationCenter userId={userId} /><span className="client-secure"><i /> Área privada</span><button onClick={signOut}>Sair</button></div></header>
       <main className="client-page-content">
         <section className="client-hero">
           <div className="client-company-identity">

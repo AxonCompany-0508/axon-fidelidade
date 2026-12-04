@@ -1,0 +1,52 @@
+.axon-notification-root{position:relative;display:inline-flex;align-items:center;z-index:20}
+.axon-notification-bell{position:relative;width:38px;height:38px;border:1px solid var(--line,#362B24);border-radius:11px;display:grid;place-items:center;background:#1A1411;color:var(--text,#FBF6EF);cursor:pointer;transition:border-color .16s,background .16s}
+.axon-notification-bell:hover,.axon-notification-bell.is-open{border-color:#FF7A1877;background:#FF7A1814}
+.axon-notification-bell svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.axon-notification-count{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:#FF7A18;color:#1B1008;font:800 10px/18px Inter,system-ui,sans-serif;text-align:center;border:2px solid #100C09}
+.axon-notification-popover{position:absolute;top:calc(100% + 12px);right:0;width:min(390px,calc(100vw - 28px));max-height:min(740px,calc(100vh - 105px));overflow:auto;border:1px solid #4A382B;border-radius:17px;background:#17110E;color:#FBF6EF;box-shadow:0 24px 80px #000B;padding:16px;z-index:100;overscroll-behavior:contain}
+.axon-notification-popover-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:2px 2px 14px}
+.axon-notification-popover-head>div>span{font-size:9px;font-weight:800;letter-spacing:1.5px;color:#FF9A4D}
+.axon-notification-popover-head h3{font:800 21px/1.15 "Bricolage Grotesque",Inter,sans-serif;margin:5px 0 0}
+.axon-notification-popover-head>button,.axon-notification-footer>button{border:0;background:transparent;color:#FFB16F;font-size:10px;font-weight:700;cursor:pointer;padding:5px 0}
+.axon-notification-push{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #16D2A632;border-radius:12px;background:#16D2A60A}
+.axon-notification-push-copy{display:grid;gap:4px;min-width:0}
+.axon-notification-push-copy b{font-size:12px}
+.axon-notification-push-copy span{font-size:10px;line-height:1.5;color:#A79A8E}
+.axon-push-primary,.axon-push-secondary{min-height:34px;padding:0 11px;white-space:nowrap;border-radius:9px;font-size:10px;font-weight:800;cursor:pointer}
+.axon-push-primary{background:#FF7A18;color:#1B1008;border:1px solid #FF9A4D}
+.axon-push-secondary{background:transparent;color:#B9E9D8;border:1px solid #16D2A655}
+.axon-push-primary:disabled,.axon-push-secondary:disabled{opacity:.5;cursor:wait}
+.axon-notification-error,.axon-notification-success{font-size:10px;line-height:1.55;padding:9px 10px;margin:9px 0 0;border-radius:9px}
+.axon-notification-error{background:#E04A3F14;border:1px solid #E04A3F55;color:#FFB2AB}
+.axon-notification-success{background:#16D2A610;border:1px solid #16D2A644;color:#9BE8D2}
+.axon-notification-preferences{margin-top:15px;padding:13px;border:1px solid #362B24;border-radius:12px;background:#120E0B}
+.axon-notification-section-title{display:grid;gap:3px;margin-bottom:8px}
+.axon-notification-section-title b,.axon-notification-list-head b{font-size:12px}
+.axon-notification-section-title span,.axon-notification-list-head span{font-size:10px;color:#807369}
+.axon-notification-preferences label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #30251E;cursor:pointer}
+.axon-notification-preferences label>span{display:grid;gap:3px}
+.axon-notification-preferences label b{font-size:11px;font-weight:700}
+.axon-notification-preferences label small{font-size:9px;color:#A79A8E;line-height:1.4}
+.axon-notification-preferences input{width:17px;height:17px;accent-color:#16D2A6;flex:0 0 auto}
+.axon-notification-list-head{display:flex;justify-content:space-between;align-items:center;margin:16px 2px 7px}
+.axon-notification-list{display:grid;gap:5px}
+.axon-notification-item{width:100%;display:flex;align-items:flex-start;gap:10px;text-align:left;padding:11px 9px;border:1px solid transparent;border-radius:10px;background:transparent;color:#FBF6EF;cursor:pointer}
+.axon-notification-item:hover{background:#FFFFFF07;border-color:#45372B}
+.axon-notification-item.is-unread{background:#FF7A180C;border-color:#FF7A182B}
+.axon-notification-item-icon{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:9px;background:#FF7A1818;color:#FFB16F;font-size:15px}
+.axon-notification-item-copy{display:grid;gap:4px;min-width:0;flex:1}
+.axon-notification-item-copy b{font-size:11px;line-height:1.4}
+.axon-notification-item-copy small{font-size:10px;line-height:1.45;color:#B8AA9D}
+.axon-notification-item-copy em{font-size:9px;font-style:normal;color:#807369}
+.axon-notification-item>i{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#16D2A6;margin-top:5px}
+.axon-notification-empty{display:grid;gap:5px;text-align:center;padding:22px 12px;color:#A79A8E;font-size:11px}
+.axon-notification-empty b{color:#E9DFD4}
+.axon-notification-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 2px 0;border-top:1px solid #30251E}
+.axon-notification-footer span{color:#807369;font-size:9px;line-height:1.4}
+@media(max-width:760px){.axon-notification-popover{position:fixed;top:calc(env(safe-area-inset-top) + 68px);right:12px;max-height:calc(100dvh - 90px);z-index:1000}}
+@media(prefers-reduced-motion:reduce){.axon-notification-bell{transition:none}}
+
+.axon-notification-push-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.axon-push-quiet{min-height:32px;padding:0 6px;border:0;background:transparent;color:#A79A8E;font-size:9px;cursor:pointer}
+.axon-push-quiet:hover{color:#FBF6EF}
+@media(max-width:390px){.axon-notification-push-actions{flex-direction:column;align-items:stretch}.axon-push-secondary,.axon-push-quiet{width:100%}}

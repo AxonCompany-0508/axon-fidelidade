@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
+import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 
 type ClientOption = { id: string; name: string; company_name: string | null };
 type CampaignOption = { id: string; client_id: string; name: string };
@@ -111,7 +112,7 @@ export default function AgencyPerformanceManager({
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
-      const { error: insertError } = await supabase.from("axon_client_performance_snapshots").insert({
+      const { data: created, error: insertError } = await supabase.from("axon_client_performance_snapshots").insert({
         agency_id: agencyId, client_id: snapshotForm.clientId, campaign_id: snapshotForm.campaignId || null,
         source: snapshotForm.source, period_start: snapshotForm.periodStart, period_end: snapshotForm.periodEnd,
         spend: Number(snapshotForm.spend || 0), impressions: Number(snapshotForm.impressions || 0),
@@ -119,11 +120,12 @@ export default function AgencyPerformanceManager({
         leads: Number(snapshotForm.leads || 0), conversions: Number(snapshotForm.conversions || 0),
         conversion_value: snapshotForm.revenue.trim() ? Number(snapshotForm.revenue) : null,
         currency: "BRL", notes: snapshotForm.notes.trim() || null, created_by: authData.user.id
-      });
+      }).select("id").single();
       if (insertError?.code === "23505") {
         throw new Error("Já existe um registro desta origem, campanha e período. Para evitar duplicidade, escolha outro intervalo.");
       }
       if (insertError) throw insertError;
+      if (created?.id) await dispatchAxonClientNotification(supabase, "report_published", created.id);
       setNotice("Resultados registrados e disponíveis no portal da empresa.");
       setSnapshotOpen(false);
       setSnapshotForm({ clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(), spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "", notes: "" });

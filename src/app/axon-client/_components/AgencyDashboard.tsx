@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import AgencyPerformanceManager from "./AgencyPerformanceManager";
+import NotificationCenter from "./NotificationCenter";
+import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 
 type Section = "overview" | "clients" | "campaigns" | "performance" | "deliveries" | "messages";
 type ClientRow = {
@@ -78,11 +80,13 @@ function statusLabel(value: string) {
 export default function AgencyDashboard({
   agencyId,
   agencyName,
+  userId,
   userName,
   role
 }: {
   agencyId: string;
   agencyName: string;
+  userId: string;
   userName: string;
   role: string;
 }) {
@@ -185,6 +189,12 @@ export default function AgencyDashboard({
       active = false;
     };
   }, [loadData, supabase]);
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("section");
+    const allowed: Section[] = ["overview", "clients", "campaigns", "performance", "deliveries", "messages"];
+    if (requested && allowed.includes(requested as Section)) setSection(requested as Section);
+  }, []);
 
   const filteredClients = clients.filter((client) =>
     `${client.company_name || client.name} ${client.name} ${client.email || ""}`
@@ -354,7 +364,7 @@ export default function AgencyDashboard({
       if (fileUrl && new URL(fileUrl).protocol !== "https:") {
         throw new Error("O link do material precisa utilizar HTTPS.");
       }
-      const { error: insertError } = await supabase.from("axon_client_deliveries").insert({
+      const { data: created, error: insertError } = await supabase.from("axon_client_deliveries").insert({
         agency_id: agencyId,
         client_id: deliveryForm.clientId,
         title: deliveryForm.title.trim(),
@@ -362,8 +372,9 @@ export default function AgencyDashboard({
         file_url: fileUrl || null,
         approval_status: "pending",
         submitted_by: authData.user.id
-      });
+      }).select("id").single();
       if (insertError) throw insertError;
+      if (created?.id) await dispatchAxonClientNotification(supabase, "delivery_submitted", created.id);
       setDeliveryModalOpen(false);
       setDeliveryForm({ clientId: "", title: "", description: "", fileUrl: "" });
       setNotice("Entrega enviada ao portal do cliente e aguardando aprovação.");
@@ -400,6 +411,7 @@ export default function AgencyDashboard({
       if (insertError) throw insertError;
       setMessages((current) => [...current, created as MessageRow]);
       setMessageText("");
+      await dispatchAxonClientNotification(supabase, "message_received", created.id);
       setNotice(`Resposta enviada para ${clientName(selectedMessageClientId)}. Ela ficará disponível no portal da empresa.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível enviar a mensagem.");
@@ -497,7 +509,7 @@ export default function AgencyDashboard({
       <main className="agency-main">
         <header className="agency-topbar">
           <div className="agency-breadcrumb"><span>Axon Client</span><b>/</b><strong>{nav.find((item) => item.id === section)?.label}</strong></div>
-          <div className="agency-topbar-right"><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{userName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span></div>
+          <div className="agency-topbar-right"><NotificationCenter userId={userId} /><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{userName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span></div>
         </header>
 
         <div className="agency-content">
