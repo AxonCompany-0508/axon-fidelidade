@@ -4,10 +4,11 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import AgencyPerformanceManager from "./AgencyPerformanceManager";
+import AgencyAdsIntegrations from "./AgencyAdsIntegrations";
 import NotificationCenter from "./NotificationCenter";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 
-type Section = "overview" | "clients" | "campaigns" | "performance" | "deliveries" | "messages";
+type Section = "overview" | "clients" | "campaigns" | "performance" | "integrations" | "deliveries" | "messages";
 type ClientRow = {
   id: string;
   name: string;
@@ -51,6 +52,7 @@ const nav: { id: Section; label: string; icon: string }[] = [
   { id: "clients", label: "Clientes", icon: "◎" },
   { id: "campaigns", label: "Campanhas", icon: "◈" },
   { id: "performance", label: "Performance", icon: "↗" },
+  { id: "integrations", label: "Integrações", icon: "⛓" },
   { id: "deliveries", label: "Entregas", icon: "↗" },
   { id: "messages", label: "Mensagens", icon: "✉" }
 ];
@@ -192,7 +194,7 @@ export default function AgencyDashboard({
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("section");
-    const allowed: Section[] = ["overview", "clients", "campaigns", "performance", "deliveries", "messages"];
+    const allowed: Section[] = ["overview", "clients", "campaigns", "performance", "integrations", "deliveries", "messages"];
     if (requested && allowed.includes(requested as Section)) setSection(requested as Section);
   }, []);
 
@@ -484,7 +486,7 @@ export default function AgencyDashboard({
         </div>
         <div className="agency-nav-label">GESTÃO DA AGÊNCIA</div>
         <nav className="agency-nav" aria-label="Navegação principal">
-          {nav.map((item) => (
+          {nav.filter((item) => item.id !== "integrations" || role === "owner" || role === "admin").map((item) => (
             <button
               key={item.id}
               className={section === item.id ? "active" : ""}
@@ -517,7 +519,7 @@ export default function AgencyDashboard({
             <div>
               <span className="axon-eyebrow">{agencyName.toUpperCase()}</span>
               <h1>{section === "overview" ? "Visão geral" : nav.find((item) => item.id === section)?.label}</h1>
-              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "performance" ? "Registre indicadores, acompanhe o histórico e defina metas para cada empresa." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : "Converse com cada empresa pelo canal privado do portal."}</p>
+              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "performance" ? "Registre indicadores, acompanhe o histórico e defina metas para cada empresa." : section === "integrations" ? "Conecte as contas de anúncios da Axon e automatize a atualização dos resultados." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : "Converse com cada empresa pelo canal privado do portal."}</p>
             </div>
             {(section === "overview" || section === "clients") && (
               <button className="axon-primary-button" onClick={() => setModalOpen(true)}>＋ Adicionar cliente</button>
@@ -575,6 +577,8 @@ export default function AgencyDashboard({
           )}
 
           {section === "performance" && <AgencyPerformanceManager agencyId={agencyId} clients={clients} campaigns={campaigns} />}
+
+          {section === "integrations" && <AgencyAdsIntegrations agencyId={agencyId} clients={clients} />}
 
           {section === "deliveries" && (
             <section className="axon-panel"><div className="axon-panel-heading"><div><h2>Central de entregas</h2><p>Aprovações e materiais enviados aos clientes</p></div></div>
