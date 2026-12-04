@@ -182,16 +182,12 @@ async function getAppCredentials(admin: ReturnType<typeof createClient>, platfor
   const config = data as Json | null;
   const clientId = typeof config?.client_id === "string" ? config.client_id : "";
   const clientSecret = typeof config?.client_secret === "string" ? config.client_secret : "";
-  const developerToken = typeof config?.developer_token === "string" ? config.developer_token : "";
   if (!clientId || !clientSecret) {
     throw new Error(platform === "meta_ads"
       ? "A integração Meta precisa das credenciais do aplicativo da Axon no Supabase Vault."
       : "A integração Google Ads precisa do OAuth Client ID e Client Secret no Supabase Vault.");
   }
-  if (platform === "google_ads" && !developerToken) {
-    throw new Error("A integração Google Ads também precisa do Developer Token no Supabase Vault.");
-  }
-  return { clientId, clientSecret, developerToken };
+  return { clientId, clientSecret };
 }
 
 async function createOAuthUrl(admin: ReturnType<typeof createClient>, agencyId: string, userId: string, platform: Platform, supabaseUrl: string) {
@@ -411,7 +407,6 @@ async function refreshGoogleToken(admin: ReturnType<typeof createClient>, connec
 
 async function googleAdsSearch(
   accessToken: string,
-  developerToken: string,
   customerId: string,
   query: string,
   loginCustomerId?: string | null
@@ -420,7 +415,6 @@ async function googleAdsSearch(
   if (!/^\d{6,12}$/.test(cleanCustomerId)) throw new Error("ID da conta Google Ads inválido.");
   const headers = new Headers({
     Authorization: "Bearer " + accessToken,
-    "developer-token": developerToken,
     "Content-Type": "application/json"
   });
   const cleanLoginId = loginCustomerId ? cleanAccountId(loginCustomerId) : "";
@@ -465,9 +459,8 @@ async function listProviderAccounts(
     }));
   }
 
-  const { developerToken } = await getAppCredentials(admin, "google_ads");
   const response = await readJson(await fetch("https://googleads.googleapis.com/" + GOOGLE_VERSION + "/customers:listAccessibleCustomers", {
-    headers: { Authorization: "Bearer " + token, "developer-token": developerToken }
+    headers: { Authorization: "Bearer " + token }
   }));
   const resourceNames = Array.isArray(response.resourceNames) ? response.resourceNames as string[] : [];
   const accounts = new Map<string, Json>();
@@ -477,7 +470,6 @@ async function listProviderAccounts(
     if (!/^\d{6,12}$/.test(customerId)) continue;
     const customerRows = await googleAdsSearch(
       token,
-      developerToken,
       customerId,
       "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer"
     );
@@ -498,7 +490,6 @@ async function listProviderAccounts(
 
     const children = await googleAdsSearch(
       token,
-      developerToken,
       customerId,
       "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level FROM customer_client WHERE customer_client.level = 1 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",
       customerId
@@ -788,7 +779,6 @@ async function syncGoogleAccount(
   const clientId = String(account.client_id);
   const accountIdDb = String(account.id);
   const accessToken = String(connection.access_token || "");
-  const { developerToken } = await getAppCredentials(admin, "google_ads");
   const loginCustomerId = managerCustomerId || null;
 
   const { data: run, error: runError } = await admin.from("axon_client_ad_sync_runs").insert({
@@ -808,7 +798,6 @@ async function syncGoogleAccount(
   try {
     const campaigns = await googleAdsSearch(
       accessToken,
-      developerToken,
       customerId,
       "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type FROM campaign WHERE campaign.status != 'REMOVED'",
       loginCustomerId
@@ -875,7 +864,6 @@ async function syncGoogleAccount(
     const dateFilter = "segments.date BETWEEN '" + startDate + "' AND '" + endDate + "'";
     const dailyRows = await googleAdsSearch(
       accessToken,
-      developerToken,
       customerId,
       "SELECT campaign.id, segments.date, metrics.cost_micros, metrics.impressions, metrics.unique_users, metrics.clicks FROM campaign WHERE " + dateFilter + " AND campaign.status != 'REMOVED'",
       loginCustomerId
@@ -887,7 +875,6 @@ async function syncGoogleAccount(
     ];
     const conversionRows = await googleAdsSearch(
       accessToken,
-      developerToken,
       customerId,
       "SELECT campaign.id, segments.date, segments.conversion_action_category, metrics.conversions, metrics.conversions_value FROM campaign WHERE " +
         dateFilter + " AND segments.conversion_action_category IN (" +
@@ -1066,12 +1053,8 @@ async function handle(req: Request) {
       const platform = assertPlatform(payload.platform);
       const clientId = typeof payload.client_id === "string" ? payload.client_id.trim() : "";
       const clientSecret = typeof payload.client_secret === "string" ? payload.client_secret.trim() : "";
-      const developerToken = typeof payload.developer_token === "string" ? payload.developer_token.trim() : "";
       if (clientId.length < 8 || clientId.length > 500 || clientSecret.length < 12 || clientSecret.length > 2000) {
         throw new Error("Informe um App ID e um App Secret válidos.");
-      }
-      if (platform === "google_ads" && (developerToken.length < 8 || developerToken.length > 1000)) {
-        throw new Error("Informe também um Developer Token válido da Google Ads API.");
       }
       const prefix = platform === "meta_ads" ? "axon_ads_meta_" : "axon_ads_google_";
       const { error: idError } = await admin.rpc("axon_client_ads_vault_put", {
@@ -1086,14 +1069,6 @@ async function handle(req: Request) {
         p_description: platform + " OAuth client secret"
       });
       if (secretError) throw new Error("Não foi possível salvar o segredo da integração no Vault.");
-      if (platform === "google_ads") {
-        const { error: developerTokenError } = await admin.rpc("axon_client_ads_vault_put", {
-          p_name: "axon_ads_google_developer_token",
-          p_secret: developerToken,
-          p_description: "Google Ads API developer token"
-        });
-        if (developerTokenError) throw new Error("Não foi possível salvar o Developer Token no Vault.");
-      }
       return json({ ok: true, configured: true }, 200, origin);
     }
 
