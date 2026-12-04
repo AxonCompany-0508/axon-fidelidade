@@ -182,12 +182,16 @@ async function getAppCredentials(admin: ReturnType<typeof createClient>, platfor
   const config = data as Json | null;
   const clientId = typeof config?.client_id === "string" ? config.client_id : "";
   const clientSecret = typeof config?.client_secret === "string" ? config.client_secret : "";
+  const developerToken = typeof config?.developer_token === "string" ? config.developer_token : "";
   if (!clientId || !clientSecret) {
     throw new Error(platform === "meta_ads"
       ? "A integração Meta precisa das credenciais do aplicativo da Axon no Supabase Vault."
-      : "A integração Google Ads precisa das credenciais OAuth do Google Cloud no Supabase Vault.");
+      : "A integração Google Ads precisa do OAuth Client ID e Client Secret no Supabase Vault.");
   }
-  return { clientId, clientSecret };
+  if (platform === "google_ads" && !developerToken) {
+    throw new Error("A integração Google Ads também precisa do Developer Token no Supabase Vault.");
+  }
+  return { clientId, clientSecret, developerToken };
 }
 
 async function createOAuthUrl(admin: ReturnType<typeof createClient>, agencyId: string, userId: string, platform: Platform, supabaseUrl: string) {
@@ -405,7 +409,44 @@ async function refreshGoogleToken(admin: ReturnType<typeof createClient>, connec
   return { ...connection, access_token: accessToken, access_token_expires_at: nextExpiry };
 }
 
-async function listProviderAccounts(platform: Platform, connection: Json): Promise<Json[]> {
+async function googleAdsSearch(
+  accessToken: string,
+  developerToken: string,
+  customerId: string,
+  query: string,
+  loginCustomerId?: string | null
+): Promise<Json[]> {
+  const cleanCustomerId = cleanAccountId(customerId);
+  if (!/^\d{6,12}$/.test(cleanCustomerId)) throw new Error("ID da conta Google Ads inválido.");
+  const headers = new Headers({
+    Authorization: "Bearer " + accessToken,
+    "developer-token": developerToken,
+    "Content-Type": "application/json"
+  });
+  const cleanLoginId = loginCustomerId ? cleanAccountId(loginCustomerId) : "";
+  if (cleanLoginId && /^\d{6,12}$/.test(cleanLoginId)) headers.set("login-customer-id", cleanLoginId);
+  const response = await fetch(
+    "https://googleads.googleapis.com/" + GOOGLE_VERSION + "/customers/" + cleanCustomerId + "/googleAds:searchStream",
+    { method: "POST", headers, body: JSON.stringify({ query }) }
+  );
+  const payload = await response.json().catch(() => null) as unknown;
+  if (!response.ok) {
+    const error = (payload as Json | null)?.error as Json | undefined;
+    const message = typeof error?.message === "string" ? error.message : "HTTP " + response.status;
+    throw new Error("Google Ads API: " + message.slice(0, 220));
+  }
+  if (!Array.isArray(payload)) throw new Error("O Google Ads retornou uma resposta de relatório inválida.");
+  return payload.flatMap((chunk) => {
+    const results = (chunk as Json)?.results;
+    return Array.isArray(results) ? results as Json[] : [];
+  });
+}
+
+async function listProviderAccounts(
+  admin: ReturnType<typeof createClient>,
+  platform: Platform,
+  connection: Json
+): Promise<Json[]> {
   const token = String(connection.access_token || "");
   if (platform === "meta_ads") {
     const rows = await graphAll("me/adaccounts", token, {
@@ -419,18 +460,64 @@ async function listProviderAccounts(platform: Platform, connection: Json): Promi
       provider_status: Number(item.account_status || 0),
       currency: String(item.currency || "BRL").slice(0, 3),
       timezone: String(item.timezone_name || ""),
+      manager_customer_id: null,
       business_name: String((item.business as Json | undefined)?.name || "")
     }));
   }
 
+  const { developerToken } = await getAppCredentials(admin, "google_ads");
   const response = await readJson(await fetch("https://googleads.googleapis.com/" + GOOGLE_VERSION + "/customers:listAccessibleCustomers", {
-    headers: { Authorization: "Bearer " + token }
+    headers: { Authorization: "Bearer " + token, "developer-token": developerToken }
   }));
   const resourceNames = Array.isArray(response.resourceNames) ? response.resourceNames as string[] : [];
-  return resourceNames.slice(0, 100).map((resourceName) => {
-    const id = resourceName.split("/").pop() || "";
-    return { id, name: "Conta Google Ads " + id, status: "active", currency: "BRL", timezone: "" };
-  }).filter((item) => /^\d{6,12}$/.test(String(item.id)));
+  const accounts = new Map<string, Json>();
+
+  for (const resourceName of resourceNames.slice(0, 100)) {
+    const customerId = cleanAccountId(String(resourceName).split("/").pop() || "");
+    if (!/^\d{6,12}$/.test(customerId)) continue;
+    const customerRows = await googleAdsSearch(
+      token,
+      developerToken,
+      customerId,
+      "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer"
+    );
+    const customer = customerRows[0]?.customer as Json | undefined;
+    if (!customer) continue;
+    const isManager = customer.manager === true;
+    if (!isManager) {
+      accounts.set(customerId, {
+        id: customerId,
+        name: String(customer.descriptive_name || ("Conta Google Ads " + customerId)),
+        status: "active",
+        currency: String(customer.currencyCode || "BRL").slice(0, 3),
+        timezone: String(customer.timeZone || ""),
+        manager_customer_id: null
+      });
+      continue;
+    }
+
+    const children = await googleAdsSearch(
+      token,
+      developerToken,
+      customerId,
+      "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status, customer_client.level FROM customer_client WHERE customer_client.level = 1 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'",
+      customerId
+    );
+    for (const row of children) {
+      const child = row.customerClient as Json | undefined;
+      const childId = cleanAccountId(String(child?.id || ""));
+      if (!child || !/^\d{6,12}$/.test(childId)) continue;
+      accounts.set(childId, {
+        id: childId,
+        name: String(child.descriptiveName || ("Conta Google Ads " + childId)),
+        status: "active",
+        currency: String(child.currencyCode || "BRL").slice(0, 3),
+        timezone: String(child.timeZone || ""),
+        manager_customer_id: customerId
+      });
+    }
+  }
+  return Array.from(accounts.values());
 }
 
 async function listConnections(admin: ReturnType<typeof createClient>, agencyId: string) {
@@ -458,7 +545,7 @@ async function linkAccount(admin: ReturnType<typeof createClient>, userId: strin
   const freshConnection = platform === "meta_ads"
     ? await refreshMetaToken(admin, connection)
     : await refreshGoogleToken(admin, connection);
-  const selected = (await listProviderAccounts(platform, freshConnection)).find((item) => String(item.id) === externalId);
+  const selected = (await listProviderAccounts(admin, platform, freshConnection)).find((item) => String(item.id) === externalId);
   if (!selected) throw new Error("A conta não está disponível na autorização central da Axon.");
 
   const { data, error } = await admin.from("axon_client_ad_accounts").upsert({
@@ -468,7 +555,9 @@ async function linkAccount(admin: ReturnType<typeof createClient>, userId: strin
     platform,
     external_account_id: externalId,
     external_account_name: String(selected.name || input.external_account_name || externalId),
-    external_manager_account_id: String(connection.external_manager_account_id || ""),
+    external_manager_account_id: platform === "google_ads"
+      ? (typeof selected.manager_customer_id === "string" ? selected.manager_customer_id : null)
+      : (String(connection.external_manager_account_id || "") || null),
     account_currency: String(selected.currency || "BRL").slice(0, 3),
     account_timezone: String(selected.timezone || "") || null,
     status: selected.status === "active" ? "active" : "paused",
@@ -675,6 +764,269 @@ async function syncMetaAccount(
   }
 }
 
+
+function googleCampaignStatus(value: unknown) {
+  const status = String(value || "").toUpperCase();
+  if (status === "PAUSED") return "paused";
+  if (status === "REMOVED") return "cancelled";
+  return "active";
+}
+
+async function syncGoogleAccount(
+  admin: ReturnType<typeof createClient>,
+  account: Json,
+  connection: Json,
+  startDate: string,
+  endDate: string,
+  syncKind: string
+) {
+  const customerId = cleanAccountId(String(account.external_account_id || ""));
+  const managerCustomerId = typeof account.external_manager_account_id === "string"
+    ? cleanAccountId(account.external_manager_account_id)
+    : "";
+  const agencyId = String(account.agency_id);
+  const clientId = String(account.client_id);
+  const accountIdDb = String(account.id);
+  const accessToken = String(connection.access_token || "");
+  const { developerToken } = await getAppCredentials(admin, "google_ads");
+  const loginCustomerId = managerCustomerId || null;
+
+  const { data: run, error: runError } = await admin.from("axon_client_ad_sync_runs").insert({
+    agency_id: agencyId,
+    client_id: clientId,
+    ad_account_id: accountIdDb,
+    platform: "google_ads",
+    sync_kind: syncKind,
+    period_start: startDate,
+    period_end: endDate,
+    status: "running",
+    started_at: new Date().toISOString()
+  }).select("id").single();
+  if (runError || !run) throw new Error("Não foi possível iniciar o registro de sincronização Google Ads.");
+  const runId = String(run.id);
+
+  try {
+    const campaigns = await googleAdsSearch(
+      accessToken,
+      developerToken,
+      customerId,
+      "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type FROM campaign WHERE campaign.status != 'REMOVED'",
+      loginCustomerId
+    );
+    const linkByExternalId = new Map<string, Json>();
+
+    for (const row of campaigns) {
+      const campaign = row.campaign as Json | undefined;
+      const externalCampaignId = String(campaign?.id || "");
+      if (!campaign || !externalCampaignId) continue;
+      const name = String(campaign.name || ("Campanha " + externalCampaignId)).slice(0, 160);
+      const status = googleCampaignStatus(campaign.status);
+      const { data: existingLink } = await admin.from("axon_client_ad_campaign_links")
+        .select("id,campaign_id")
+        .eq("ad_account_id", accountIdDb)
+        .eq("external_campaign_id", externalCampaignId)
+        .maybeSingle();
+
+      let internalCampaignId = existingLink?.campaign_id ? String(existingLink.campaign_id) : "";
+      const campaignPayload = {
+        agency_id: agencyId,
+        client_id: clientId,
+        name,
+        channel: "Google Ads",
+        objective: String(campaign.advertisingChannelType || "Google Ads"),
+        status,
+        created_by: null,
+        updated_at: new Date().toISOString()
+      };
+
+      if (internalCampaignId) {
+        const { error: updateError } = await admin.from("axon_client_campaigns")
+          .update(campaignPayload)
+          .eq("id", internalCampaignId)
+          .eq("agency_id", agencyId)
+          .eq("client_id", clientId);
+        if (updateError) throw new Error("Não foi possível atualizar uma campanha Google Ads vinculada.");
+      } else {
+        const { data: created, error: createError } = await admin.from("axon_client_campaigns")
+          .insert(campaignPayload)
+          .select("id")
+          .single();
+        if (createError || !created) throw new Error("Não foi possível criar uma campanha Google Ads no Axon.");
+        internalCampaignId = String(created.id);
+      }
+
+      const { data: link, error: linkError } = await admin.from("axon_client_ad_campaign_links").upsert({
+        ad_account_id: accountIdDb,
+        agency_id: agencyId,
+        client_id: clientId,
+        campaign_id: internalCampaignId,
+        external_campaign_id: externalCampaignId,
+        external_campaign_name: name,
+        external_status: String(campaign.status || ""),
+        last_seen_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }, { onConflict: "ad_account_id,external_campaign_id" })
+        .select("id,campaign_id")
+        .single();
+      if (linkError || !link) throw new Error("Não foi possível associar uma campanha Google Ads importada.");
+      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id });
+    }
+
+    const dateFilter = "segments.date BETWEEN '" + startDate + "' AND '" + endDate + "'";
+    const dailyRows = await googleAdsSearch(
+      accessToken,
+      developerToken,
+      customerId,
+      "SELECT campaign.id, segments.date, metrics.cost_micros, metrics.impressions, metrics.unique_users, metrics.clicks FROM campaign WHERE " + dateFilter + " AND campaign.status != 'REMOVED'",
+      loginCustomerId
+    );
+    const categories = [
+      "CONTACT", "CONVERTED_LEAD", "IMPORTED_LEAD", "MESSAGE_LEAD",
+      "QUALIFIED_LEAD", "PHONE_CALL_LEAD", "REQUEST_QUOTE",
+      "SUBMIT_LEAD_FORM", "PURCHASE"
+    ];
+    const conversionRows = await googleAdsSearch(
+      accessToken,
+      developerToken,
+      customerId,
+      "SELECT campaign.id, segments.date, segments.conversion_action_category, metrics.conversions, metrics.conversions_value FROM campaign WHERE " +
+        dateFilter + " AND segments.conversion_action_category IN (" +
+        categories.map((category) => "'" + category + "'").join(", ") + ")",
+      loginCustomerId
+    );
+    const conversionByKey = new Map<string, { leads: number; purchases: number; purchaseValue: number; breakdown: Json[] }>();
+    for (const row of conversionRows) {
+      const campaign = row.campaign as Json | undefined;
+      const segments = row.segments as Json | undefined;
+      const metrics = row.metrics as Json | undefined;
+      const id = String(campaign?.id || "");
+      const date = String(segments?.date || "");
+      const category = String(segments?.conversionActionCategory || "").toUpperCase();
+      if (!id || !validDate(date)) continue;
+      const key = id + ":" + date;
+      const aggregate = conversionByKey.get(key) || { leads: 0, purchases: 0, purchaseValue: 0, breakdown: [] };
+      const count = Number(metrics?.conversions || 0);
+      const value = Number(metrics?.conversionsValue || 0);
+      if (["CONTACT", "CONVERTED_LEAD", "IMPORTED_LEAD", "MESSAGE_LEAD", "QUALIFIED_LEAD", "PHONE_CALL_LEAD", "REQUEST_QUOTE", "SUBMIT_LEAD_FORM"].includes(category)) {
+        aggregate.leads += Number.isFinite(count) ? count : 0;
+      } else if (category === "PURCHASE") {
+        aggregate.purchases += Number.isFinite(count) ? count : 0;
+        aggregate.purchaseValue += Number.isFinite(value) ? value : 0;
+      }
+      aggregate.breakdown.push({ category, conversions: count, conversion_value: value });
+      conversionByKey.set(key, aggregate);
+    }
+
+    let rowsUpserted = 0;
+    for (const row of dailyRows) {
+      const campaign = row.campaign as Json | undefined;
+      const segments = row.segments as Json | undefined;
+      const metrics = row.metrics as Json | undefined;
+      const externalCampaignId = String(campaign?.id || "");
+      const metricDate = String(segments?.date || "");
+      const link = linkByExternalId.get(externalCampaignId);
+      if (!link || !validDate(metricDate)) continue;
+      const aggregate = conversionByKey.get(externalCampaignId + ":" + metricDate) || {
+        leads: 0, purchases: 0, purchaseValue: 0, breakdown: []
+      };
+      const spend = Number(metrics?.costMicros || 0) / 1000000;
+      const impressions = Number(metrics?.impressions || 0);
+      const reach = Number(metrics?.uniqueUsers || 0);
+      const clicks = Number(metrics?.clicks || 0);
+      const leads = Math.max(0, Math.round(aggregate.leads));
+      const conversions = Math.max(0, Math.round(aggregate.purchases));
+      const conversionValue = Math.max(0, aggregate.purchaseValue);
+      const currency = String(account.account_currency || "BRL").slice(0, 3);
+      const dailyMetric = {
+        ad_account_id: accountIdDb,
+        agency_id: agencyId,
+        client_id: clientId,
+        campaign_link_id: String(link.id),
+        external_campaign_id: externalCampaignId,
+        metric_date: metricDate,
+        spend: Math.max(0, spend),
+        impressions: Math.max(0, Math.round(impressions)),
+        reach: Math.max(0, Math.round(reach)),
+        clicks: Math.max(0, Math.round(clicks)),
+        leads,
+        conversions,
+        conversion_value: conversionValue,
+        ctr: impressions > 0 ? clicks / impressions * 100 : null,
+        cpc: clicks > 0 ? spend / clicks : null,
+        cpm: impressions > 0 ? spend / impressions * 1000 : null,
+        currency,
+        action_breakdown: { conversion_categories: aggregate.breakdown },
+        synced_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      const { error: metricError } = await admin.from("axon_client_ad_daily_metrics")
+        .upsert(dailyMetric, { onConflict: "ad_account_id,external_campaign_id,metric_date" });
+      if (metricError) throw new Error("Não foi possível salvar uma métrica diária Google Ads.");
+
+      const snapshot = {
+        agency_id: agencyId,
+        client_id: clientId,
+        campaign_id: String(link.campaign_id),
+        source: "google_ads",
+        period_start: metricDate,
+        period_end: metricDate,
+        spend: Math.max(0, spend),
+        impressions: Math.max(0, Math.round(impressions)),
+        reach: Math.max(0, Math.round(reach)),
+        clicks: Math.max(0, Math.round(clicks)),
+        leads,
+        conversions,
+        conversion_value: conversionValue,
+        currency,
+        notes: "Sincronizado automaticamente pela Google Ads API."
+      };
+      const { error: snapshotError } = await admin.from("axon_client_performance_snapshots")
+        .upsert(snapshot, { onConflict: "agency_id,client_id,campaign_id,source,period_start,period_end" });
+      if (snapshotError) throw new Error("Não foi possível atualizar o histórico de performance do portal.");
+      rowsUpserted += 1;
+    }
+
+    const { error: accountUpdateError } = await admin.from("axon_client_ad_accounts")
+      .update({
+        last_synced_at: new Date().toISOString(),
+        last_sync_error_code: null,
+        last_sync_error_at: null,
+        status: "active",
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", accountIdDb);
+    if (accountUpdateError) throw new Error("Não foi possível atualizar o estado da conta Google Ads.");
+
+    await admin.from("axon_client_ad_sync_runs").update({
+      status: "success",
+      campaigns_seen: campaigns.length,
+      rows_upserted: rowsUpserted,
+      finished_at: new Date().toISOString()
+    }).eq("id", runId);
+
+    return {
+      campaigns_seen: campaigns.length,
+      rows_upserted: rowsUpserted,
+      period_start: startDate,
+      period_end: endDate
+    };
+  } catch (error) {
+    const safeCode = error instanceof Error ? error.message.slice(0, 180) : "google_sync_failed";
+    await admin.from("axon_client_ad_sync_runs").update({
+      status: "failed",
+      error_code: safeCode,
+      finished_at: new Date().toISOString()
+    }).eq("id", runId);
+    await admin.from("axon_client_ad_accounts").update({
+      status: "error",
+      last_sync_error_code: safeCode,
+      last_sync_error_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }).eq("id", accountIdDb);
+    throw error;
+  }
+}
+
 async function handle(req: Request) {
   const origin = req.headers.get("Origin");
   if (req.method === "OPTIONS") return json({ ok: true }, 200, origin);
@@ -714,8 +1066,12 @@ async function handle(req: Request) {
       const platform = assertPlatform(payload.platform);
       const clientId = typeof payload.client_id === "string" ? payload.client_id.trim() : "";
       const clientSecret = typeof payload.client_secret === "string" ? payload.client_secret.trim() : "";
+      const developerToken = typeof payload.developer_token === "string" ? payload.developer_token.trim() : "";
       if (clientId.length < 8 || clientId.length > 500 || clientSecret.length < 12 || clientSecret.length > 2000) {
         throw new Error("Informe um App ID e um App Secret válidos.");
+      }
+      if (platform === "google_ads" && (developerToken.length < 8 || developerToken.length > 1000)) {
+        throw new Error("Informe também um Developer Token válido da Google Ads API.");
       }
       const prefix = platform === "meta_ads" ? "axon_ads_meta_" : "axon_ads_google_";
       const { error: idError } = await admin.rpc("axon_client_ads_vault_put", {
@@ -730,6 +1086,14 @@ async function handle(req: Request) {
         p_description: platform + " OAuth client secret"
       });
       if (secretError) throw new Error("Não foi possível salvar o segredo da integração no Vault.");
+      if (platform === "google_ads") {
+        const { error: developerTokenError } = await admin.rpc("axon_client_ads_vault_put", {
+          p_name: "axon_ads_google_developer_token",
+          p_secret: developerToken,
+          p_description: "Google Ads API developer token"
+        });
+        if (developerTokenError) throw new Error("Não foi possível salvar o Developer Token no Vault.");
+      }
       return json({ ok: true, configured: true }, 200, origin);
     }
 
@@ -748,7 +1112,7 @@ async function handle(req: Request) {
       const fresh = platform === "meta_ads"
         ? await refreshMetaToken(admin, connection)
         : await refreshGoogleToken(admin, connection);
-      return json({ ok: true, platform, accounts: await listProviderAccounts(platform, fresh) }, 200, origin);
+      return json({ ok: true, platform, accounts: await listProviderAccounts(admin, platform, fresh) }, 200, origin);
     }
 
     if (action === "link_account") {
@@ -772,12 +1136,16 @@ async function handle(req: Request) {
         .eq("agency_id", agencyId)
         .single();
       if (error || !account) throw new Error("Conta vinculada não encontrada nesta agência.");
-      if (account.platform !== "meta_ads") throw new Error("A sincronização Google Ads será ativada na próxima etapa.");
       const connection = await getConnection(admin, String(account.connection_id), agencyId);
-      const fresh = await refreshMetaToken(admin, connection);
+      const fresh = account.platform === "meta_ads"
+        ? await refreshMetaToken(admin, connection)
+        : await refreshGoogleToken(admin, connection);
       const startDate = validDate(payload.period_start) ? payload.period_start : dateOffset(account.last_synced_at ? 7 : 30);
       const endDate = validDate(payload.period_end) ? payload.period_end : dateOffset(0);
-      const result = await syncMetaAccount(admin, account as Json, fresh, startDate, endDate, account.last_synced_at ? "incremental" : "initial_backfill");
+      const syncKind = account.last_synced_at ? "incremental" : "initial_backfill";
+      const result = account.platform === "meta_ads"
+        ? await syncMetaAccount(admin, account as Json, fresh, startDate, endDate, syncKind)
+        : await syncGoogleAccount(admin, account as Json, fresh, startDate, endDate, syncKind);
       return json({ ok: true, result }, 200, origin);
     }
 
@@ -785,7 +1153,7 @@ async function handle(req: Request) {
       const { data: accounts, error } = await admin.from("axon_client_ad_accounts")
         .select("*")
         .eq("agency_id", agencyId)
-        .eq("platform", "meta_ads")
+        .in("platform", ["meta_ads", "google_ads"])
         .in("status", ["active", "error"])
         .limit(25);
       if (error) throw new Error("Não foi possível carregar as contas da agência.");
@@ -793,10 +1161,15 @@ async function handle(req: Request) {
       for (const account of accounts || []) {
         try {
           const connection = await getConnection(admin, String(account.connection_id), agencyId);
-          const fresh = await refreshMetaToken(admin, connection);
+          const fresh = account.platform === "meta_ads"
+            ? await refreshMetaToken(admin, connection)
+            : await refreshGoogleToken(admin, connection);
           const startDate = dateOffset(account.last_synced_at ? 7 : 30);
           const endDate = dateOffset(0);
-          const result = await syncMetaAccount(admin, account as Json, fresh, startDate, endDate, account.last_synced_at ? "incremental" : "initial_backfill");
+          const syncKind = account.last_synced_at ? "incremental" : "initial_backfill";
+          const result = account.platform === "meta_ads"
+            ? await syncMetaAccount(admin, account as Json, fresh, startDate, endDate, syncKind)
+            : await syncGoogleAccount(admin, account as Json, fresh, startDate, endDate, syncKind);
           results.push({ account_id: account.id, ok: true, ...result });
         } catch (error) {
           results.push({ account_id: account.id, ok: false, error: error instanceof Error ? error.message.slice(0, 180) : "sync_failed" });

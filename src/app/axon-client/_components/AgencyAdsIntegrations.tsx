@@ -7,7 +7,7 @@ import "./agency-ads-integrations.css";
 type Client = { id: string; name: string; company_name: string | null };
 type Platform = "meta_ads" | "google_ads";
 type Connection = { id: string; platform: Platform; connection_label: string; status: string };
-type ExternalAccount = { id: string; name: string; currency: string; status: string };
+type ExternalAccount = { id: string; name: string; currency: string; status: string; manager_customer_id?: string | null };
 type LinkedAccount = {
   id: string; client_id: string; platform: Platform; external_account_id: string;
   external_account_name: string; status: string; last_synced_at: string | null; last_sync_error_code: string | null;
@@ -28,6 +28,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   const [metaSecret, setMetaSecret] = useState("");
   const [googleId, setGoogleId] = useState("");
   const [googleSecret, setGoogleSecret] = useState("");
+  const [googleDeveloperToken, setGoogleDeveloperToken] = useState("");
   const [connectionId, setConnectionId] = useState("");
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[]>([]);
   const [externalAccountId, setExternalAccountId] = useState("");
@@ -89,8 +90,11 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     event.preventDefault();
     const clientIdValue = platform === "meta_ads" ? metaId.trim() : googleId.trim();
     const clientSecretValue = platform === "meta_ads" ? metaSecret.trim() : googleSecret.trim();
-    if (!clientIdValue || !clientSecretValue) {
-      setError("Preencha o App ID e o App Secret.");
+    const developerTokenValue = platform === "google_ads" ? googleDeveloperToken.trim() : "";
+    if (!clientIdValue || !clientSecretValue || (platform === "google_ads" && !developerTokenValue)) {
+      setError(platform === "google_ads"
+        ? "Preencha o OAuth Client ID, Client Secret e o Developer Token."
+        : "Preencha o App ID e o App Secret.");
       return;
     }
     setBusy(true);
@@ -100,7 +104,8 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       await callAds("configure_app_credentials", {
         platform,
         client_id: clientIdValue,
-        client_secret: clientSecretValue
+        client_secret: clientSecretValue,
+        ...(platform === "google_ads" ? { developer_token: developerTokenValue } : {})
       });
       if (platform === "meta_ads") {
         setMetaId("");
@@ -110,6 +115,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       } else {
         setGoogleId("");
         setGoogleSecret("");
+        setGoogleDeveloperToken("");
         setGoogleConfigured(true);
         setGoogleFormOpen(false);
       }
@@ -189,10 +195,6 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   }
 
   async function syncAccount(account: LinkedAccount) {
-    if (account.platform !== "meta_ads") {
-      setError("A sincronização Google Ads será habilitada na próxima etapa.");
-      return;
-    }
     setSyncingId(account.id);
     setError("");
     setNotice("");
@@ -270,14 +272,17 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
             <div><span className="ads-eyebrow">PLATAFORMA DE BUSCA</span><h3>Google Ads</h3><p>Rede de pesquisa e display</p></div>
             <span className={"ads-state-pill " + (googleConfigured ? "ready" : "setup")}>{googleConfigured ? "Aplicativo configurado" : "Configuração necessária"}</span>
           </div>
-          <p className="ads-provider-description">A camada OAuth também está preparada para a conta central do Google. A sincronização de métricas será ativada depois da validação Meta.</p>
+          <p className="ads-provider-description">Conecte a conta gerenciadora central, descubra as contas de clientes e importe campanhas, investimento, impressões, cliques, leads e compras para cada empresa do Axon.</p>
           {!googleConfigured || googleFormOpen ? (
             <form className="ads-credentials-form" onSubmit={(event) => void saveCredentials(event, "google_ads")}>
               <label>Google OAuth Client ID<input required autoComplete="off" value={googleId} onChange={(event) => setGoogleId(event.target.value)} placeholder="Client ID do Google Cloud" /></label>
               <label>Google OAuth Client Secret<input required type="password" autoComplete="new-password" value={googleSecret} onChange={(event) => setGoogleSecret(event.target.value)} placeholder="Client Secret do Google Cloud" /></label>
+              <label>Google Ads Developer Token<input required type="password" autoComplete="new-password" value={googleDeveloperToken} onChange={(event) => setGoogleDeveloperToken(event.target.value)} placeholder="Developer Token do Google Ads" /></label>
               <button type="submit" className="ads-secondary-button" disabled={busy}>{busy ? "Salvando…" : "Salvar credenciais com segurança"}</button>
-              <small>O projeto Google Cloud precisa ter a Google Ads API habilitada e o nível de acesso autorizado.</small>
+              <small>O projeto Google Cloud precisa ter a Google Ads API habilitada. O Developer Token é obrigatório e ficará armazenado no Supabase Vault, fora do navegador e do GitHub.</small>
               <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Abrir Google Cloud Credentials ↗</a>
+              <a href="https://ads.google.com/aw/apicenter" target="_blank" rel="noreferrer">Abrir Central da API Google Ads ↗</a>
+              <div className="ads-callback"><b>URL de retorno OAuth</b><code>https://yeziacunsnvelzewualv.supabase.co/functions/v1/axon-client-ads/callback</code><small>Cadastre esta URI como Authorized redirect URI no cliente OAuth do Google Cloud.</small></div>
             </form>
           ) : (
             <div className="ads-provider-actions">
@@ -285,7 +290,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
               <button type="button" className="ads-link-button" onClick={() => setGoogleFormOpen(true)}>Atualizar credenciais</button>
             </div>
           )}
-          <small className="ads-muted-note">A sincronização de campanhas Google será habilitada na próxima etapa.</small>
+          <small className="ads-muted-note">A importação usa a hierarquia da conta gerenciadora e mantém o ID de login correto para cada conta cliente.</small>
         </article>
       </div>
 
