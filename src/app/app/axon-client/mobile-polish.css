@@ -1,0 +1,82 @@
+/* Axon Client admin — acabamento mobile e safe areas do iPhone */
+:root {
+  --ax-safe-top: env(safe-area-inset-top, 0px);
+  --ax-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+html:has(.ax-app), body:has(.ax-app) {
+  min-height: 100%;
+  background: #0b0e14;
+  overflow-x: clip;
+}
+body:has(.ax-app) { min-height: 100svh; overscroll-behavior-x: none; }
+.ax-app {
+  min-height: 100svh;
+  padding-bottom: var(--ax-safe-bottom);
+  -webkit-tap-highlight-color: transparent;
+}
+.ax-app button, .ax-app a { touch-action: manipulation; }
+.ax-app :focus-visible {
+  outline: 2px solid #aab4ff;
+  outline-offset: 3px;
+}
+@media (min-width: 761px) {
+  .ax-app .ax-content { width: 100%; max-width: 1560px; padding-inline: clamp(24px, 3vw, 56px); }
+  .ax-app .ax-sidebar { padding-top: max(25px, var(--ax-safe-top)); }
+}
+@media (max-width: 760px) {
+  .ax-app { width: 100%; min-height: 100svh; }
+  .ax-app .ax-sidebar {
+    padding-top: calc(18px + var(--ax-safe-top));
+    padding-bottom: calc(16px + var(--ax-safe-bottom));
+    z-index: 60;
+  }
+  .ax-app .ax-mobile-scrim { z-index: 55; }
+  .ax-app .ax-topbar {
+    top: 0;
+    height: calc(58px + var(--ax-safe-top));
+    min-height: calc(58px + var(--ax-safe-top));
+    padding: var(--ax-safe-top) max(15px, env(safe-area-inset-left)) 0;
+    z-index: 40;
+  }
+  .ax-app .ax-topbar-left { min-width: 0; display: flex; align-items: center; }
+  .ax-app .ax-mobile-menu { min-width: 44px; min-height: 44px; margin-left: -8px; }
+  .ax-app .ax-breadcrumb { min-width: 0; gap: 7px; }
+  .ax-app .ax-breadcrumb strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ax-app .ax-topbar-actions { gap: 7px; }
+  .ax-app .ax-icon-button { min-width: 42px; min-height: 42px; }
+  .ax-app .ax-content {
+    width: 100%; min-width: 0;
+    padding: 22px max(15px, env(safe-area-inset-left)) calc(30px + var(--ax-safe-bottom));
+  }
+  .ax-app .ax-page-heading h1 { font-size: clamp(24px, 6.5vw, 29px); line-height: 1.12; }
+  .ax-app .ax-page-heading p { line-height: 1.55; }
+  .ax-app .ax-button { min-height: 44px; height: auto; padding-block: 10px; }
+  .ax-app .ax-select, .ax-app .ax-search,
+  .ax-app input, .ax-app textarea, .ax-app select { min-height: 44px; font-size: 16px; }
+  .ax-app .ax-metrics-grid { gap: 9px; }
+  .ax-app .ax-metric { min-width: 0; padding: 14px 12px; border-radius: 14px; }
+  .ax-app .ax-metric-value { font-size: clamp(18px, 5.3vw, 23px); line-height: 1.15; overflow-wrap: anywhere; }
+  .ax-app .ax-panel { min-width: 0; border-radius: 14px; padding: 15px; }
+  .ax-app .ax-dashboard-grid { gap: 12px; }
+  .ax-app .ax-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .ax-app .ax-table { min-width: 650px; }
+  .ax-app .ax-chat-input { padding-bottom: calc(13px + var(--ax-safe-bottom)); }
+  .ax-app .ax-chat-input input { min-width: 0; }
+  .ax-app .ax-footer { min-height: 44px; height: auto; padding: 12px 15px calc(12px + var(--ax-safe-bottom)); }
+  .ax-app .ax-portal-top {
+    height: calc(64px + var(--ax-safe-top));
+    padding: var(--ax-safe-top) max(15px, env(safe-area-inset-left)) 0;
+  }
+  .ax-app .ax-portal-content { padding: 22px max(15px, env(safe-area-inset-left)) calc(30px + var(--ax-safe-bottom)); }
+  .ax-app .ax-portal-content .ax-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ax-app .ax-portal-top .ax-brand { padding-bottom: 0; }
+}
+@media (max-width: 380px) {
+  .ax-app .ax-demo-pill { max-width: 126px; overflow: hidden; text-overflow: ellipsis; }
+  .ax-app .ax-metric { padding: 12px 10px; }
+  .ax-app .ax-metric-value { font-size: 18px; }
+  .ax-app .ax-content, .ax-app .ax-portal-content { padding-left: 12px; padding-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ax-app *, .ax-client-portal * { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
