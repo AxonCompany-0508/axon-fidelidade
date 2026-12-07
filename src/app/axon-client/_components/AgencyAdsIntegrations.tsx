@@ -749,7 +749,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
 
       <section className="ads-panel">
         <div className="ads-panel-heading ads-panel-heading-row">
-          <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) associada(s). Novas campanhas são conferidas automaticamente quando a equipe abre esta área e a cada 12 horas. Escolha a janela para a próxima atualização manual.</p></div>
+          <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) associada(s). Novas campanhas são conferidas ao abrir esta área quando a última atualização tiver mais de 12 horas. Escolha a janela para a próxima atualização manual.</p></div>
           <div className="ads-sync-toolbar">
             <label className="ads-sync-period-control">Atualizar últimos
               <select value={syncDays} onChange={(event) => setSyncDays(event.target.value)} disabled={busy}>

@@ -9,7 +9,7 @@ import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications"
 import "./client-portal-dashboard.css";
 
 type ClientProfile = { id: string; agency_id: string; name: string; company_name: string | null; email: string | null; phone: string | null; company_logo_url: string | null };
-type Campaign = { id: string; name: string; description: string | null; channel: string | null; objective: string | null; status: string; budget: number | null; start_date: string | null; end_date: string | null };
+type Campaign = { id: string; name: string; description?: string | null; channel: string | null; objective: string | null; status: string; budget: number | null; start_date: string | null; end_date: string | null };
 type Delivery = { id: string; title: string; description: string | null; file_url: string | null; file_name: string | null; approval_status: string; client_comment: string | null; created_at: string };
 type Message = { id: string; body: string; sender_user_id: string | null; sender_type: string; created_at: string };
 type Snapshot = { id: string; campaign_id: string | null; source: string; period_start: string; period_end: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; conversion_value: number | null; currency: string; notes: string | null; created_at: string };
