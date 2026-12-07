@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import PwaRegister from "./_components/PwaRegister";
+import "./mobile-first-polish.css";
 
 export const metadata: Metadata = {
   title: {
