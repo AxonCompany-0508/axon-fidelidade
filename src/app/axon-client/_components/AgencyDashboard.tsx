@@ -578,7 +578,7 @@ export default function AgencyDashboard({
 
           {section === "performance" && <AgencyPerformanceManager agencyId={agencyId} clients={clients} campaigns={campaigns} />}
 
-          {section === "integrations" && <AgencyAdsIntegrations agencyId={agencyId} clients={clients} />}
+          {section === "integrations" && <AgencyAdsIntegrations agencyId={agencyId} clients={clients} onOpenClients={() => setSection("clients")} />}
 
           {section === "deliveries" && (
             <section className="axon-panel"><div className="axon-panel-heading"><div><h2>Central de entregas</h2><p>Aprovações e materiais enviados aos clientes</p></div></div>
