@@ -1,0 +1,405 @@
+/* Axon Client — camada de acabamento mobile-first.
+   Mantém a identidade existente e corrige safe areas, toque, hierarquia e responsividade. */
+:root {
+  color-scheme: dark;
+  --axon-safe-top: env(safe-area-inset-top, 0px);
+  --axon-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+html:has(.axon-agency-app),
+html:has(.axon-client-portal) {
+  min-height: 100%;
+  background: #100c09;
+  scroll-padding-top: 16px;
+}
+body:has(.axon-agency-app),
+body:has(.axon-client-portal) {
+  min-height: 100svh;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+.axon-agency-app,
+.axon-client-portal {
+  min-height: 100svh;
+  padding-bottom: var(--axon-safe-bottom);
+  -webkit-tap-highlight-color: transparent;
+}
+.axon-agency-app button,
+.axon-client-portal button,
+.axon-agency-app a,
+.axon-client-portal a {
+  touch-action: manipulation;
+}
+.axon-agency-app :focus-visible,
+.axon-client-portal :focus-visible {
+  outline: 2px solid #ff9c55;
+  outline-offset: 3px;
+}
+
+/* Desktop: largura de leitura consistente e superfícies mais refinadas. */
+@media (min-width: 761px) {
+  .axon-agency-app .agency-content {
+    width: 100%;
+    max-width: 1540px;
+    margin-inline: auto;
+    padding-inline: clamp(24px, 3vw, 52px);
+  }
+  .axon-agency-app .agency-sidebar {
+    padding-top: max(24px, var(--axon-safe-top));
+  }
+  .axon-agency-app .axon-panel,
+  .axon-agency-app .agency-welcome,
+  .axon-client-portal .cp-panel,
+  .axon-client-portal .cp-metric {
+    box-shadow: 0 12px 32px rgba(0,0,0,.12);
+  }
+  .axon-client-portal .client-header {
+    padding-left: max(clamp(18px, 5vw, 70px), env(safe-area-inset-left));
+    padding-right: max(clamp(18px, 5vw, 70px), env(safe-area-inset-right));
+  }
+}
+
+/* Agência — navegação compacta, segura e realmente utilizável no celular. */
+@media (max-width: 760px) {
+  .axon-agency-app {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+  .axon-agency-app .agency-sidebar {
+    position: sticky !important;
+    top: 0;
+    z-index: 40;
+    width: 100% !important;
+    flex: 0 0 auto !important;
+    height: auto !important;
+    padding: calc(10px + var(--axon-safe-top)) max(14px, env(safe-area-inset-left)) 9px !important;
+    background: rgba(16,12,9,.96) !important;
+    border-bottom: 1px solid rgba(255,255,255,.09) !important;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+  .axon-agency-app .agency-sidebar > .axon-brand-lockup {
+    min-height: 42px;
+    padding-inline: 2px;
+  }
+  .axon-agency-app .agency-sidebar .axon-brand-type strong {
+    font-size: 19px;
+  }
+  .axon-agency-app .agency-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 7px;
+    margin: 0 -2px;
+    padding: 10px 2px 3px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .axon-agency-app .agency-nav button {
+    min-height: 44px !important;
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    border-radius: 12px !important;
+    padding-inline: 13px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+  .axon-agency-app .agency-nav button.active {
+    box-shadow: inset 0 0 0 1px rgba(255,156,85,.16), 0 5px 16px rgba(255,122,24,.08);
+  }
+  .axon-agency-app .agency-main {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  .axon-agency-app .agency-topbar {
+    min-height: 52px;
+    height: auto;
+    padding: 8px max(16px, env(safe-area-inset-left));
+    background: rgba(19,15,12,.92);
+  }
+  .axon-agency-app .agency-content {
+    width: 100%;
+    padding: 22px max(15px, env(safe-area-inset-left)) calc(28px + var(--axon-safe-bottom));
+  }
+  .axon-agency-app .agency-heading {
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .axon-agency-app .agency-heading h1 {
+    font-size: clamp(25px, 7vw, 31px);
+    line-height: 1.08;
+    letter-spacing: -.8px;
+  }
+  .axon-agency-app .agency-heading p {
+    max-width: 38ch;
+    line-height: 1.55;
+  }
+  .axon-agency-app .agency-welcome {
+    border-radius: 18px;
+    padding: 20px;
+  }
+  .axon-agency-app .agency-metrics {
+    gap: 9px;
+    margin: 12px 0 22px;
+  }
+  .axon-agency-app .agency-metrics article {
+    min-width: 0;
+    min-height: 112px;
+    border-radius: 14px;
+    padding: 13px;
+  }
+  .axon-agency-app .agency-metrics article strong {
+    font-size: clamp(22px, 6vw, 27px);
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .axon-agency-app .axon-panel {
+    min-width: 0;
+    border-radius: 16px;
+    padding: 15px;
+  }
+  .axon-agency-app .agency-section-heading {
+    gap: 8px;
+  }
+  .axon-agency-app .axon-search,
+  .axon-agency-app input,
+  .axon-agency-app select,
+  .axon-agency-app textarea {
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .axon-agency-app .axon-primary-button,
+  .axon-agency-app .axon-secondary-button,
+  .axon-agency-app .axon-text-button,
+  .axon-agency-app .axon-row-action {
+    min-height: 42px;
+  }
+  .axon-agency-app .axon-table-wrap,
+  .axon-agency-app .table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .axon-agency-app .axon-modal-backdrop {
+    z-index: 100;
+    align-items: flex-end;
+    padding: 0 0 var(--axon-safe-bottom);
+  }
+  .axon-agency-app .axon-modal {
+    width: 100%;
+    max-width: none;
+    max-height: min(92svh, 860px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 22px 22px 0 0;
+    padding: 28px 19px calc(22px + var(--axon-safe-bottom));
+  }
+  .axon-agency-app .axon-modal input,
+  .axon-agency-app .axon-modal select {
+    min-height: 48px;
+    font-size: 16px;
+  }
+  .axon-agency-app .axon-modal-actions button {
+    min-height: 46px;
+  }
+  .axon-agency-app .axon-conversation-workspace {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .axon-agency-app .axon-conversation-list {
+    display: flex;
+    gap: 7px;
+    max-height: 190px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
+  }
+  .axon-agency-app .axon-conversation-item {
+    flex: 0 0 min(78vw, 280px);
+    min-height: 66px;
+  }
+  .axon-agency-app .axon-conversation-thread {
+    min-height: 380px;
+  }
+  .axon-agency-app .agency-footer {
+    padding-bottom: calc(12px + var(--axon-safe-bottom));
+  }
+}
+
+/* Portal do cliente — cabeçalho respeita a Dynamic Island e navegação fica acessível. */
+.axon-client-portal .client-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding-top: var(--axon-safe-top);
+  min-height: calc(72px + var(--axon-safe-top));
+  background: rgba(19,15,12,.96);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.axon-client-portal .client-page-content {
+  padding-bottom: calc(32px + var(--axon-safe-bottom));
+}
+@media (max-width: 700px) {
+  .axon-client-portal .client-header {
+    min-height: calc(62px + var(--axon-safe-top));
+    padding: var(--axon-safe-top) max(13px, env(safe-area-inset-left)) 0;
+    gap: 10px;
+  }
+  .axon-client-portal .client-header .axon-brand-lockup {
+    gap: 8px;
+    min-width: 0;
+  }
+  .axon-client-portal .client-header .axon-brand-type strong {
+    font-size: 18px;
+  }
+  .axon-client-portal .client-header .axon-brand-type small {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+  .axon-client-portal .client-header-right {
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+  .axon-client-portal .client-header-right button {
+    min-width: 44px;
+    min-height: 42px;
+    padding: 8px 11px;
+  }
+  .axon-client-portal .client-page-content {
+    padding: 17px max(13px, env(safe-area-inset-left)) calc(30px + var(--axon-safe-bottom));
+  }
+  .axon-client-portal .client-hero {
+    border-radius: 18px;
+    padding: 18px;
+    gap: 15px;
+  }
+  .axon-client-portal .client-company-identity {
+    align-items: flex-start;
+  }
+  .axon-client-portal .client-company-identity h1 {
+    font-size: clamp(19px, 5.5vw, 23px);
+    line-height: 1.15;
+  }
+  .axon-client-portal .client-company-identity p {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .axon-client-portal .client-hero-copy {
+    padding-top: 13px;
+  }
+  .axon-client-portal .client-tabs {
+    position: sticky;
+    top: calc(62px + var(--axon-safe-top));
+    z-index: 35;
+    margin: 0 -13px 18px;
+    padding: 9px 13px;
+    border-bottom: 1px solid rgba(255,255,255,.09);
+    background: rgba(16,12,9,.96);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    scroll-padding-inline: 13px;
+  }
+  .axon-client-portal .client-tabs button {
+    min-height: 44px;
+    height: 44px;
+    padding-inline: 13px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  .axon-client-portal .cp-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .axon-client-portal .cp-toolbar h2 {
+    font-size: 22px;
+  }
+  .axon-client-portal .cp-toolbar label {
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .axon-client-portal .cp-toolbar select {
+    min-height: 44px;
+    min-width: min(58vw, 220px);
+    font-size: 16px;
+  }
+  .axon-client-portal .cp-metrics-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  .axon-client-portal .cp-metric {
+    min-height: 116px;
+    padding: 13px;
+    border-radius: 14px;
+  }
+  .axon-client-portal .cp-metric-top {
+    align-items: flex-start;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .axon-client-portal .cp-metric>strong {
+    font-size: clamp(20px, 5.8vw, 25px);
+    line-height: 1.1;
+    margin: 9px 0 4px;
+  }
+  .axon-client-portal .cp-panel {
+    padding: 15px;
+    border-radius: 15px;
+  }
+  .axon-client-portal .cp-panel-heading {
+    gap: 8px;
+  }
+  .axon-client-portal .cp-panel-heading h3 {
+    font-size: 15px;
+  }
+  .axon-client-portal .cp-bars {
+    gap: 6px;
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .axon-client-portal .cp-goals-grid {
+    grid-template-columns: 1fr;
+  }
+  .axon-client-portal button,
+  .axon-client-portal input,
+  .axon-client-portal select,
+  .axon-client-portal textarea {
+    font-size: 16px;
+  }
+  .axon-client-portal .cp-review-modal {
+    max-height: 90svh;
+    overflow-y: auto;
+    padding-bottom: calc(20px + var(--axon-safe-bottom));
+  }
+}
+@media (max-width: 380px) {
+  .axon-client-portal .client-header .axon-brand-type small {
+    display: none;
+  }
+  .axon-client-portal .client-header-right button {
+    min-width: 40px;
+    padding-inline: 8px;
+  }
+  .axon-client-portal .cp-metric {
+    padding: 11px;
+  }
+  .axon-client-portal .cp-metric>strong {
+    font-size: 20px;
+  }
+  .axon-agency-app .agency-content {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .axon-agency-app *,
+  .axon-client-portal * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
