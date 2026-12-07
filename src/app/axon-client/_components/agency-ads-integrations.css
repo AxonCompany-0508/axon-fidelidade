@@ -45,3 +45,16 @@
 .ads-account-link-controls .ads-primary-button{white-space:nowrap}
 @media(max-width:850px){.ads-available-account{grid-template-columns:1fr}.ads-account-linked{justify-content:flex-start}}
 @media(max-width:560px){.ads-available-heading{align-items:flex-start;flex-direction:column}.ads-account-link-controls{grid-template-columns:1fr}.ads-account-link-controls .ads-primary-button{width:100%}}
+
+
+/* Ação prioritária de descoberta sempre visível no cabeçalho */
+.ads-page-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.ads-main-discovery-button{min-height:43px;padding:0 17px;border:1px solid #FF9A4E;border-radius:10px;background:linear-gradient(135deg,#FF9A4E,#FF7417);color:#1B1008;font-size:12px;font-weight:900;letter-spacing:.1px;box-shadow:0 8px 24px #FF7A1830;cursor:pointer}
+.ads-main-discovery-button:hover{filter:brightness(1.07);transform:translateY(-1px)}
+.ads-main-discovery-button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.ads-link-accounts-panel{border:1px solid #FF8A35A8;background:linear-gradient(135deg,#2B1D13 0%,#1D1712 58%,#17110E 100%);box-shadow:0 14px 34px #0005;position:relative;overflow:hidden}
+.ads-link-accounts-panel:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#FFB16F,#FF7417)}
+.ads-link-accounts-panel .ads-panel-heading h3{font-size:19px}
+.ads-link-accounts-panel .ads-panel-heading p{font-size:11px;color:#D7C7B7;max-width:900px}
+.ads-link-accounts-panel .ads-link-workflow{gap:14px}
+@media(max-width:560px){.ads-page-actions{width:100%;display:grid;grid-template-columns:1fr}.ads-main-discovery-button,.ads-refresh-button{width:100%}}
