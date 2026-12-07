@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { criarCliente } from "@/lib/supabase/client";
 import "./agency-ads-integrations.css";
 
-type Client = { id: string; name: string; company_name: string | null };
+type Client = { id: string; name: string; company_name: string | null; email?: string | null };
 type Platform = "meta_ads" | "google_ads";
 type Connection = { id: string; platform: Platform; connection_label: string; status: string; last_verified_at?: string | null };
 type ExternalAccount = { id: string; name: string; currency: string; status: string; manager_customer_id?: string | null };
@@ -73,9 +73,9 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       setAccounts((accountResult.accounts || []) as LinkedAccount[]);
       setMetaConfigured(metaResult.configured === true);
       setGoogleConfigured(googleResult.configured === true);
-      setConnectionId((current) => current && nextConnections.some((item) => item.id === current && item.status === "active")
+      setConnectionId((current) => current && nextConnections.some((item) => item.id === current && item.status === "active" && item.platform === "meta_ads")
         ? current
-        : (nextConnections.find((item) => item.platform === "meta_ads" && item.status === "active") || nextConnections.find((item) => item.status === "active"))?.id || "");
+        : nextConnections.find((item) => item.platform === "meta_ads" && item.status === "active")?.id || "");
       setMetaFormOpen(metaResult.configured !== true);
       setGoogleFormOpen(googleResult.configured !== true);
     } catch (cause) {
@@ -265,17 +265,40 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       {notice && <div className="ads-feedback success" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Fechar</button></div>}
       {error && <div className="ads-feedback error" role="alert">{error}<button type="button" onClick={() => setError("")}>Fechar</button></div>}
 
+      <div className="ads-provider-grid">
+        <article className="ads-provider-card">
+          <div className="ads-provider-top">
+            <span className="ads-provider-logo meta">M</span>
+            <div><span className="ads-eyebrow">PLATAFORMA SOCIAL</span><h3>Meta Ads</h3><p>Facebook e Instagram</p></div>
+            <span className={"ads-state-pill " + (metaConnection ? "ready" : metaConfigured ? "setup" : "setup")}>{metaConnection ? "Conta central conectada" : metaConfigured ? "App configurado · falta conectar" : "Configuração necessária"}</span>
+          </div>
+          <p className="ads-provider-description">A autorização é feita pelo perfil responsável pelo portfólio empresarial e pelas contas de anúncios da Axon.</p>
+          {metaConnection && <div className="ads-helper-text"><strong>Facebook conectado:</strong> {metaConnection.connection_label}. {metaConnection.last_verified_at ? "Última autorização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(metaConnection.last_verified_at)) + "." : "Autorização ativa."} A etapa para buscar e vincular as contas está logo abaixo, neste mesmo cartão.</div>}
+          {!metaConfigured || metaFormOpen ? (
+            <form className="ads-credentials-form" onSubmit={(event) => void saveCredentials(event, "meta_ads")}>
+              <label>Meta App ID<input required autoComplete="off" value={metaId} onChange={(event) => setMetaId(event.target.value)} placeholder="ID do aplicativo" /></label>
+              <label>Meta App Secret<input required type="password" autoComplete="new-password" value={metaSecret} onChange={(event) => setMetaSecret(event.target.value)} placeholder="Segredo do aplicativo" /></label>
+              <button type="submit" className="ads-primary-button" disabled={busy}>{busy ? "Salvando…" : "Salvar credenciais com segurança"}</button>
+              <small>As credenciais são enviadas ao backend e armazenadas no Supabase Vault. Não são gravadas no navegador nem no GitHub.</small>
+              <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Abrir Meta for Developers ↗</a>
+            </form>
+          ) : (
+            <div className="ads-provider-actions">
+              <button type="button" className="ads-primary-button" disabled={busy} onClick={() => void connect("meta_ads")}>{metaConnection ? "Reconectar conta central" : "Conectar conta central da Axon"}</button>
+              <button type="button" className="ads-link-button" onClick={() => setMetaFormOpen(true)}>Atualizar credenciais</button>
+            </div>
+          )}
       <section className="ads-panel ads-link-accounts-panel">
-        <div className="ads-panel-heading"><div><span className="ads-eyebrow">COMECE POR AQUI · CONTAS DE ANÚNCIOS</span><h3>Vincular contas de anúncios aos clientes</h3><p>Autorizar o perfil do Facebook não importa os dados automaticamente. Depois da conexão, selecione a conta de anúncios, escolha o cliente correspondente e clique em “Salvar vínculo”. Só então o Axon poderá sincronizar campanhas e métricas para essa empresa.</p></div></div>
+        <div className="ads-panel-heading"><div><span className="ads-eyebrow">ETAPA 2 · CONTAS DE ANÚNCIOS</span><h3>Contas de anúncios da Axon</h3><p>A conexão central já está autorizada. Busque as contas disponíveis no Gerenciador de Anúncios e associe cada uma ao cliente correspondente. O vínculo libera a sincronização de campanhas e métricas.</p></div></div>
         <div className="ads-link-workflow">
-          <label>1. Conexão autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setClientByAccount({}); setDiscoveryStatus("idle"); setDiscoveryMessage(""); autoDiscoveryRef.current = ""; }}><option value="">Selecione uma conexão</option>{connections.filter((item) => item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
-          <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Atualizar lista de contas"}</button>
+          <label>Conexão Meta autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setClientByAccount({}); setDiscoveryStatus("idle"); setDiscoveryMessage(""); autoDiscoveryRef.current = ""; }}><option value="">Selecione a conta central Meta</option>{connections.filter((item) => item.platform === "meta_ads" && item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
+          <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Buscar contas de anúncios"}</button>
           {externalAccounts.length > 0 && (
             <div className="ads-available-accounts">
               <div className="ads-available-heading">
                 <div>
-                  <span className="ads-eyebrow">ATIVOS ENCONTRADOS</span>
-                  <h4>Contas de anúncios disponíveis</h4>
+                  <span className="ads-eyebrow">CONTAS LOCALIZADAS</span>
+                  <h4>Contas de anúncios encontradas</h4>
                   <p>Associe cada conta ao cliente que ela representa. Você pode vincular várias contas, uma por vez.</p>
                 </div>
                 <span className="ads-count-pill">{externalAccounts.length} {externalAccounts.length === 1 ? "conta" : "contas"}</span>
@@ -309,8 +332,8 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
                               disabled={busy || clients.length === 0}
                               onChange={(event) => setClientByAccount((current) => ({ ...current, [external.id]: event.target.value }))}
                             >
-                              <option value="">Selecione a empresa no Axon</option>
-                              {clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}
+                              <option value="">Selecione o cliente correspondente</option>
+                              {clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)} · {client.name}{client.email ? " · " + client.email : ""}</option>)}
                             </select>
                           </label>
                           <button
@@ -338,31 +361,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
           {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">A conexão autorizada será consultada automaticamente. Cada conta de anúncios encontrada aparecerá em um cartão próprio para associação ao cliente correto.</div>}
         </div>
       </section>
-
-      <div className="ads-provider-grid">
-        <article className="ads-provider-card">
-          <div className="ads-provider-top">
-            <span className="ads-provider-logo meta">M</span>
-            <div><span className="ads-eyebrow">PLATAFORMA SOCIAL</span><h3>Meta Ads</h3><p>Facebook e Instagram</p></div>
-            <span className={"ads-state-pill " + (metaConnection ? "ready" : metaConfigured ? "setup" : "setup")}>{metaConnection ? "Conta central conectada" : metaConfigured ? "App configurado · falta conectar" : "Configuração necessária"}</span>
-          </div>
-          <p className="ads-provider-description">A autorização é feita pelo perfil responsável pelo portfólio empresarial e pelas contas de anúncios da Axon.</p>
-          {metaConnection && <div className="ads-helper-text"><strong>Facebook conectado:</strong> {metaConnection.connection_label}. {metaConnection.last_verified_at ? "Última autorização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(metaConnection.last_verified_at)) + "." : "Autorização ativa."} Agora selecione a conta de anúncios no painel acima e vincule-a ao cliente.</div>}
-          {!metaConfigured || metaFormOpen ? (
-            <form className="ads-credentials-form" onSubmit={(event) => void saveCredentials(event, "meta_ads")}>
-              <label>Meta App ID<input required autoComplete="off" value={metaId} onChange={(event) => setMetaId(event.target.value)} placeholder="ID do aplicativo" /></label>
-              <label>Meta App Secret<input required type="password" autoComplete="new-password" value={metaSecret} onChange={(event) => setMetaSecret(event.target.value)} placeholder="Segredo do aplicativo" /></label>
-              <button type="submit" className="ads-primary-button" disabled={busy}>{busy ? "Salvando…" : "Salvar credenciais com segurança"}</button>
-              <small>As credenciais são enviadas ao backend e armazenadas no Supabase Vault. Não são gravadas no navegador nem no GitHub.</small>
-              <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Abrir Meta for Developers ↗</a>
-            </form>
-          ) : (
-            <div className="ads-provider-actions">
-              <button type="button" className="ads-primary-button" disabled={busy} onClick={() => void connect("meta_ads")}>{metaConnection ? "Reconectar conta central" : "Conectar conta central da Axon"}</button>
-              <button type="button" className="ads-link-button" onClick={() => setMetaFormOpen(true)}>Atualizar credenciais</button>
-            </div>
-          )}
-          <div className="ads-callback"><b>URL de retorno OAuth</b><code>https://yeziacunsnvelzewualv.supabase.co/functions/v1/axon-client-ads/callback</code><small>Cadastre esta URL nas configurações de login do aplicativo Meta e solicite ads_read.</small></div>
+                    <div className="ads-callback"><b>URL de retorno OAuth</b><code>https://yeziacunsnvelzewualv.supabase.co/functions/v1/axon-client-ads/callback</code><small>Cadastre esta URL nas configurações de login do aplicativo Meta e solicite ads_read.</small></div>
         </article>
 
         <article className="ads-provider-card">
