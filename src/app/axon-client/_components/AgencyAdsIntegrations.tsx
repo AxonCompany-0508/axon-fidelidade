@@ -34,6 +34,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   const [discoveryStatus, setDiscoveryStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [discoveryMessage, setDiscoveryMessage] = useState("");
   const autoDiscoveryRef = useRef("");
+  const discoveryInFlightRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [syncingId, setSyncingId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -149,41 +150,55 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   }
 
   const discoverAccounts = useCallback(async () => {
+    if (discoveryInFlightRef.current) return;
     if (!connectionId) {
-      setError("Selecione uma conexão autorizada.");
+      setDiscoveryStatus("error");
+      setDiscoveryMessage("Selecione uma conexão Meta autorizada antes de buscar as contas.");
       return;
     }
+
+    discoveryInFlightRef.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     setDiscoveryStatus("loading");
-    setDiscoveryMessage("Consultando as contas disponíveis na Meta…");
+    setDiscoveryMessage("Solicitação enviada à Meta. Consultando as contas de anúncios…");
     setExternalAccounts([]);
+
+    let timeoutId: number | undefined;
     try {
-      const result = await callAds("discover_accounts", { connection_id: connectionId });
-      const found = (result.accounts || []) as ExternalAccount[];
+      const result = await Promise.race([
+        callAds("discover_accounts", { connection_id: connectionId }),
+        new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(
+            () => reject(new Error("A Meta não concluiu a consulta em 15 segundos. A conexão do Axon continua ativa; tente novamente e verifique o acesso do perfil às contas de anúncios.")),
+            15000
+          );
+        })
+      ]);
+
+      if (!Array.isArray(result.accounts)) {
+        throw new Error("A Meta respondeu, mas o Axon não recebeu a lista de contas em um formato válido. A conexão foi preservada.");
+      }
+
+      const found = result.accounts as ExternalAccount[];
       setExternalAccounts(found);
       setClientByAccount((current) => Object.fromEntries(found.map((account) => [account.id, current[account.id] || ""])));
       setDiscoveryStatus("loaded");
       setDiscoveryMessage(found.length
-        ? found.length.toLocaleString("pt-BR") + " conta(s) encontrada(s). Cada conta aparecerá abaixo para você escolher o cliente correspondente."
-        : "A Meta respondeu, mas não retornou contas de anúncios para este perfil. O perfil autorizado precisa ter acesso às contas no Gerenciador de Anúncios ou receber esses ativos pelo Portfólio Empresarial.");
+        ? "Consulta concluída: " + found.length.toLocaleString("pt-BR") + " conta(s) de anúncios recebida(s) da Meta. Escolha o cliente em cada cartão e clique em Vincular ao cliente."
+        : "A Meta respondeu à consulta, mas não retornou nenhuma conta de anúncios para este perfil. Isso não é falha de conexão do Axon: confirme no Meta Business Manager se este perfil tem acesso às contas e se a permissão ads_read está concedida.");
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Não foi possível localizar as contas.";
+      const message = cause instanceof Error ? cause.message : "Não foi possível concluir a busca das contas.";
       setDiscoveryStatus("error");
       setDiscoveryMessage(message);
       setError(message);
     } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      discoveryInFlightRef.current = false;
       setBusy(false);
     }
   }, [callAds, connectionId]);
-
-  useEffect(() => {
-    const selectedConnection = connections.find((item) => item.id === connectionId && item.status === "active");
-    if (!selectedConnection || autoDiscoveryRef.current === selectedConnection.id) return;
-    autoDiscoveryRef.current = selectedConnection.id;
-    void discoverAccounts();
-  }, [connectionId, connections, discoverAccounts]);
 
   async function linkAccount(external: ExternalAccount) {
     const connection = connections.find((item) => item.id === connectionId);
@@ -273,7 +288,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
               }
             }}
           >
-            {busy ? "Consultando…" : metaConnection ? "Buscar contas de anúncios" : "Conectar conta central"}
+            {discoveryStatus === "loading" ? "Buscando contas…" : busy ? "Processando…" : metaConnection ? "Buscar contas de anúncios" : "Conectar conta central"}
           </button>
           <button type="button" className="ads-refresh-button" disabled={loading || busy} onClick={() => void loadData()}>Atualizar dados</button>
         </div>
@@ -281,7 +296,12 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
 
       {notice && <div className="ads-feedback success" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Fechar</button></div>}
       {error && <div className="ads-feedback error" role="alert">{error}<button type="button" onClick={() => setError("")}>Fechar</button></div>}
-
+      {discoveryStatus !== "idle" && (
+        <div className={"ads-discovery-status ads-page-discovery-status " + discoveryStatus} role="status" aria-live="polite">
+          {discoveryStatus === "loading" && <span className="ads-discovery-spinner" aria-hidden="true" />}
+          <span>{discoveryMessage}</span>
+        </div>
+      )}
 
       <section className="ads-panel ads-link-accounts-panel">
           <div className="ads-panel-heading"><div><span className="ads-eyebrow">ETAPA 2 · CONTAS DE ANÚNCIOS</span><h3>Contas de anúncios da Axon</h3><p>{metaConnection ? "A conta central está autorizada. Busque agora as contas disponíveis no Gerenciador de Anúncios e associe cada uma ao cliente correspondente." : "Conecte a conta central da Axon para localizar as contas de anúncios e associá-las aos clientes."} O vínculo libera a sincronização de campanhas e métricas.</p></div></div>
@@ -351,13 +371,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
                 </div>
               </div>
             )}
-            {discoveryStatus !== "idle" && (
-              <div className={"ads-discovery-status " + discoveryStatus} role="status">
-                {discoveryStatus === "loading" && <span className="ads-discovery-spinner" aria-hidden="true" />}
-                <span>{discoveryMessage}</span>
-              </div>
-            )}
-            {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">A conexão autorizada será consultada automaticamente. Cada conta de anúncios encontrada aparecerá em um cartão próprio para associação ao cliente correto.</div>}
+            {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">Clique em "Buscar contas de anúncios" para consultar a Meta. O resultado da consulta aparecerá logo abaixo do cabeçalho.</div>}
           </div>
         </section>
 
