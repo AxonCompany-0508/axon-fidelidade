@@ -45,7 +45,14 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     const { data, error: invokeError } = await supabase.functions.invoke("axon-client-ads", {
       body: { action, agency_id: agencyId, ...extra }
     });
-    if (invokeError) throw new Error(invokeError.message || "Falha ao comunicar com o serviço de integrações.");
+    if (invokeError) {
+      const context = (invokeError as { context?: Response }).context;
+      const responseBody = context
+        ? await context.clone().json().catch(() => null) as { error?: unknown } | null
+        : null;
+      const providerMessage = typeof responseBody?.error === "string" ? responseBody.error : "";
+      throw new Error(providerMessage || invokeError.message || "Falha ao comunicar com o serviço de integrações.");
+    }
     if (!data?.ok) throw new Error(data?.error || "Não foi possível concluir a operação.");
     return data as Record<string, any>;
   }, [agencyId, supabase]);

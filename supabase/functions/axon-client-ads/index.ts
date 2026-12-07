@@ -79,7 +79,9 @@ async function readJson(response: Response): Promise<Json> {
   if (!response.ok) {
     const error = data.error as Json | undefined;
     const message = typeof error?.message === "string" ? error.message : "HTTP " + response.status;
-    throw new Error("Falha no provedor de anúncios: " + message.slice(0, 220));
+    const code = typeof error?.code === "number" ? " · código Meta " + error.code : "";
+    const subcode = typeof error?.error_subcode === "number" ? "/" + error.error_subcode : "";
+    throw new Error("Falha no provedor de anúncios (HTTP " + response.status + code + subcode + "): " + message.slice(0, 180));
   }
   return data;
 }
@@ -444,7 +446,7 @@ async function listProviderAccounts(
   const token = String(connection.access_token || "");
   if (platform === "meta_ads") {
     const rows = await graphAll("me/adaccounts", token, {
-      fields: "id,name,account_status,currency,timezone_name,business{id,name}",
+      fields: "id,name,account_status,currency,timezone_name",
       limit: "100"
     });
     return rows.map((item) => ({
@@ -455,7 +457,7 @@ async function listProviderAccounts(
       currency: String(item.currency || "BRL").slice(0, 3),
       timezone: String(item.timezone_name || ""),
       manager_customer_id: null,
-      business_name: String((item.business as Json | undefined)?.name || "")
+      business_name: ""
     }));
   }
 
