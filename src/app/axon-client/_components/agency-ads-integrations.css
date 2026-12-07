@@ -68,3 +68,12 @@
 .ads-test-clients-warning{display:grid;gap:5px;margin:12px 0;padding:12px 14px;border:1px solid #F0B44B88;border-radius:10px;background:#F0B44B12;color:#F4D7A2;font-size:11px;line-height:1.55}
 .ads-test-clients-warning strong{color:#FFD58D;font-size:12px}
 .ads-test-clients-warning span{color:#D7C5A6}
+
+
+/* Acesso direto aos 16 cartões após a descoberta da Meta */
+.ads-discovery-accounts-link{flex:0 0 auto;margin-left:auto;min-height:34px;padding:7px 12px;border:1px solid #16D2A688;border-radius:8px;background:#16D2A61A;color:#A6F0D9;font-size:10px;font-weight:850;white-space:nowrap;cursor:pointer}
+.ads-discovery-accounts-link:hover{background:#16D2A632;border-color:#16D2A6}
+.ads-discovered-accounts-panel{scroll-margin-top:22px}
+.ads-test-clients-warning button{justify-self:start;margin-top:5px;padding:9px 12px;border:1px solid #F0B44B99;border-radius:8px;background:#F0B44B1C;color:#FFDA9A;font-size:10px;font-weight:850;cursor:pointer}
+.ads-test-clients-warning button:hover{background:#F0B44B30}
+@media(max-width:650px){.ads-discovery-accounts-link{width:100%;margin:6px 0 0}.ads-discovery-status{flex-wrap:wrap}}
