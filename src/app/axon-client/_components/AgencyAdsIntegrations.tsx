@@ -30,8 +30,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   const [googleSecret, setGoogleSecret] = useState("");
   const [connectionId, setConnectionId] = useState("");
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[]>([]);
-  const [externalAccountId, setExternalAccountId] = useState("");
-  const [clientId, setClientId] = useState("");
+  const [clientByAccount, setClientByAccount] = useState<Record<string, string>>({});
   const [discoveryStatus, setDiscoveryStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [discoveryMessage, setDiscoveryMessage] = useState("");
   const autoDiscoveryRef = useRef("");
@@ -160,16 +159,15 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     setDiscoveryStatus("loading");
     setDiscoveryMessage("Consultando as contas disponíveis na Meta…");
     setExternalAccounts([]);
-    setExternalAccountId("");
     try {
       const result = await callAds("discover_accounts", { connection_id: connectionId });
       const found = (result.accounts || []) as ExternalAccount[];
       setExternalAccounts(found);
-      setExternalAccountId(found[0]?.id || "");
+      setClientByAccount((current) => Object.fromEntries(found.map((account) => [account.id, current[account.id] || ""])));
       setDiscoveryStatus("loaded");
       setDiscoveryMessage(found.length
-        ? found.length.toLocaleString("pt-BR") + " conta(s) encontrada(s). Agora associe cada uma ao cliente correspondente."
-        : "A Meta respondeu, mas não retornou contas de anúncios para este perfil. Verifique se o usuário autorizado tem acesso às contas no Gerenciador de Anúncios.");
+        ? found.length.toLocaleString("pt-BR") + " conta(s) encontrada(s). Cada conta aparecerá abaixo para você escolher o cliente correspondente."
+        : "A Meta respondeu, mas não retornou contas de anúncios para este perfil. O perfil autorizado precisa ter acesso às contas no Gerenciador de Anúncios ou receber esses ativos pelo Portfólio Empresarial.");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Não foi possível localizar as contas.";
       setDiscoveryStatus("error");
@@ -187,12 +185,11 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     void discoverAccounts();
   }, [connectionId, connections, discoverAccounts]);
 
-  async function linkAccount(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function linkAccount(external: ExternalAccount) {
     const connection = connections.find((item) => item.id === connectionId);
-    const external = externalAccounts.find((item) => item.id === externalAccountId);
-    if (!connection || !external || !clientId) {
-      setError("Selecione a conta externa e a empresa do Axon.");
+    const selectedClientId = clientByAccount[external.id] || "";
+    if (!connection || !selectedClientId) {
+      setError("Escolha o cliente Axon correspondente a esta conta antes de vinculá-la.");
       return;
     }
     setBusy(true);
@@ -202,13 +199,17 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       await callAds("link_account", {
         platform: connection.platform,
         connection_id: connection.id,
-        client_id: clientId,
+        client_id: selectedClientId,
         external_account_id: external.id,
         external_account_name: external.name
       });
-      setNotice(external.name + " foi vinculada a " + clientLabel(clients.find((item) => item.id === clientId)) + ".");
-      setExternalAccounts([]);
-      setExternalAccountId("");
+      setNotice(external.name + " foi vinculada a " + clientLabel(clients.find((item) => item.id === selectedClientId)) + ".");
+      setExternalAccounts((current) => current.filter((item) => item.id !== external.id));
+      setClientByAccount((current) => {
+        const next = { ...current };
+        delete next[external.id];
+        return next;
+      });
       await loadData();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível vincular a conta.");
@@ -269,18 +270,72 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
         <div className="ads-link-workflow">
           <label>1. Conexão autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setExternalAccountId(""); }}><option value="">Selecione uma conexão</option>{connections.filter((item) => item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
           <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Atualizar lista de contas"}</button>
-          <form className="ads-link-form" onSubmit={(event) => void linkAccount(event)}>
-            <label>2. Conta de anúncios<select required value={externalAccountId} disabled={!externalAccounts.length} onChange={(event) => setExternalAccountId(event.target.value)}><option value="">Selecione a conta de anúncios</option>{externalAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id} · {item.currency}</option>)}</select></label>
-            <label>3. Cliente correspondente<select required value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}</select></label>
-            <button type="submit" className="ads-primary-button" disabled={busy || !externalAccounts.length || !clients.length}>Salvar vínculo</button>
-          </form>
+          {externalAccounts.length > 0 && (
+            <div className="ads-available-accounts">
+              <div className="ads-available-heading">
+                <div>
+                  <span className="ads-eyebrow">ATIVOS ENCONTRADOS</span>
+                  <h4>Contas de anúncios disponíveis</h4>
+                  <p>Associe cada conta ao cliente que ela representa. Você pode vincular várias contas, uma por vez.</p>
+                </div>
+                <span className="ads-count-pill">{externalAccounts.length} {externalAccounts.length === 1 ? "conta" : "contas"}</span>
+              </div>
+              <div className="ads-available-list">
+                {externalAccounts.map((external) => {
+                  const linked = accounts.find((item) =>
+                    item.platform === (connections.find((connection) => connection.id === connectionId)?.platform || "meta_ads") &&
+                    item.external_account_id === external.id
+                  );
+                  const linkedClient = linked ? clients.find((client) => client.id === linked.client_id) : undefined;
+                  return (
+                    <article className="ads-available-account" key={external.id}>
+                      <div className="ads-available-account-info">
+                        <span className="ads-provider-logo meta">M</span>
+                        <div>
+                          <b>{external.name}</b>
+                          <small>ID {external.id} · {external.currency || "Moeda não informada"}</small>
+                        </div>
+                      </div>
+                      {linked ? (
+                        <div className="ads-account-linked">
+                          <span className="ads-state-pill ready">Já vinculada</span>
+                          <small>Cliente: {clientLabel(linkedClient)}</small>
+                        </div>
+                      ) : (
+                        <div className="ads-account-link-controls">
+                          <label>Cliente correspondente
+                            <select
+                              value={clientByAccount[external.id] || ""}
+                              disabled={busy || clients.length === 0}
+                              onChange={(event) => setClientByAccount((current) => ({ ...current, [external.id]: event.target.value }))}
+                            >
+                              <option value="">Selecione a empresa no Axon</option>
+                              {clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="ads-primary-button"
+                            disabled={busy || !clientByAccount[external.id] || clients.length === 0}
+                            onClick={() => void linkAccount(external)}
+                          >
+                            {busy ? "Salvando…" : "Vincular ao cliente"}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {discoveryStatus !== "idle" && (
             <div className={"ads-discovery-status " + discoveryStatus} role="status">
               {discoveryStatus === "loading" && <span className="ads-discovery-spinner" aria-hidden="true" />}
               <span>{discoveryMessage}</span>
             </div>
           )}
-          {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">A conexão autorizada será consultada automaticamente. As contas encontradas aparecerão no campo acima para associação ao cliente correto.</div>}
+          {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">A conexão autorizada será consultada automaticamente. Cada conta de anúncios encontrada aparecerá em um cartão próprio para associação ao cliente correto.</div>}
         </div>
       </section>
 
