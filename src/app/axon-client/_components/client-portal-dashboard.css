@@ -816,3 +816,111 @@
   .axon-client-portal .cp-button-primary,
   .axon-client-portal .cp-button-secondary { font-size: 11px; font-weight: 850; }
 }
+
+
+/* AXON FLOATING DOCK — iOS e Android */
+@media (max-width: 700px) {
+  .axon-client-portal {
+    padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px));
+  }
+  .axon-client-portal .client-tabs {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    bottom: calc(13px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 95;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 3px;
+    width: min(440px, calc(100vw - 24px));
+    margin: 0;
+    padding: 8px 14px;
+    border: 1px solid rgba(235, 190, 151, .28);
+    border-radius: 20px;
+    background:
+      linear-gradient(145deg, rgba(42, 29, 20, .97), rgba(19, 14, 10, .97));
+    box-shadow:
+      0 14px 42px rgba(0,0,0,.48),
+      0 3px 12px rgba(0,0,0,.26),
+      inset 0 1px 0 rgba(255,255,255,.11);
+    -webkit-backdrop-filter: blur(26px) saturate(155%);
+    backdrop-filter: blur(26px) saturate(155%);
+  }
+  .axon-client-portal .client-tabs::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(255,255,255,.035);
+    border-radius: 15px;
+    pointer-events: none;
+  }
+  .axon-client-portal .client-tabs button {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 57px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px 2px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: #b8a99b;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.12;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .axon-client-portal .client-tabs .client-tab-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 24px;
+    color: #c9b5a2;
+    font-size: 19px;
+    line-height: 1;
+    transition: transform .18s ease, color .18s ease;
+  }
+  .axon-client-portal .client-tabs .client-tab-label {
+    display: block;
+    max-width: 100%;
+    font-size: 9px;
+    letter-spacing: -.1px;
+  }
+  .axon-client-portal .client-tabs button.active {
+    color: #fff1e4;
+    border-color: rgba(232, 157, 99, .26);
+    background: linear-gradient(180deg, rgba(229, 143, 83, .2), rgba(229, 143, 83, .08));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .axon-client-portal .client-tabs button.active .client-tab-icon {
+    color: #ffbd8b;
+    transform: translateY(-1px) scale(1.08);
+    text-shadow: 0 0 16px rgba(233,154,85,.35);
+  }
+  .axon-client-portal .client-tabs button em {
+    position: absolute;
+    top: 1px;
+    right: 4px;
+    transform: none;
+    min-width: 16px;
+    padding: 2px 4px;
+    margin: 0;
+    font-size: 8px;
+  }
+}
+@media (max-width: 380px) {
+  .axon-client-portal .client-tabs {
+    width: calc(100vw - 16px);
+    padding-inline: 9px;
+    gap: 1px;
+  }
+  .axon-client-portal .client-tabs button { min-height: 54px; }
+  .axon-client-portal .client-tabs .client-tab-label { font-size: 8px; }
+}
