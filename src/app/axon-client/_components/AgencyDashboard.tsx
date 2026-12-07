@@ -660,23 +660,54 @@ export default function AgencyDashboard({
                 </div>
                 <div className="welcome-mark"><span>AX</span><i /><i /></div>
               </section>
-              <section className="agency-metrics" aria-label="Indicadores da agência">
-                <article><span>Clientes ativos</span><strong>{loading ? "—" : activeClients.length}</strong><small>{archivedClients.length} arquivados</small></article>
-                <article><span>Campanhas ativas</span><strong>{loading ? "—" : activeCampaigns.length}</strong><small>Em veiculação</small></article>
-                <article><span>Campanhas pausadas</span><strong>{loading ? "—" : pausedCampaigns.length}</strong><small>Podem ser reativadas</small></article>
-                <article><span>Entregas pendentes</span><strong>{loading ? "—" : pendingDeliveries.length}</strong><small>Aguardando retorno do cliente</small></article>
+
+              <section className="agency-home-metrics" aria-label="Resumo da operação">
+                <button onClick={() => setSection("clients")}>
+                  <span>CLIENTES ATIVOS</span><strong>{loading ? "—" : activeClients.length}</strong><small>Ver carteira <b>→</b></small>
+                </button>
+                <button onClick={() => { setCampaignStatusFilter("all"); setCampaignSearch(""); setCampaignClientFilter("all"); setSection("campaigns"); }}>
+                  <span>CAMPANHAS ATIVAS</span><strong>{loading ? "—" : activeCampaigns.length}</strong><small>Abrir campanhas <b>→</b></small>
+                </button>
+                <button onClick={() => setSection("deliveries")}>
+                  <span>ENTREGAS PENDENTES</span><strong>{loading ? "—" : pendingDeliveries.length}</strong><small>Acompanhar entregas <b>→</b></small>
+                </button>
               </section>
-              <div className="agency-section-heading"><div><h2>Atalhos de gestão</h2><p>Acesse as principais rotinas administrativas.</p></div></div>
-              <div className="axon-quick-actions">
-                <button onClick={() => { setClientStatusFilter("active"); setSearch(""); setSection("clients"); }}><span>＋</span><b>Clientes</b><small>Carteira, convites e acessos</small></button>
-                <button onClick={() => { setCampaignStatusFilter("all"); setCampaignSearch(""); setCampaignClientFilter("all"); setSection("campaigns"); }}><span>◈</span><b>Campanhas</b><small>Pausar, reativar e arquivar</small></button>
-                <button onClick={() => setSection("integrations")}><span>⛓</span><b>Integrações</b><small>Contas, permissões e sincronização</small></button>
-                <button onClick={() => setSection("performance")}><span>↗</span><b>Performance</b><small>Relatórios e metas</small></button>
-              </div>
-              <div className="agency-section-heading"><div><h2>Clientes recentes</h2><p>Empresas vinculadas a este workspace</p></div><button className="axon-text-button" onClick={() => setSection("clients")}>Ver carteira completa →</button></div>
-              <ClientTable clients={clients.slice(0, 5)} onSelect={() => setSection("clients")} />
-              <div className="agency-section-heading"><div><h2>Entregas aguardando aprovação</h2><p>Itens que precisam do retorno dos clientes</p></div><button className="axon-text-button" onClick={() => setSection("deliveries")}>Ver entregas →</button></div>
-              <DeliveryList deliveries={pendingDeliveries.slice(0, 4)} clientName={clientName} signedUrls={deliverySignedUrls} />
+
+              <section className="agency-home-grid">
+                <article className="agency-home-attention">
+                  <div className="agency-home-card-heading">
+                    <div><span className="axon-eyebrow">ACOMPANHAMENTO</span><h2>Pontos de atenção</h2></div>
+                    <span className="agency-home-live">AO VIVO</span>
+                  </div>
+                  {loading ? (
+                    <p className="agency-home-muted">Atualizando os dados da operação…</p>
+                  ) : (
+                    <>
+                      <button onClick={() => setSection("deliveries")} className="agency-home-alert-row">
+                        <span className="agency-home-alert-icon">↗</span>
+                        <span><b>{pendingDeliveries.length} entregas aguardando retorno</b><small>Materiais que precisam de aprovação dos clientes</small></span>
+                        <strong>→</strong>
+                      </button>
+                      <button onClick={() => setSection("campaigns")} className="agency-home-alert-row">
+                        <span className="agency-home-alert-icon">◈</span>
+                        <span><b>{pausedCampaigns.length} campanhas pausadas</b><small>Consulte o status e gerencie a veiculação</small></span>
+                        <strong>→</strong>
+                      </button>
+                      {pendingDeliveries.length === 0 && pausedCampaigns.length === 0 && (
+                        <p className="agency-home-clear">Nenhum ponto de atenção identificado agora.</p>
+                      )}
+                    </>
+                  )}
+                </article>
+
+                <button className="agency-home-report" onClick={() => setSection("performance")}>
+                  <span className="agency-home-report-icon">↗</span>
+                  <span className="axon-eyebrow">RESULTADOS E METAS</span>
+                  <h2>Performance da agência</h2>
+                  <p>Acesse relatórios, indicadores, evolução dos resultados e metas por empresa.</p>
+                  <strong>Ver painel de performance <b>→</b></strong>
+                </button>
+              </section>
             </>
           )}
 
@@ -993,5 +1024,45 @@ const agencyStyles = `
   .agency-welcome>div:first-child{max-width:100%}
   .welcome-mark{right:-82px;width:120px;height:88px}
 }
+
+
+/* Página inicial executiva: resumo e navegação para os módulos */
+.agency-home-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 20px}
+.agency-home-metrics>button{min-width:0;text-align:left;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#1D1712,#17110E);color:var(--text);cursor:pointer}
+.agency-home-metrics>button:hover,.agency-home-report:hover{border-color:#FF7A1866;transform:translateY(-1px)}
+.agency-home-metrics>button>span{display:block;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:1px}
+.agency-home-metrics>button>strong{display:block;font:800 27px/1.2 "Bricolage Grotesque",sans-serif;margin:8px 0 5px}
+.agency-home-metrics>button>small{font-size:11px;color:#FFB16F}
+.agency-home-metrics>button>small b{margin-left:4px}
+.agency-home-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.85fr);gap:12px}
+.agency-home-attention,.agency-home-report{min-width:0;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,#1B1511,#17110E);padding:19px}
+.agency-home-card-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.agency-home-card-heading h2,.agency-home-report h2{font:750 19px "Bricolage Grotesque",sans-serif;margin:5px 0 0}
+.agency-home-live{font-size:9px;font-weight:800;letter-spacing:1px;color:#67DDBB;background:#16D2A614;border:1px solid #16D2A633;border-radius:20px;padding:5px 8px}
+.agency-home-alert-row{width:100%;display:flex;align-items:center;gap:11px;padding:12px 0;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+.agency-home-alert-icon{width:34px;height:34px;display:grid;place-items:center;flex:0 0 34px;border-radius:10px;background:#FF7A1818;color:#FFB16F;font-size:17px}
+.agency-home-alert-row>span:nth-child(2){min-width:0;flex:1}
+.agency-home-alert-row b,.agency-home-alert-row small{display:block}
+.agency-home-alert-row b{font-size:12px}
+.agency-home-alert-row small{margin-top:4px;color:var(--muted);font-size:10px;line-height:1.4}
+.agency-home-alert-row>strong{color:#FFB16F}
+.agency-home-clear,.agency-home-muted{margin:14px 0 3px;color:var(--muted);font-size:12px;line-height:1.5}
+.agency-home-report{display:flex;flex-direction:column;align-items:flex-start;text-align:left;color:var(--text);cursor:pointer;transition:transform .18s,border-color .18s}
+.agency-home-report-icon{width:38px;height:38px;display:grid;place-items:center;margin-bottom:15px;border-radius:11px;background:#16D2A615;color:var(--mint);font-size:20px}
+.agency-home-report h2{margin:7px 0}
+.agency-home-report p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.agency-home-report>strong{margin-top:auto;padding-top:18px;color:#FFB16F;font-size:11px}
+.agency-home-report>strong b{margin-left:5px}
+@media(max-width:760px){
+ .agency-home-metrics{gap:8px;margin:12px 0 14px}
+ .agency-home-metrics>button{padding:13px 12px;border-radius:12px}
+ .agency-home-metrics>button>span{font-size:8px;letter-spacing:.65px}
+ .agency-home-metrics>button>strong{font-size:24px;margin:7px 0 4px}
+ .agency-home-metrics>button>small{font-size:9px}
+ .agency-home-grid{grid-template-columns:1fr;gap:9px}
+ .agency-home-attention,.agency-home-report{padding:16px}
+ .agency-home-card-heading h2,.agency-home-report h2{font-size:17px}
+}
+@media(max-width:380px){.agency-home-metrics>button{padding:11px 9px}.agency-home-metrics>button>span{font-size:7px}}
 
 `;
