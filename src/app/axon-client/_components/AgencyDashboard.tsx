@@ -975,4 +975,23 @@ const agencyStyles = `
 @media(max-width:1050px){.axon-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:34px minmax(140px,1fr) auto auto}.axon-campaign-actions{grid-column:2/-1;justify-content:flex-start}}
 @media(max-width:720px){.axon-panel-heading-v2{align-items:stretch;flex-direction:column}.axon-list-controls{width:100%;justify-content:stretch}.axon-list-controls .axon-search,.axon-list-controls .axon-filter-select{width:100%;max-width:none;flex:1 1 100%}.axon-campaign-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:32px minmax(0,1fr) auto}.axon-campaign-row .record-budget{grid-column:2;text-align:left}.axon-campaign-actions{grid-column:2/-1}.axon-quick-actions{grid-template-columns:1fr 1fr}}
 @media(max-width:440px){.axon-quick-actions{grid-template-columns:1fr}.axon-quick-actions>button{min-height:96px}.axon-campaign-row{grid-template-columns:30px minmax(0,1fr)}.axon-campaign-row>.axon-status{grid-column:2;justify-self:start}.axon-campaign-row .record-budget{grid-column:2}.axon-client-actions{flex-wrap:wrap}}
+
+/* Ajuste compacto do cabeçalho e do cartão de workspace */
+.agency-switcher{padding:10px 12px;margin:22px 0 22px;min-height:62px}
+.agency-avatar{width:34px;height:34px;border-radius:10px;font-size:15px}
+.agency-welcome{min-height:132px;padding:22px 26px;border-radius:16px}
+.agency-welcome h2{font-size:26px;margin:8px 0 5px}
+.agency-welcome p{font-size:12px;line-height:1.5}
+.welcome-mark{width:138px;height:100px}
+.welcome-mark span{width:62px;height:62px;border-radius:19px;font-size:27px}
+.welcome-mark i{width:128px;height:62px}
+.welcome-mark i:last-child{width:100px;height:94px}
+@media(max-width:760px){
+  .agency-welcome{min-height:112px;padding:16px 18px}
+  .agency-welcome h2{font-size:22px;margin:6px 0 4px}
+  .agency-welcome p{font-size:11px;line-height:1.45;max-width:340px}
+  .agency-welcome>div:first-child{max-width:100%}
+  .welcome-mark{right:-82px;width:120px;height:88px}
+}
+
 `;
