@@ -398,10 +398,47 @@ export default function ClientPortalDashboard({
 }
 
 function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapshots: Snapshot[] }) {
+  const [filter, setFilter] = useState<"ongoing" | "paused" | "closed" | "all">("ongoing");
+  const ongoing = campaigns.filter((campaign) => campaign.status === "active" || campaign.status === "planning" || campaign.status === "draft");
+  const paused = campaigns.filter((campaign) => campaign.status === "paused");
+  const closed = campaigns.filter((campaign) => campaign.status === "completed" || campaign.status === "cancelled");
+  const visible = filter === "ongoing" ? ongoing : filter === "paused" ? paused : filter === "closed" ? closed : campaigns;
+
   if (!campaigns.length) return <div className="cp-empty"><b>Sem campanhas cadastradas.</b><span>Quando uma campanha for registrada para sua empresa, ela aparecerá aqui.</span></div>;
-  return <div className="cp-campaign-grid">{campaigns.map((campaign) => {
-    const related = snapshots.filter((item) => item.campaign_id === campaign.id);
-    const total = aggregate(related);
-    return <article className="cp-campaign-card" key={campaign.id}><div className="cp-campaign-top"><span>◈</span><small className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</small></div><h4>{campaign.name}</h4>{campaign.description && <p>{campaign.description}</p>}<div className="cp-campaign-data"><span>Canal</span><b>{campaign.channel || "Não informado"}</b><span>Objetivo</span><b>{campaign.objective || "Não informado"}</b><span>Orçamento previsto</span><b>{campaign.budget == null ? "Não informado" : money(campaign.budget)}</b><span>Leads registrados</span><b>{related.length ? numberLabel(total.leads) : "—"}</b></div></article>;
-  })}</div>;
+  return (
+    <div className="cp-campaign-list">
+      <div className="cp-campaign-list-head">
+        <div className="cp-campaign-list-copy"><strong>{campaigns.length} {campaigns.length === 1 ? "campanha cadastrada" : "campanhas cadastradas"}</strong><span>Consulte o objetivo, status e os indicadores disponíveis em cada campanha.</span></div>
+        <div className="cp-campaign-filter" role="group" aria-label="Filtrar campanhas">
+          <button className={filter === "ongoing" ? "active" : ""} onClick={() => setFilter("ongoing")}>Em andamento ({ongoing.length})</button>
+          <button className={filter === "paused" ? "active" : ""} onClick={() => setFilter("paused")}>Pausadas ({paused.length})</button>
+          <button className={filter === "closed" ? "active" : ""} onClick={() => setFilter("closed")}>Encerradas ({closed.length})</button>
+          <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>Todas ({campaigns.length})</button>
+        </div>
+      </div>
+      {visible.length === 0 ? <div className="cp-campaign-empty-filter">Não há campanhas nesta categoria. Selecione outro filtro para consultar o histórico.</div> : (
+        <div className="cp-campaign-grid-v2">{visible.map((campaign) => {
+          const related = snapshots.filter((item) => item.campaign_id === campaign.id);
+          const total = aggregate(related);
+          const period = campaign.start_date || campaign.end_date
+            ? [campaign.start_date ? dateLabel(campaign.start_date) : "Início não informado", campaign.end_date ? dateLabel(campaign.end_date) : "Sem data final"].join(" · ")
+            : "Período não informado";
+          return (
+            <article className="cp-campaign-card-v2" key={campaign.id}>
+              <div className="cp-campaign-top"><span className="cp-campaign-brand">◈ {campaign.channel || "Campanha"}</span><small className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</small></div>
+              <h4>{campaign.name}</h4>
+              <p className="cp-campaign-objective">{campaign.objective || "Objetivo não informado"}{campaign.description ? " · " + campaign.description : ""}</p>
+              <div className="cp-campaign-kpis">
+                <div className="cp-campaign-stat"><span>Orçamento previsto</span><b>{campaign.budget == null ? "—" : money(campaign.budget)}</b></div>
+                <div className="cp-campaign-stat"><span>Investimento registrado</span><b>{related.length ? money(total.spend) : "—"}</b></div>
+                <div className="cp-campaign-stat"><span>Leads registrados</span><b>{related.length ? numberLabel(total.leads) : "—"}</b></div>
+                <div className="cp-campaign-stat"><span>Conversões</span><b>{related.length ? numberLabel(total.conversions) : "—"}</b></div>
+              </div>
+              <div className="cp-campaign-dates">{period}</div>
+            </article>
+          );
+        })}</div>
+      )}
+    </div>
+  );
 }

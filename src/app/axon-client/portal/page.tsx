@@ -14,7 +14,7 @@ export default async function AxonClientPortalPage() {
 
   let { data: profile } = await supabase
     .from("axon_client_clients")
-    .select("id,agency_id,name,company_name,email,phone,company_logo_url")
+    .select("id,agency_id,name,company_name,email,phone,company_logo_url,status")
     .eq("user_id", user.id)
     .limit(1)
     .maybeSingle();
@@ -24,7 +24,7 @@ export default async function AxonClientPortalPage() {
     if (!claimError) {
       const result = await supabase
         .from("axon_client_clients")
-        .select("id,agency_id,name,company_name,email,phone,company_logo_url")
+        .select("id,agency_id,name,company_name,email,phone,company_logo_url,status")
         .eq("user_id", user.id)
         .limit(1)
         .maybeSingle();
@@ -81,6 +81,19 @@ export default async function AxonClientPortalPage() {
           >
             Voltar ao acesso
           </a>
+        </section>
+      </main>
+    );
+  }
+
+  if (profile.status !== "active") {
+    return (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "24px", background: "#100C09", color: "#FBF6EF", fontFamily: "Inter, system-ui, sans-serif" }}>
+        <section style={{ width: "min(100%, 480px)", padding: "32px", border: "1px solid #45372B", borderRadius: "18px", background: "#1A1411", textAlign: "center" }}>
+          <strong style={{ color: "#FFB16F", letterSpacing: "2px", fontSize: "12px" }}>AXON CLIENT</strong>
+          <h1 style={{ fontSize: "24px", margin: "18px 0 10px" }}>Acesso temporariamente suspenso</h1>
+          <p style={{ color: "#A79A8E", lineHeight: 1.7, margin: "0 0 22px" }}>O acesso ao portal desta empresa está inativo no momento. Entre em contato com a equipe responsável para solicitar a reativação.</p>
+          <a href="/axon-client/login" style={{ display: "inline-flex", minHeight: "44px", alignItems: "center", justifyContent: "center", padding: "0 18px", borderRadius: "10px", background: "#FF7A18", color: "#1B1008", fontWeight: 700, textDecoration: "none" }}>Voltar ao acesso</a>
         </section>
       </main>
     );

@@ -219,7 +219,7 @@ async function createOAuthUrl(admin: ReturnType<typeof createClient>, agencyId: 
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("state", state);
   if (platform === "meta_ads") {
-    authUrl.searchParams.set("scope", "ads_read");
+    authUrl.searchParams.set("scope", "ads_read,ads_management");
     authUrl.searchParams.set("auth_type", "rerequest");
   } else {
     authUrl.searchParams.set("scope", "https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/userinfo.email");
@@ -1163,6 +1163,97 @@ async function handle(req: Request) {
         }
       }
       return json({ ok: true, results }, 200, origin);
+    }
+
+    if (action === "manage_campaign") {
+      const campaignId = String(payload.campaign_id || "");
+      const operation = String(payload.operation || "");
+      if (!campaignId || !["pause", "activate", "delete"].includes(operation)) {
+        throw new Error("Campanha ou ação inválida.");
+      }
+
+      const { data: campaign, error: campaignError } = await admin.from("axon_client_campaigns")
+        .select("id,agency_id,client_id,name,status")
+        .eq("id", campaignId)
+        .eq("agency_id", agencyId)
+        .maybeSingle();
+      if (campaignError || !campaign) throw new Error("Campanha não encontrada nesta agência.");
+
+      const { data: link, error: linkError } = await admin.from("axon_client_ad_campaign_links")
+        .select("id,ad_account_id,external_campaign_id")
+        .eq("campaign_id", campaignId)
+        .eq("agency_id", agencyId)
+        .eq("client_id", campaign.client_id)
+        .limit(1)
+        .maybeSingle();
+      if (linkError) throw new Error("Não foi possível consultar o vínculo da campanha.");
+
+      let externalDeleted = false;
+      let provider = "manual";
+      let externalStatus = operation === "pause" ? "PAUSED" : operation === "activate" ? "ACTIVE" : "DELETED";
+
+      if (link) {
+        const { data: account, error: accountError } = await admin.from("axon_client_ad_accounts")
+          .select("id,platform,connection_id,external_account_id")
+          .eq("id", link.ad_account_id)
+          .eq("agency_id", agencyId)
+          .maybeSingle();
+        if (accountError || !account) throw new Error("A conta de anúncios vinculada não foi encontrada.");
+        if (account.platform !== "meta_ads") {
+          throw new Error("Esta campanha está vinculada ao Google Ads. O controle direto de campanhas Google ainda não está disponível; nenhuma alteração foi feita.");
+        }
+        if (!account.connection_id) throw new Error("A conexão Meta desta conta foi removida. Reconecte a integração em Integrações.");
+
+        const connection = await getConnection(admin, String(account.connection_id), agencyId);
+        const fresh = await refreshMetaToken(admin, connection);
+        const grantedScopes = Array.isArray(fresh.granted_scopes) ? fresh.granted_scopes.map(String) : [];
+        if (!grantedScopes.includes("ads_management")) {
+          throw new Error("A autorização Meta atual só permite leitura. Acesse Integrações, reconecte a Meta e aprove a permissão de gerenciamento (ads_management).");
+        }
+
+        const campaignUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/" + String(link.external_campaign_id));
+        campaignUrl.searchParams.set("access_token", String(fresh.access_token || ""));
+        let providerResult: Json;
+        if (operation === "delete") {
+          providerResult = await readJson(await fetch(campaignUrl, { method: "DELETE" }));
+          if (providerResult.success !== true) throw new Error("A Meta não confirmou a exclusão da campanha.");
+          externalDeleted = true;
+        } else {
+          const form = new URLSearchParams({ status: externalStatus });
+          providerResult = await readJson(await fetch(campaignUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: form
+          }));
+          if (providerResult.success !== true && providerResult.id !== String(link.external_campaign_id)) {
+            throw new Error("A Meta não confirmou a atualização do status da campanha.");
+          }
+        }
+
+        const { error: linkUpdateError } = await admin.from("axon_client_ad_campaign_links")
+          .update({ external_status: externalStatus, updated_at: new Date().toISOString() })
+          .eq("id", link.id)
+          .eq("agency_id", agencyId);
+        if (linkUpdateError) throw new Error("A Meta confirmou a ação, mas o vínculo não foi atualizado no Axon. Sincronize a conta para corrigir.");
+        provider = "meta_ads";
+      }
+
+      const internalStatus = operation === "pause" ? "paused" : operation === "activate" ? "active" : "cancelled";
+      const { error: statusError } = await admin.from("axon_client_campaigns")
+        .update({ status: internalStatus, updated_at: new Date().toISOString() })
+        .eq("id", campaignId)
+        .eq("agency_id", agencyId)
+        .eq("client_id", campaign.client_id);
+      if (statusError) throw new Error("A ação no provedor foi concluída, mas o status local não foi atualizado. Execute uma sincronização da conta.");
+
+      return json({
+        ok: true,
+        campaign_id: campaignId,
+        status: internalStatus,
+        operation,
+        provider,
+        external_deleted: externalDeleted
+      }, 200, origin);
     }
 
     if (action === "disconnect") {

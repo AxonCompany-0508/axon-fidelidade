@@ -62,3 +62,26 @@
  .axon-client-portal .cp-message-form-footer button{align-self:flex-end;max-width:100%;white-space:normal}
  .axon-client-portal .cp-message{width:94%}
 }
+
+/* Campanhas no portal do cliente — hierarquia mais clara */
+.axon-client-portal .cp-campaign-list{display:grid;gap:14px}
+.axon-client-portal .cp-campaign-list-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:2px}
+.axon-client-portal .cp-campaign-list-copy{display:grid;gap:4px}
+.axon-client-portal .cp-campaign-list-copy strong{font-size:14px;color:#F7EBDD}
+.axon-client-portal .cp-campaign-list-copy span{font-size:10px;color:var(--muted)}
+.axon-client-portal .cp-campaign-filter{display:flex;gap:6px;flex-wrap:wrap}
+.axon-client-portal .cp-campaign-filter button{min-height:32px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:#120E0B;color:var(--muted);font-size:10px;font-weight:750;cursor:pointer}
+.axon-client-portal .cp-campaign-filter button.active{border-color:#FF7A1877;background:#FF7A181A;color:#FFBE8C}
+.axon-client-portal .cp-campaign-grid-v2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.axon-client-portal .cp-campaign-card-v2{min-width:0;border:1px solid var(--line);border-radius:14px;background:linear-gradient(150deg,#1B1511,#17110E);padding:16px}
+.axon-client-portal .cp-campaign-card-v2 .cp-campaign-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.axon-client-portal .cp-campaign-brand{display:flex;align-items:center;gap:7px;color:#FFB16F;font-size:10px;font-weight:800}
+.axon-client-portal .cp-campaign-card-v2 h4{margin:13px 0 4px;font-size:15px;line-height:1.35;color:#F8EFE5;overflow-wrap:anywhere}
+.axon-client-portal .cp-campaign-objective{margin:0;color:var(--muted);font-size:10px;line-height:1.5;min-height:30px}
+.axon-client-portal .cp-campaign-card-v2 .cp-campaign-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:15px}
+.axon-client-portal .cp-campaign-stat{display:grid;gap:4px;padding:10px;border:1px solid #FFFFFF0C;border-radius:9px;background:#120E0B}
+.axon-client-portal .cp-campaign-stat span{font-size:9px;color:var(--muted)}
+.axon-client-portal .cp-campaign-stat b{font-size:12px;color:#F4E5D6;overflow-wrap:anywhere}
+.axon-client-portal .cp-campaign-dates{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:9px;color:var(--muted)}
+.axon-client-portal .cp-campaign-empty-filter{padding:25px 14px;border:1px dashed #514133;border-radius:12px;text-align:center;color:var(--muted);font-size:11px;line-height:1.6}
+@media(max-width:720px){.axon-client-portal .cp-campaign-grid-v2{grid-template-columns:1fr}.axon-client-portal .cp-campaign-list-head{align-items:flex-start;flex-direction:column}.axon-client-portal .cp-campaign-filter{width:100%}.axon-client-portal .cp-campaign-filter button{flex:1}}

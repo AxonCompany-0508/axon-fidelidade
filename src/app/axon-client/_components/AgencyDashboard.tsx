@@ -67,7 +67,7 @@ function statusLabel(value: string) {
   const labels: Record<string, string> = {
     active: "Ativo",
     onboarding: "Convite pendente",
-    inactive: "Inativo",
+    inactive: "Arquivado",
     cancelled: "Cancelado",
     draft: "Rascunho",
     paused: "Pausada",
@@ -110,6 +110,11 @@ export default function AgencyDashboard({
   const [campaignModalOpen, setCampaignModalOpen] = useState(false);
   const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [clientStatusFilter, setClientStatusFilter] = useState<"active" | "inactive" | "all">("active");
+  const [campaignSearch, setCampaignSearch] = useState("");
+  const [campaignClientFilter, setCampaignClientFilter] = useState("all");
+  const [campaignStatusFilter, setCampaignStatusFilter] = useState<"all" | "active" | "paused" | "planning" | "cancelled">("all");
+  const [campaignBusyId, setCampaignBusyId] = useState("");
   const [form, setForm] = useState({ company: "", contact: "", email: "", phone: "", logoUrl: "" });
   const [campaignForm, setCampaignForm] = useState({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", budget: "" });
   const [deliveryForm, setDeliveryForm] = useState({ clientId: "", title: "", description: "", fileUrl: "" });
@@ -199,12 +204,26 @@ export default function AgencyDashboard({
   }, []);
 
   const filteredClients = clients.filter((client) =>
+    (clientStatusFilter === "all" || client.status === clientStatusFilter) &&
     `${client.company_name || client.name} ${client.name} ${client.email || ""}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
+  const activeClients = clients.filter((client) => client.status === "active");
+  const archivedClients = clients.filter((client) => client.status !== "active");
   const pendingDeliveries = deliveries.filter((item) => item.approval_status === "pending");
   const activeCampaigns = campaigns.filter((item) => item.status === "active");
+  const pausedCampaigns = campaigns.filter((item) => item.status === "paused");
+  const archivedCampaigns = campaigns.filter((item) => item.status === "cancelled");
+  const filteredCampaigns = campaigns.filter((campaign) => {
+    const matchesStatus = campaignStatusFilter === "all" ||
+      (campaignStatusFilter === "planning" ? ["planning", "draft"].includes(campaign.status) : campaign.status === campaignStatusFilter);
+    const matchesClient = campaignClientFilter === "all" || campaign.client_id === campaignClientFilter;
+    const client = clients.find((item) => item.id === campaign.client_id);
+    const query = campaignSearch.trim().toLowerCase();
+    const matchesQuery = !query || `${campaign.name} ${client?.company_name || client?.name || ""} ${campaign.channel || ""}`.toLowerCase().includes(query);
+    return matchesStatus && matchesClient && matchesQuery;
+  });
   const selectedMessages = messages.filter((message) => message.client_id === selectedMessageClientId);
   const conversationClients = clients
     .map((client) => {
@@ -275,6 +294,36 @@ export default function AgencyDashboard({
     }
   }
 
+  async function setClientStatus(client: ClientRow, nextStatus: "active" | "inactive") {
+    const company = client.company_name || client.name;
+    if (nextStatus === "inactive" && !window.confirm(
+      `Arquivar ${company}? O acesso ao portal será suspenso, mas o histórico e os relatórios serão preservados. Você poderá reativar depois.`
+    )) return;
+
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error: updateError } = await supabase
+        .from("axon_client_clients")
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq("id", client.id)
+        .eq("agency_id", agencyId)
+        .select("id,status")
+        .single();
+      if (updateError) throw updateError;
+
+      setClients((current) => current.map((item) => item.id === client.id ? { ...item, status: data.status } : item));
+      setNotice(nextStatus === "inactive"
+        ? `${company} foi arquivada e o acesso ao portal foi suspenso.`
+        : `${company} foi reativada. O acesso ao portal está liberado novamente.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar o cadastro do cliente.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function copyClientAccessLink(client: ClientRow) {
     setSaving(true);
     setError("");
@@ -314,6 +363,38 @@ export default function AgencyDashboard({
       setError(cause instanceof Error ? cause.message : "Não foi possível gerar o convite.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function manageCampaign(campaign: CampaignRow, operation: "pause" | "activate" | "delete") {
+    if (operation === "delete" && !window.confirm(
+      `Excluir a campanha "${campaign.name}"? Se estiver vinculada à Meta, ela também será excluída na plataforma. No Axon, o registro será arquivado para preservar o histórico de performance.`
+    )) return;
+
+    setCampaignBusyId(campaign.id);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("axon-client-ads", {
+        body: { action: "manage_campaign", agency_id: agencyId, campaign_id: campaign.id, operation }
+      });
+      if (invokeError) throw invokeError;
+      if (!data?.ok) throw new Error(data?.error || "Não foi possível executar a ação na campanha.");
+
+      const nextStatus = operation === "delete" ? "cancelled" : operation === "pause" ? "paused" : "active";
+      setCampaigns((current) => current.map((item) => item.id === campaign.id ? { ...item, status: nextStatus } : item));
+
+      if (operation === "delete") {
+        setNotice(data.external_deleted
+          ? `"${campaign.name}" foi excluída na Meta e arquivada no Axon. O histórico foi preservado.`
+          : `"${campaign.name}" foi arquivada no Axon. O histórico foi preservado.`);
+      } else {
+        setNotice(operation === "pause" ? `"${campaign.name}" foi pausada.` : `"${campaign.name}" foi reativada.`);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar a campanha.");
+    } finally {
+      setCampaignBusyId("");
     }
   }
 
@@ -525,7 +606,7 @@ export default function AgencyDashboard({
               <button className="axon-primary-button" onClick={() => setModalOpen(true)}>＋ Adicionar cliente</button>
             )}
             {section === "campaigns" && (
-              <button className="axon-primary-button" disabled={!clients.length} onClick={() => { setCampaignForm({ ...campaignForm, clientId: clients[0]?.id || "" }); setCampaignModalOpen(true); }}>＋ Nova campanha</button>
+              <button className="axon-primary-button" disabled={!activeClients.length} onClick={() => { setCampaignForm({ ...campaignForm, clientId: activeClients[0]?.id || "" }); setCampaignModalOpen(true); }}>＋ Nova campanha</button>
             )}
             {section === "deliveries" && (
               <button className="axon-primary-button" disabled={!clients.length} onClick={() => { setDeliveryForm({ ...deliveryForm, clientId: clients[0]?.id || "" }); setDeliveryModalOpen(true); }}>＋ Nova entrega</button>
@@ -546,11 +627,18 @@ export default function AgencyDashboard({
                 <div className="welcome-mark"><span>AX</span><i /><i /></div>
               </section>
               <section className="agency-metrics" aria-label="Indicadores da agência">
-                <article><span>Clientes cadastrados</span><strong>{loading ? "—" : clients.length}</strong><small>Na carteira da agência</small></article>
+                <article><span>Clientes ativos</span><strong>{loading ? "—" : activeClients.length}</strong><small>{archivedClients.length} arquivados</small></article>
                 <article><span>Campanhas ativas</span><strong>{loading ? "—" : activeCampaigns.length}</strong><small>Em veiculação</small></article>
+                <article><span>Campanhas pausadas</span><strong>{loading ? "—" : pausedCampaigns.length}</strong><small>Podem ser reativadas</small></article>
                 <article><span>Entregas pendentes</span><strong>{loading ? "—" : pendingDeliveries.length}</strong><small>Aguardando retorno do cliente</small></article>
-                <article><span>Entregas registradas</span><strong>{loading ? "—" : deliveries.length}</strong><small>Últimos registros</small></article>
               </section>
+              <div className="agency-section-heading"><div><h2>Atalhos de gestão</h2><p>Acesse as principais rotinas administrativas.</p></div></div>
+              <div className="axon-quick-actions">
+                <button onClick={() => { setClientStatusFilter("active"); setSearch(""); setSection("clients"); }}><span>＋</span><b>Clientes</b><small>Carteira, convites e acessos</small></button>
+                <button onClick={() => { setCampaignStatusFilter("all"); setCampaignSearch(""); setCampaignClientFilter("all"); setSection("campaigns"); }}><span>◈</span><b>Campanhas</b><small>Pausar, reativar e arquivar</small></button>
+                <button onClick={() => setSection("integrations")}><span>⛓</span><b>Integrações</b><small>Contas, permissões e sincronização</small></button>
+                <button onClick={() => setSection("performance")}><span>↗</span><b>Performance</b><small>Relatórios e metas</small></button>
+              </div>
               <div className="agency-section-heading"><div><h2>Clientes recentes</h2><p>Empresas vinculadas a este workspace</p></div><button className="axon-text-button" onClick={() => setSection("clients")}>Ver carteira completa →</button></div>
               <ClientTable clients={clients.slice(0, 5)} onSelect={() => setSection("clients")} />
               <div className="agency-section-heading"><div><h2>Entregas aguardando aprovação</h2><p>Itens que precisam do retorno dos clientes</p></div><button className="axon-text-button" onClick={() => setSection("deliveries")}>Ver entregas →</button></div>
@@ -560,19 +648,53 @@ export default function AgencyDashboard({
 
           {section === "clients" && (
             <section className="axon-panel">
-              <div className="axon-panel-heading"><div><h2>Carteira de clientes</h2><p>{clients.length} empresas cadastradas neste workspace</p></div><input className="axon-search" placeholder="Buscar empresa ou e-mail" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-              {loading ? <div className="axon-empty">Carregando clientes…</div> : <ClientTable clients={filteredClients} onCopyLink={copyClientAccessLink} />}
+              <div className="axon-panel-heading axon-panel-heading-v2">
+                <div><h2>Carteira de clientes</h2><p>{activeClients.length} ativos · {archivedClients.length} arquivados · {clients.length} no total</p></div>
+                <div className="axon-list-controls">
+                  <input className="axon-search" placeholder="Buscar empresa ou e-mail" value={search} onChange={(event) => setSearch(event.target.value)} />
+                  <select className="axon-filter-select" aria-label="Filtrar clientes por status" value={clientStatusFilter} onChange={(event) => setClientStatusFilter(event.target.value as "active" | "inactive" | "all")}>
+                    <option value="active">Clientes ativos</option><option value="inactive">Arquivados</option><option value="all">Todos os clientes</option>
+                  </select>
+                </div>
+              </div>
+              {loading ? <div className="axon-empty">Carregando clientes…</div> : <ClientTable clients={filteredClients} onCopyLink={copyClientAccessLink} onStatusChange={setClientStatus} />}
             </section>
           )}
 
           {section === "campaigns" && (
-            <section className="axon-panel">
-              <div className="axon-panel-heading"><div><h2>Campanhas</h2><p>Dados reais registrados no workspace</p></div></div>
-              {loading ? <div className="axon-empty">Carregando campanhas…</div> : campaigns.length === 0 ? <div className="axon-empty">Nenhuma campanha cadastrada ainda.</div> : (
-                <div className="axon-record-list">{campaigns.map((campaign) => (
-                  <article className="axon-record" key={campaign.id}><span className="record-symbol">◈</span><div className="record-main"><b>{campaign.name}</b><small>{clientName(campaign.client_id)} · {campaign.channel || "Canal não informado"}</small></div><span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span><strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong></article>
+            <section className="axon-panel axon-campaign-management">
+              <div className="axon-panel-heading"><div><span className="axon-eyebrow">CONTROLE DE MÍDIA</span><h2>Central de campanhas</h2><p>Localize campanhas por cliente e execute as ações de operação em um só lugar.</p></div></div>
+              <div className="axon-campaign-summary">
+                <div><strong>{activeCampaigns.length}</strong><span>Em veiculação</span></div>
+                <div><strong>{pausedCampaigns.length}</strong><span>Pausadas</span></div>
+                <div><strong>{archivedCampaigns.length}</strong><span>Arquivadas</span></div>
+                <div><strong>{campaigns.length}</strong><span>Total</span></div>
+              </div>
+              <div className="axon-list-controls axon-campaign-controls">
+                <input className="axon-search" placeholder="Buscar campanha ou empresa…" value={campaignSearch} onChange={(event) => setCampaignSearch(event.target.value)} />
+                <select className="axon-filter-select" aria-label="Filtrar campanha por status" value={campaignStatusFilter} onChange={(event) => setCampaignStatusFilter(event.target.value as typeof campaignStatusFilter)}>
+                  <option value="all">Todos os status</option><option value="active">Em veiculação</option><option value="paused">Pausadas</option><option value="planning">Em planejamento</option><option value="cancelled">Arquivadas</option>
+                </select>
+                <select className="axon-filter-select" aria-label="Filtrar campanhas por cliente" value={campaignClientFilter} onChange={(event) => setCampaignClientFilter(event.target.value)}>
+                  <option value="all">Todos os clientes</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}
+                </select>
+              </div>
+              {loading ? <div className="axon-empty">Carregando campanhas…</div> : filteredCampaigns.length === 0 ? <div className="axon-empty"><b>Nenhuma campanha encontrada.</b><span>Ajuste os filtros ou cadastre uma nova campanha.</span></div> : (
+                <div className="axon-record-list axon-campaign-list">{filteredCampaigns.map((campaign) => (
+                  <article className="axon-record axon-campaign-row" key={campaign.id}>
+                    <span className="record-symbol">◈</span>
+                    <div className="record-main"><b>{campaign.name}</b><small>{clientName(campaign.client_id)} · {campaign.channel || "Canal não informado"}</small></div>
+                    <span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span>
+                    <strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong>
+                    <div className="axon-campaign-actions">
+                      {campaign.status === "active" && <button disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "pause")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Pausar"}</button>}
+                      {["paused", "planning", "draft"].includes(campaign.status) && <button disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "activate")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Ativar"}</button>}
+                      {campaign.status !== "cancelled" && <button className="danger" disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "delete")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Excluir"}</button>}
+                    </div>
+                  </article>
                 ))}</div>
               )}
+              <p className="axon-campaign-footnote">Em campanhas vinculadas à Meta, as mudanças são enviadas à plataforma. No Axon, a exclusão arquiva o registro e preserva o histórico de performance.</p>
             </section>
           )}
 
@@ -671,7 +793,7 @@ export default function AgencyDashboard({
             <span className="axon-eyebrow">NOVA CAMPANHA</span><h2 id="add-campaign-title">Cadastrar campanha</h2>
             <p>Vincule a campanha a uma única empresa. Ela aparecerá somente no portal desse cliente.</p>
             <form onSubmit={createCampaign}>
-              <label>Empresa<select required value={campaignForm.clientId} onChange={(event) => setCampaignForm({ ...campaignForm, clientId: event.target.value })}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
+              <label>Empresa<select required value={campaignForm.clientId} onChange={(event) => setCampaignForm({ ...campaignForm, clientId: event.target.value })}><option value="">Selecione a empresa</option>{activeClients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
               <label>Nome da campanha<input required maxLength={160} value={campaignForm.name} onChange={(event) => setCampaignForm({ ...campaignForm, name: event.target.value })} placeholder="Ex.: Campanha de geração de leads" /></label>
               <label>Canal<select value={campaignForm.channel} onChange={(event) => setCampaignForm({ ...campaignForm, channel: event.target.value })}><option>Meta Ads</option><option>Google Ads</option><option>Instagram</option><option>Orgânico</option><option>Outros</option></select></label>
               <label>Objetivo<input value={campaignForm.objective} onChange={(event) => setCampaignForm({ ...campaignForm, objective: event.target.value })} placeholder="Ex.: Geração de leads" /></label>
@@ -706,16 +828,18 @@ export default function AgencyDashboard({
 function ClientTable({
   clients,
   onSelect,
-  onCopyLink
+  onCopyLink,
+  onStatusChange
 }: {
   clients: ClientRow[];
   onSelect?: () => void;
   onCopyLink?: (client: ClientRow) => void;
+  onStatusChange?: (client: ClientRow, status: "active" | "inactive") => void;
 }) {
   if (!clients.length) return <div className="axon-empty">Nenhum cliente encontrado. Cadastre a primeira empresa para iniciar a carteira.</div>;
   return (
-    <div className="axon-table-wrap"><table className="axon-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>E-MAIL DE ACESSO</th><th>STATUS</th><th>CADASTRO</th>{(onSelect || onCopyLink) && <th>AÇÕES</th>}</tr></thead><tbody>
-      {clients.map((client) => <tr key={client.id}><td><div className="axon-company-cell"><span>{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span><b>{client.company_name || client.name}</b></div></td><td>{client.name}</td><td>{client.email || "—"}</td><td><span className={`axon-status ${client.status}`}>{statusLabel(client.status)}</span></td><td>{displayDate(client.created_at)}</td>{(onSelect || onCopyLink) && <td>{onSelect && <button className="axon-row-action" onClick={onSelect}>Abrir →</button>}{onCopyLink && <button className="axon-row-action" onClick={() => onCopyLink(client)}>Copiar link de ativação ↗</button>}</td>}</tr>)}
+    <div className="axon-table-wrap"><table className="axon-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>E-MAIL DE ACESSO</th><th>STATUS</th><th>CADASTRO</th>{(onSelect || onCopyLink || onStatusChange) && <th>AÇÕES</th>}</tr></thead><tbody>
+      {clients.map((client) => <tr key={client.id}><td><div className="axon-company-cell"><span>{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span><b>{client.company_name || client.name}</b></div></td><td>{client.name}</td><td>{client.email || "—"}</td><td><span className={`axon-status ${client.status}`}>{statusLabel(client.status)}</span></td><td>{displayDate(client.created_at)}</td>{(onSelect || onCopyLink || onStatusChange) && <td className="axon-client-actions">{onSelect && <button className="axon-row-action" onClick={onSelect}>Abrir →</button>}{onCopyLink && client.status === "active" && <button className="axon-row-action" onClick={() => onCopyLink(client)}>Copiar convite ↗</button>}{onStatusChange && <button className={client.status === "active" ? "axon-row-action danger" : "axon-row-action"} onClick={() => onStatusChange(client, client.status === "active" ? "inactive" : "active")}>{client.status === "active" ? "Arquivar" : "Reativar acesso"}</button>}</td>}</tr>)}
     </tbody></table></div>
   );
 }
@@ -764,4 +888,43 @@ const agencyStyles = `
 .agency-message.from-staff small{color:#E5B78D}
 @media(max-width:900px){.axon-conversation-workspace{grid-template-columns:1fr}.axon-conversation-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:220px}.axon-conversation-thread{min-height:420px}}
 @media(max-width:760px){.axon-conversation-list{grid-template-columns:1fr;max-height:250px}.axon-conversation-workspace{gap:12px}.axon-conversation-thread{padding:12px}.axon-message-composer-footer{align-items:stretch;flex-direction:column}.axon-message-composer-footer button{align-self:flex-end}.axon-conversation-thread-head small{font-size:9px}}
+
+/* AXON CLIENT ADMIN V2 */
+.axon-agency-app .agency-metrics{grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:13px}
+.axon-quick-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 30px}
+.axon-quick-actions>button{min-width:0;min-height:126px;padding:17px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#211912,#18120E);display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:8px;cursor:pointer;transition:border-color .18s,transform .18s}
+.axon-quick-actions>button:hover{border-color:#FF7A1877;transform:translateY(-2px)}
+.axon-quick-actions>button>span{width:34px;height:34px;border-radius:10px;background:#FF7A181C;color:#FFB16F;display:grid;place-items:center;font-size:19px}
+.axon-quick-actions>button>b{font-size:13px;color:var(--text)}
+.axon-quick-actions>button>small{font-size:10px;line-height:1.5;color:var(--muted)}
+.axon-panel-heading-v2{align-items:flex-end}
+.axon-list-controls{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;min-width:0}
+.axon-filter-select{height:43px;max-width:230px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#120E0B;color:var(--text);font:inherit;font-size:12px;outline:none}
+.axon-filter-select:focus{border-color:var(--orange)}
+.axon-campaign-management>.axon-panel-heading{align-items:flex-end}
+.axon-campaign-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 16px}
+.axon-campaign-summary>div{display:grid;gap:5px;padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:#15100D}
+.axon-campaign-summary strong{font:800 22px/1 "Bricolage Grotesque",Inter,sans-serif;color:#F7EADB}
+.axon-campaign-summary span{font-size:10px;color:var(--muted)}
+.axon-campaign-controls{justify-content:stretch;margin-bottom:15px}
+.axon-campaign-controls .axon-search{flex:1;min-width:180px}
+.axon-campaign-controls .axon-filter-select{flex:0 1 210px;max-width:100%}
+.axon-campaign-list{gap:8px}
+.axon-campaign-row{display:grid;grid-template-columns:38px minmax(160px,1fr) auto minmax(90px,auto) auto;align-items:center;gap:13px;padding:13px 12px;border:1px solid #FFFFFF0A;border-radius:12px;background:#17110E}
+.axon-campaign-row .record-main{min-width:0}
+.axon-campaign-row .record-main b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.axon-campaign-row .record-main small{display:block;margin-top:4px}
+.axon-campaign-row .record-budget{min-width:85px;text-align:right;font-size:12px}
+.axon-campaign-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.axon-campaign-actions button{min-height:32px;padding:0 10px;border:1px solid #16D2A644;border-radius:8px;background:#16D2A612;color:#91E8CB;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
+.axon-campaign-actions button:hover{background:#16D2A622}
+.axon-campaign-actions button.danger,.axon-row-action.danger{border-color:#E77A6444;background:#E77A6412;color:#F2A08F}
+.axon-campaign-actions button:disabled{opacity:.45;cursor:wait}
+.axon-campaign-footnote{margin:14px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+.axon-client-actions{display:flex;align-items:center;gap:8px}
+.axon-client-actions .axon-row-action{padding:5px 7px;border-radius:7px}
+.axon-client-actions .axon-row-action.danger{border:1px solid #E77A643D}
+@media(max-width:1050px){.axon-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:34px minmax(140px,1fr) auto auto}.axon-campaign-actions{grid-column:2/-1;justify-content:flex-start}}
+@media(max-width:720px){.axon-panel-heading-v2{align-items:stretch;flex-direction:column}.axon-list-controls{width:100%;justify-content:stretch}.axon-list-controls .axon-search,.axon-list-controls .axon-filter-select{width:100%;max-width:none;flex:1 1 100%}.axon-campaign-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:32px minmax(0,1fr) auto}.axon-campaign-row .record-budget{grid-column:2;text-align:left}.axon-campaign-actions{grid-column:2/-1}.axon-quick-actions{grid-template-columns:1fr 1fr}}
+@media(max-width:440px){.axon-quick-actions{grid-template-columns:1fr}.axon-quick-actions>button{min-height:96px}.axon-campaign-row{grid-template-columns:30px minmax(0,1fr)}.axon-campaign-row>.axon-status{grid-column:2;justify-self:start}.axon-campaign-row .record-budget{grid-column:2}.axon-client-actions{flex-wrap:wrap}}
 `;
