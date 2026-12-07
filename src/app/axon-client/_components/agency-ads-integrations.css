@@ -77,3 +77,23 @@
 .ads-test-clients-warning button{justify-self:start;margin-top:5px;padding:9px 12px;border:1px solid #F0B44B99;border-radius:8px;background:#F0B44B1C;color:#FFDA9A;font-size:10px;font-weight:850;cursor:pointer}
 .ads-test-clients-warning button:hover{background:#F0B44B30}
 @media(max-width:650px){.ads-discovery-accounts-link{width:100%;margin:6px 0 0}.ads-discovery-status{flex-wrap:wrap}}
+
+
+/* Cadastro real de clientes embutido no fluxo de associação Meta */
+.ads-quick-client-area{margin:12px 0 18px;padding:15px;border:1px solid #F0A65D66;border-radius:12px;background:linear-gradient(135deg,#302114,#21180F)}
+.ads-quick-client-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ads-quick-client-heading>div:first-child{display:grid;gap:4px}
+.ads-quick-client-heading strong{color:#FFE0BC;font-size:12px;font-weight:850}
+.ads-quick-client-heading span{color:#D8C2AC;font-size:10px;line-height:1.5}
+.ads-quick-client-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ads-quick-client-toggle,.ads-quick-client-secondary{border-radius:8px;padding:9px 12px;font-size:10px;font-weight:850;cursor:pointer}
+.ads-quick-client-toggle{border:1px solid #FFAD6E;background:#FF9A4E;color:#1C1008}
+.ads-quick-client-secondary{border:1px solid #6B5847;background:#2B2119;color:#E8D5C2}
+.ads-quick-client-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #6A4B32}
+.ads-quick-client-form label{display:grid;gap:5px;color:#EAD4BE;font-size:10px;font-weight:750}
+.ads-quick-client-form label span{color:#BBA58F;font-weight:500}
+.ads-quick-client-form input{width:100%;min-height:38px;padding:9px 10px;border:1px solid #574331;border-radius:8px;background:#17120E;color:#FFF;font:inherit;font-size:11px;outline:none}
+.ads-quick-client-form input:focus{border-color:#FFA45D;box-shadow:0 0 0 2px #FF9A4E22}
+.ads-quick-client-form-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ads-quick-client-form-footer span{color:#C9B29A;font-size:9px;line-height:1.5;max-width:400px}
+@media(max-width:600px){.ads-quick-client-form{grid-template-columns:1fr}.ads-quick-client-form-footer{align-items:stretch}.ads-quick-client-form-footer .ads-primary-button{width:100%}.ads-quick-client-actions{width:100%}.ads-quick-client-actions button{flex:1}}
