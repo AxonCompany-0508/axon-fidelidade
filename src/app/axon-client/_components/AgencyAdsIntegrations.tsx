@@ -227,9 +227,9 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
         .from("axon_client_clients")
         .insert({
           agency_id: agencyId,
-          name: quickClientForm.contact.trim(),
+          name: quickClientForm.contact.trim() || quickClientForm.company.trim(),
           company_name: quickClientForm.company.trim(),
-          email: quickClientForm.email.trim().toLowerCase(),
+          email: quickClientForm.email.trim() ? quickClientForm.email.trim().toLowerCase() : null,
           phone: quickClientForm.phone.trim() || null,
           status: "active",
           created_by: authData.user.id
@@ -242,7 +242,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
       onClientCreated(client);
       setQuickClientForm({ company: "", contact: "", email: "", phone: "" });
       setQuickClientOpen(false);
-      setNotice(clientLabel(client) + " foi cadastrada e já está disponível nos seletores das contas de anúncios. O acesso ao portal pode ser enviado depois pela carteira de clientes.");
+      setNotice(clientLabel(client) + " foi cadastrada. Agora selecione essa empresa no cartão da conta correspondente e clique em Adicionar conta à empresa.");
     } catch (cause) {
       const info = cause as { message?: string; details?: string; hint?: string; code?: string };
       setError([info.message || "Não foi possível cadastrar a empresa.", info.details, info.hint, info.code ? "Código: " + info.code : null].filter(Boolean).join(" | "));
@@ -379,7 +379,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
               </div>
               <div className="ads-quick-client-actions">
                 <button type="button" className="ads-quick-client-toggle" onClick={() => setQuickClientOpen((open) => !open)}>
-                  {quickClientOpen ? "Fechar cadastro" : "＋ Adicionar empresa"}
+                  {quickClientOpen ? "Fechar cadastro" : "＋ Cadastrar empresa"}
                 </button>
                 <button type="button" className="ads-quick-client-secondary" onClick={onOpenClients}>Abrir carteira completa</button>
               </div>
@@ -387,8 +387,8 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
             {quickClientOpen && (
               <form className="ads-quick-client-form" onSubmit={(event) => void createClientForAccountLink(event)}>
                 <label>Nome da empresa<input required maxLength={160} value={quickClientForm.company} onChange={(event) => setQuickClientForm((current) => ({ ...current, company: event.target.value }))} placeholder="Ex.: Nine Ball" /></label>
-                <label>Contato principal<input required maxLength={120} value={quickClientForm.contact} onChange={(event) => setQuickClientForm((current) => ({ ...current, contact: event.target.value }))} placeholder="Nome do responsável" /></label>
-                <label>E-mail de contato<input required type="email" value={quickClientForm.email} onChange={(event) => setQuickClientForm((current) => ({ ...current, email: event.target.value }))} placeholder="contato@empresa.com.br" /></label>
+                <label>Contato principal <span>(opcional)</span><input maxLength={120} value={quickClientForm.contact} onChange={(event) => setQuickClientForm((current) => ({ ...current, contact: event.target.value }))} placeholder="Nome do responsável" /></label>
+                <label>E-mail de contato <span>(opcional)</span><input type="email" value={quickClientForm.email} onChange={(event) => setQuickClientForm((current) => ({ ...current, email: event.target.value }))} placeholder="contato@empresa.com.br" /></label>
                 <label>Telefone <span>(opcional)</span><input value={quickClientForm.phone} onChange={(event) => setQuickClientForm((current) => ({ ...current, phone: event.target.value }))} placeholder="(00) 00000-0000" /></label>
                 <div className="ads-quick-client-form-footer">
                   <span>O cadastro será salvo na carteira da agência. Nenhum convite será enviado agora.</span>
@@ -442,10 +442,21 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
                                       <button
                                         type="button"
                                         className="ads-primary-button"
-                                        disabled={busy || creatingClient || !clientByAccount[external.id] || realClients.length === 0}
-                                        onClick={() => void linkAccount(external)}
+                                        disabled={busy || creatingClient}
+                                        onClick={() => {
+                                          if (realClients.length === 0) {
+                                            setQuickClientOpen(true);
+                                            setError("Antes de adicionar esta conta, cadastre a empresa real que será responsável por ela. O cadastro é rápido e não exige e-mail.");
+                                            return;
+                                          }
+                                          if (!clientByAccount[external.id]) {
+                                            setError("Selecione a empresa correspondente no campo acima antes de adicionar esta conta.");
+                                            return;
+                                          }
+                                          void linkAccount(external);
+                                        }}
                                       >
-                                        {busy ? "Salvando…" : "Vincular ao cliente"}
+                                        {busy ? "Adicionando…" : "Adicionar conta à empresa"}
                                       </button>
                                     </div>
                                   )}
