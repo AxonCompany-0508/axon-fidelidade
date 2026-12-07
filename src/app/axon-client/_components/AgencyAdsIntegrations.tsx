@@ -30,6 +30,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
   const [googleSecret, setGoogleSecret] = useState("");
   const [connectionId, setConnectionId] = useState("");
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[]>([]);
+  const [workflowOpen, setWorkflowOpen] = useState(false);
   const [quickClientForm, setQuickClientForm] = useState({ company: "", contact: "", email: "", phone: "" });
   const [quickClientOpen, setQuickClientOpen] = useState(false);
   const [creatingClient, setCreatingClient] = useState(false);
@@ -156,11 +157,13 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
 
   const discoverAccounts = useCallback(async () => {
     if (discoveryInFlightRef.current) return;
-    if (!connectionId) {
+    const activeConnectionId = connectionId || connections.find((item) => item.platform === "meta_ads" && item.status === "active")?.id || "";
+    if (!activeConnectionId) {
       setDiscoveryStatus("error");
-      setDiscoveryMessage("Selecione uma conexão Meta autorizada antes de buscar as contas.");
+      setDiscoveryMessage("Nenhuma conexão Meta ativa foi encontrada. Conecte a conta central antes de buscar as contas.");
       return;
     }
+    if (!connectionId) setConnectionId(activeConnectionId);
 
     discoveryInFlightRef.current = true;
     setBusy(true);
@@ -173,7 +176,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     let timeoutId: number | undefined;
     try {
       const result = await Promise.race([
-        callAds("discover_accounts", { connection_id: connectionId }),
+        callAds("discover_accounts", { connection_id: activeConnectionId }),
         new Promise<never>((_, reject) => {
           timeoutId = window.setTimeout(
             () => reject(new Error("A Meta não concluiu a consulta em 15 segundos. A conexão do Axon continua ativa; tente novamente e verifique o acesso do perfil às contas de anúncios.")),
@@ -203,7 +206,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
       discoveryInFlightRef.current = false;
       setBusy(false);
     }
-  }, [callAds, connectionId]);
+  }, [callAds, connectionId, connections]);
 
   useEffect(() => {
     if (discoveryStatus !== "loaded" || externalAccounts.length === 0) return;
@@ -252,7 +255,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
   }
 
   async function linkAccount(external: ExternalAccount) {
-    const connection = connections.find((item) => item.id === connectionId);
+    const connection = connections.find((item) => item.id === connectionId) || metaConnection;
     const selectedClientId = clientByAccount[external.id] || "";
     if (!connection || !selectedClientId) {
       setError("Escolha o cliente Axon correspondente a esta conta antes de vinculá-la.");
@@ -317,8 +320,177 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     }
   }
 
+  function openAccountWorkflow() {
+    setWorkflowOpen(true);
+    setError("");
+    if (realClients.length === 0) setQuickClientOpen(true);
+    if (metaConnection) {
+      if (discoveryStatus !== "loaded" || externalAccounts.length === 0) {
+        autoDiscoveryRef.current = "";
+        void discoverAccounts();
+      }
+      return;
+    }
+    if (metaConfigured) {
+      void connect("meta_ads");
+      return;
+    }
+    setMetaFormOpen(true);
+    setError("A integração Meta ainda precisa das credenciais do aplicativo. Feche este painel e conclua a configuração do Meta Ads abaixo.");
+  }
+
   return (
     <section className="axon-ads-integration">
+      <style jsx global>{`
+        .ads-add-workflow-overlay{position:fixed;inset:0;z-index:100000;background:rgba(7,5,4,.82);backdrop-filter:blur(9px);display:flex;align-items:center;justify-content:center;padding:18px}
+        .ads-add-workflow-dialog{width:min(1040px,100%);max-height:min(92vh,920px);overflow:auto;background:#17110E;border:1px solid #60452F;border-radius:18px;box-shadow:0 28px 90px rgba(0,0,0,.6);padding:22px;color:#FBF6EF}
+        .ads-add-workflow-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+        .ads-add-workflow-header h2{margin:5px 0 7px;font-size:22px;line-height:1.15;font-weight:850;color:#FFF8F0}
+        .ads-add-workflow-header p{margin:0;max-width:700px;color:#BBAA9A;font-size:12px;line-height:1.6}
+        .ads-add-workflow-close{flex:0 0 auto;border:1px solid #654B36;background:#261B13;color:#F8E7D8;border-radius:9px;padding:9px 12px;font-size:11px;font-weight:800;cursor:pointer}
+        .ads-add-workflow-connection{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;padding:15px;border:1px solid #493728;border-radius:12px;background:#20170F;margin-bottom:14px}
+        .ads-add-workflow-connection label{display:grid;gap:6px;color:#DCC9B7;font-size:11px;font-weight:800}
+        .ads-add-workflow-connection select{width:100%;min-height:40px;border:1px solid #584331;border-radius:9px;padding:0 11px;background:#120E0B;color:#FFF6ED;font-size:12px}
+        .ads-add-workflow-client{padding:15px;border:1px solid #62472F;border-radius:12px;background:#24180F;margin-bottom:14px}
+        .ads-add-workflow-client-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+        .ads-add-workflow-client-head strong{display:block;color:#FFF0E2;font-size:13px}
+        .ads-add-workflow-client-head p{margin:4px 0 0;color:#C6B29F;font-size:10px;line-height:1.5}
+        .ads-add-workflow-dialog .ads-available-accounts{margin-top:12px}
+        .ads-add-workflow-empty{padding:18px;border:1px dashed #604B38;border-radius:11px;color:#C6B29F;font-size:12px;line-height:1.6;text-align:center}
+        @media(max-width:650px){.ads-add-workflow-overlay{padding:8px;align-items:flex-start}.ads-add-workflow-dialog{max-height:96vh;padding:14px;border-radius:13px}.ads-add-workflow-header h2{font-size:19px}.ads-add-workflow-connection{grid-template-columns:1fr}.ads-add-workflow-connection .ads-primary-button{width:100%}.ads-add-workflow-client-head{align-items:flex-start;flex-direction:column}}
+      `}</style>
+      {workflowOpen && (
+        <div className="ads-add-workflow-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setWorkflowOpen(false); }}>
+          <section className="ads-add-workflow-dialog" role="dialog" aria-modal="true" aria-labelledby="ads-add-workflow-title">
+            <header className="ads-add-workflow-header">
+              <div>
+                <span className="ads-eyebrow">AXON DATA CONNECT · NOVA CONTA</span>
+                <h2 id="ads-add-workflow-title">Adicionar contas de anúncios</h2>
+                <p>Consulte a Meta, cadastre ou selecione a empresa responsável e salve cada conta no cliente correspondente.</p>
+              </div>
+              <button type="button" className="ads-add-workflow-close" onClick={() => setWorkflowOpen(false)}>Fechar ×</button>
+            </header>
+            {error && <div className="ads-feedback error" role="alert">{error}<button type="button" onClick={() => setError("")}>Fechar</button></div>}
+            {notice && <div className="ads-feedback success" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Fechar</button></div>}
+
+            <div className="ads-add-workflow-connection">
+              <label>Conta central Meta autorizada
+                <select
+                  disabled={!metaConnection || busy}
+                  value={connectionId || metaConnection?.id || ""}
+                  onChange={(event) => {
+                    setConnectionId(event.target.value);
+                    setExternalAccounts([]);
+                    setClientByAccount({});
+                    setDiscoveryStatus("idle");
+                    setDiscoveryMessage("");
+                  }}
+                >
+                  <option value="">Selecione a conta central Meta</option>
+                  {connections.filter((item) => item.platform === "meta_ads" && item.status === "active").map((item) => (
+                    <option key={item.id} value={item.id}>{item.connection_label}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="ads-primary-button" disabled={busy || !metaConnection} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>
+                {discoveryStatus === "loading" ? "Consultando Meta…" : "Buscar / atualizar contas"}
+              </button>
+            </div>
+
+            {discoveryStatus !== "idle" && (
+              <div className={"ads-discovery-status " + discoveryStatus} role="status" aria-live="polite">
+                {discoveryStatus === "loading" && <span className="ads-discovery-spinner" aria-hidden="true" />}
+                <span>{discoveryMessage}</span>
+              </div>
+            )}
+
+            <div className="ads-add-workflow-client">
+              <div className="ads-add-workflow-client-head">
+                <div>
+                  <strong>{realClients.length === 0 ? "Cadastre a empresa que receberá a conta" : "Empresa responsável pela conta"}</strong>
+                  <p>{realClients.length === 0 ? "Sua carteira ainda não tem empresas reais. Preencha apenas o nome para liberar a associação." : "Escolha uma empresa já cadastrada em cada conta ou adicione uma nova."}</p>
+                </div>
+                <button type="button" className="ads-quick-client-toggle" onClick={() => setQuickClientOpen((open) => !open)}>
+                  {quickClientOpen ? "Fechar cadastro" : "＋ Cadastrar empresa"}
+                </button>
+              </div>
+              {quickClientOpen && (
+                <form className="ads-quick-client-form" onSubmit={(event) => void createClientForAccountLink(event)}>
+                  <label>Nome da empresa<input required maxLength={160} value={quickClientForm.company} onChange={(event) => setQuickClientForm((current) => ({ ...current, company: event.target.value }))} placeholder="Ex.: Nine Ball ou Barra Piscinas" /></label>
+                  <label>Contato principal <span>(opcional)</span><input maxLength={120} value={quickClientForm.contact} onChange={(event) => setQuickClientForm((current) => ({ ...current, contact: event.target.value }))} placeholder="Nome do responsável" /></label>
+                  <label>E-mail de contato <span>(opcional)</span><input type="email" value={quickClientForm.email} onChange={(event) => setQuickClientForm((current) => ({ ...current, email: event.target.value }))} placeholder="contato@empresa.com.br" /></label>
+                  <label>Telefone <span>(opcional)</span><input value={quickClientForm.phone} onChange={(event) => setQuickClientForm((current) => ({ ...current, phone: event.target.value }))} placeholder="(00) 00000-0000" /></label>
+                  <div className="ads-quick-client-form-footer">
+                    <span>O cadastro será salvo na carteira da agência. Nenhum convite será enviado.</span>
+                    <button type="submit" className="ads-primary-button" disabled={creatingClient}>{creatingClient ? "Cadastrando…" : "Salvar empresa"}</button>
+                  </div>
+                </form>
+              )}
+            </div>
+
+            {externalAccounts.length > 0 ? (
+              <div className="ads-available-accounts" id="ads-workflow-discovered-accounts">
+                <div className="ads-available-heading">
+                  <div>
+                    <span className="ads-eyebrow">CONTAS RECEBIDAS DA META</span>
+                    <h4>Escolha a conta e associe à empresa</h4>
+                    <p>Selecione a empresa correspondente e confirme a adição em cada cartão.</p>
+                  </div>
+                  <span className="ads-count-pill">{externalAccounts.length} {externalAccounts.length === 1 ? "conta" : "contas"}</span>
+                </div>
+                <div className="ads-available-list">
+                  {externalAccounts.map((external) => {
+                    const linked = accounts.find((item) => item.platform === "meta_ads" && item.external_account_id === external.id);
+                    const linkedClient = linked ? clients.find((client) => client.id === linked.client_id) : undefined;
+                    return (
+                      <article className="ads-available-account" key={external.id}>
+                        <div className="ads-available-account-info">
+                          <span className="ads-provider-logo meta">M</span>
+                          <div><b>{external.name}</b><small>ID {external.id} · {external.currency || "Moeda não informada"}</small></div>
+                        </div>
+                        {linked ? (
+                          <div className="ads-account-linked"><span className="ads-state-pill ready">Já adicionada</span><small>Empresa: {clientLabel(linkedClient)}</small></div>
+                        ) : (
+                          <div className="ads-account-link-controls">
+                            <label>Empresa correspondente
+                              <select
+                                value={clientByAccount[external.id] || ""}
+                                disabled={busy || creatingClient || realClients.length === 0}
+                                onChange={(event) => setClientByAccount((current) => ({ ...current, [external.id]: event.target.value }))}
+                              >
+                                <option value="">{realClients.length === 0 ? "Cadastre uma empresa acima" : "Selecione a empresa"}</option>
+                                {realClients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)} · {client.name}</option>)}
+                              </select>
+                            </label>
+                            <button type="button" className="ads-primary-button" disabled={busy || creatingClient} onClick={() => {
+                              if (realClients.length === 0) {
+                                setQuickClientOpen(true);
+                                setError("Cadastre a empresa responsável no formulário acima antes de adicionar esta conta.");
+                                return;
+                              }
+                              if (!clientByAccount[external.id]) {
+                                setError("Selecione a empresa correspondente antes de adicionar esta conta.");
+                                return;
+                              }
+                              void linkAccount(external);
+                            }}>{busy ? "Adicionando…" : "Adicionar conta à empresa"}</button>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : discoveryStatus === "loaded" ? (
+              <div className="ads-add-workflow-empty">A consulta terminou, mas nenhuma conta Meta foi retornada. Confira o acesso do perfil às contas no Gerenciador de Anúncios.</div>
+            ) : discoveryStatus === "loading" ? (
+              <div className="ads-add-workflow-empty">Buscando as contas da Meta. O formulário da empresa já está disponível acima.</div>
+            ) : (
+              <div className="ads-add-workflow-empty">Clique em “Buscar / atualizar contas” para carregar as contas disponíveis na Meta.</div>
+            )}
+          </section>
+        </div>
+      )}
       <header className="ads-page-intro">
         <div>
           <span className="ads-eyebrow">AXON DATA CONNECT</span>
@@ -329,17 +501,10 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
           <button
             type="button"
             className="ads-main-discovery-button"
-            disabled={loading || busy || (!metaConnection && !metaConfigured)}
-            onClick={() => {
-              if (metaConnection) {
-                autoDiscoveryRef.current = "";
-                void discoverAccounts();
-              } else {
-                void connect("meta_ads");
-              }
-            }}
+            disabled={loading || busy}
+            onClick={openAccountWorkflow}
           >
-            {discoveryStatus === "loading" ? "Buscando contas…" : busy ? "Processando…" : metaConnection ? "Buscar contas de anúncios" : "Conectar conta central"}
+            {busy ? "Processando…" : "＋ Adicionar contas de anúncios"}
           </button>
           <button type="button" className="ads-refresh-button" disabled={loading || busy} onClick={() => void loadData()}>Atualizar dados</button>
         </div>
@@ -362,7 +527,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
           )}
         </div>
       )}
-      {externalAccounts.length > 0 && (
+      {externalAccounts.length > 0 && !workflowOpen && (
         <section className="ads-panel ads-discovered-accounts-panel" id="ads-discovered-accounts">
           <div className="ads-panel-heading">
             <div>
@@ -473,7 +638,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
           <div className="ads-link-workflow">
             <label>Conexão Meta autorizada<select disabled={!metaConnection || busy} value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setClientByAccount({}); setDiscoveryStatus("idle"); setDiscoveryMessage(""); autoDiscoveryRef.current = ""; }}><option value="">Selecione a conta central Meta</option>{connections.filter((item) => item.platform === "meta_ads" && item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
             {metaConnection ? (
-              <button type="button" className="ads-primary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Buscar contas de anúncios"}</button>
+              <button type="button" className="ads-primary-button" disabled={busy} onClick={openAccountWorkflow}>{busy ? "Abrindo…" : "＋ Adicionar contas de anúncios"}</button>
             ) : (
               <button type="button" className="ads-primary-button" disabled={busy || !metaConfigured} onClick={() => void connect("meta_ads")}>{busy ? "Conectando…" : "Conectar conta central da Axon"}</button>
             )}
