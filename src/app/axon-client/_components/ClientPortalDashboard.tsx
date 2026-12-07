@@ -16,6 +16,7 @@ type Snapshot = { id: string; campaign_id: string | null; source: string; period
 type Goal = { id: string; name: string; metric_key: string; target_value: number; period_start: string; period_end: string; notes: string | null; is_active: boolean };
 type Tab = "overview" | "performance" | "campaigns" | "deliveries" | "messages";
 type Period = "7" | "10" | "15" | "20" | "30" | "60" | "90" | "365" | "current_month" | "previous_month";
+const tabIcons: Record<Tab, string> = { overview: "⌂", performance: "↗", campaigns: "◈", deliveries: "▣", messages: "✉" };
 
 function isoDate(value: Date) {
   const year = value.getFullYear();
@@ -96,6 +97,7 @@ export default function ClientPortalDashboard({
   const [period, setPeriod] = useState<Period>("30");
   const [campaigns, setCampaigns] = useState(initialCampaigns);
   const [deliveries, setDeliveries] = useState(initialDeliveries);
+  const [deliverySignedUrls, setDeliverySignedUrls] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState(initialMessages);
   const [messageText, setMessageText] = useState("");
   const [reviewingId, setReviewingId] = useState("");
@@ -114,6 +116,21 @@ export default function ClientPortalDashboard({
   useEffect(() => {
     setCampaigns(initialCampaigns);
   }, [initialCampaigns]);
+
+  useEffect(() => {
+    let active = true;
+    async function resolveDeliveryFiles() {
+      const entries = await Promise.all(deliveries.map(async (delivery) => {
+        if (!delivery.file_url) return [delivery.id, ""] as const;
+        if (/^https:\/\//i.test(delivery.file_url)) return [delivery.id, delivery.file_url] as const;
+        const { data } = await supabase.storage.from("axon-client-deliveries").createSignedUrl(delivery.file_url, 60 * 60);
+        return [delivery.id, data?.signedUrl || ""] as const;
+      }));
+      if (active) setDeliverySignedUrls(Object.fromEntries(entries.filter((entry) => entry[1])));
+    }
+    void resolveDeliveryFiles();
+    return () => { active = false; };
+  }, [deliveries, supabase]);
 
   useEffect(() => {
     let wasHidden = document.visibilityState === "hidden";
@@ -283,7 +300,7 @@ export default function ClientPortalDashboard({
           <div className="client-hero-copy"><span>SEU MARKETING, MAIS TRANSPARENTE</span><h2>Olá, {companyName}.</h2><p>Resultados, campanhas, metas e entregas organizados em um só lugar.</p></div>
         </section>
         <nav className="client-tabs" aria-label="Seções do portal">
-          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Falar com a equipe"]] as [Tab, string][]).map(([id, label]) => <button key={id} type="button" data-tab={id} aria-label={label} aria-current={tab === id ? "page" : undefined} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><span className="client-tab-label">{label}</span>{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
+          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Falar com a equipe"]] as [Tab, string][]).map(([id, label]) => <button key={id} type="button" data-tab={id} aria-label={label} aria-current={tab === id ? "page" : undefined} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><span className="client-tab-icon" aria-hidden="true">{tabIcons[id]}</span><span className="client-tab-label">{label}</span>{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
         </nav>
         {notice && <div className="client-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
         {error && <div className="client-error" role="alert">{error}</div>}
@@ -354,7 +371,7 @@ export default function ClientPortalDashboard({
 
         {tab === "deliveries" && (
           <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Central de aprovações</span><h3>Entregas e aprovações</h3><p>Revise os materiais enviados pela equipe.</p></div></div>
-            {deliveries.length === 0 ? <div className="cp-empty"><b>Nenhuma entrega por enquanto.</b><span>Quando a equipe enviar um material, ele aparecerá aqui.</span></div> : deliveries.map((delivery) => <article className="cp-delivery-card" key={delivery.id}><div className="cp-delivery-top"><span className="cp-file-icon">↗</span><span className={"cp-status " + delivery.approval_status}>{delivery.approval_status === "pending" ? "Aguardando aprovação" : delivery.approval_status === "approved" ? "Aprovada" : "Ajustes solicitados"}</span></div><h4>{delivery.title}</h4>{delivery.description && <p>{delivery.description}</p>}<small>Enviada em {dateLabel(delivery.created_at, true)}{delivery.file_name ? " · " + delivery.file_name : ""}</small>{delivery.file_url && <a href={delivery.file_url} target="_blank" rel="noreferrer">Visualizar material ↗</a>}{delivery.client_comment && <div className="cp-feedback"><b>Seu comentário</b><span>{delivery.client_comment}</span></div>}{delivery.approval_status === "pending" && <div className="cp-actions"><button className="cp-button-primary" onClick={() => openReview(delivery.id, "approved")}>Aprovar</button><button className="cp-button-secondary" onClick={() => openReview(delivery.id, "changes_requested")}>Solicitar ajuste</button></div>}</article>)}
+            {deliveries.length === 0 ? <div className="cp-empty"><b>Nenhuma entrega por enquanto.</b><span>Quando a equipe enviar um material, ele aparecerá aqui.</span></div> : deliveries.map((delivery) => <article className="cp-delivery-card" key={delivery.id}><div className="cp-delivery-top"><span className="cp-file-icon">↗</span><span className={"cp-status " + delivery.approval_status}>{delivery.approval_status === "pending" ? "Aguardando aprovação" : delivery.approval_status === "approved" ? "Aprovada" : "Ajustes solicitados"}</span></div><h4>{delivery.title}</h4>{delivery.description && <p>{delivery.description}</p>}<small>Enviada em {dateLabel(delivery.created_at, true)}{delivery.file_name ? " · " + delivery.file_name : ""}</small>{delivery.file_url && deliverySignedUrls[delivery.id] && <a href={deliverySignedUrls[delivery.id]} target="_blank" rel="noreferrer">Visualizar material ↗</a>}{delivery.client_comment && <div className="cp-feedback"><b>Seu comentário</b><span>{delivery.client_comment}</span></div>}{delivery.approval_status === "pending" && <div className="cp-actions"><button className="cp-button-primary" onClick={() => openReview(delivery.id, "approved")}>Aprovar</button><button className="cp-button-secondary" onClick={() => openReview(delivery.id, "changes_requested")}>Solicitar ajuste</button></div>}</article>)}
           </section>
         )}
 
