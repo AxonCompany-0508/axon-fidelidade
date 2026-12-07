@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./axon-client.css";
+import "./mobile-polish.css";
 import { WorkspaceShell } from "./components/workspace-shell";
 
 export const metadata: Metadata = {
