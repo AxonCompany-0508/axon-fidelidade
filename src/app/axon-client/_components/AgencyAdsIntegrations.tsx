@@ -235,6 +235,20 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       {notice && <div className="ads-feedback success" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Fechar</button></div>}
       {error && <div className="ads-feedback error" role="alert">{error}<button type="button" onClick={() => setError("")}>Fechar</button></div>}
 
+      <section className="ads-panel ads-link-accounts-panel">
+        <div className="ads-panel-heading"><div><span className="ads-eyebrow">COMECE POR AQUI · CONTAS DE ANÚNCIOS</span><h3>Vincular contas de anúncios aos clientes</h3><p>1. Escolha a conexão autorizada e busque as contas disponíveis. 2. Selecione o cliente correspondente e salve o vínculo.</p></div></div>
+        <div className="ads-link-workflow">
+          <label>1. Conexão autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setExternalAccountId(""); }}><option value="">Selecione uma conexão</option>{connections.filter((item) => item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
+          <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => void discoverAccounts()}>{busy ? "Consultando…" : "Buscar contas disponíveis"}</button>
+          <form className="ads-link-form" onSubmit={(event) => void linkAccount(event)}>
+            <label>2. Conta de anúncios<select required value={externalAccountId} disabled={!externalAccounts.length} onChange={(event) => setExternalAccountId(event.target.value)}><option value="">Selecione a conta de anúncios</option>{externalAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id} · {item.currency}</option>)}</select></label>
+            <label>3. Cliente correspondente<select required value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}</select></label>
+            <button type="submit" className="ads-primary-button" disabled={busy || !externalAccounts.length || !clients.length}>Salvar vínculo</button>
+          </form>
+          {!externalAccounts.length && <div className="ads-helper-text">Selecione a conexão Meta Ads já autorizada, clique em “Buscar contas disponíveis” e depois associe cada conta ao cliente correto.</div>}
+        </div>
+      </section>
+
       <div className="ads-provider-grid">
         <article className="ads-provider-card">
           <div className="ads-provider-top">
@@ -286,20 +300,6 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
           <small className="ads-muted-note">A importação usa a hierarquia da conta gerenciadora e mantém o ID de login correto para cada conta cliente.</small>
         </article>
       </div>
-
-      <section className="ads-panel">
-        <div className="ads-panel-heading"><div><span className="ads-eyebrow">VÍNCULO DE CONTAS</span><h3>Associar uma conta de anúncios a um cliente</h3><p>Descubra as contas disponíveis na autorização central e selecione a empresa que deverá receber os indicadores.</p></div></div>
-        <div className="ads-link-workflow">
-          <label>Conexão autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setExternalAccountId(""); }}><option value="">Selecione uma conexão</option>{connections.filter((item) => item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
-          <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => void discoverAccounts()}>{busy ? "Consultando…" : "Descobrir contas disponíveis"}</button>
-          <form className="ads-link-form" onSubmit={(event) => void linkAccount(event)}>
-            <label>Conta externa<select required value={externalAccountId} disabled={!externalAccounts.length} onChange={(event) => setExternalAccountId(event.target.value)}><option value="">Selecione a conta de anúncios</option>{externalAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id} · {item.currency}</option>)}</select></label>
-            <label>Empresa no Axon<select required value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}</select></label>
-            <button type="submit" className="ads-primary-button" disabled={busy || !externalAccounts.length || !clients.length}>Vincular à empresa</button>
-          </form>
-          {!externalAccounts.length && <div className="ads-helper-text">Depois de autorizar a Meta, clique em “Descobrir contas disponíveis”. Cada conta é vinculada a uma empresa por vez neste workspace.</div>}
-        </div>
-      </section>
 
       <section className="ads-panel">
         <div className="ads-panel-heading ads-panel-heading-row">

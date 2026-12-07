@@ -52,7 +52,7 @@ const nav: { id: Section; label: string; icon: string }[] = [
   { id: "clients", label: "Clientes", icon: "◎" },
   { id: "campaigns", label: "Campanhas", icon: "◈" },
   { id: "performance", label: "Performance", icon: "↗" },
-  { id: "integrations", label: "Integrações", icon: "⛓" },
+  { id: "integrations", label: "Contas de anúncios", icon: "⛓" },
   { id: "deliveries", label: "Entregas", icon: "↗" },
   { id: "messages", label: "Mensagens", icon: "✉" }
 ];
