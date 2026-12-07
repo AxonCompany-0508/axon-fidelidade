@@ -85,3 +85,412 @@
 .axon-client-portal .cp-campaign-dates{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:9px;color:var(--muted)}
 .axon-client-portal .cp-campaign-empty-filter{padding:25px 14px;border:1px dashed #514133;border-radius:12px;text-align:center;color:var(--muted);font-size:11px;line-height:1.6}
 @media(max-width:720px){.axon-client-portal .cp-campaign-grid-v2{grid-template-columns:1fr}.axon-client-portal .cp-campaign-list-head{align-items:flex-start;flex-direction:column}.axon-client-portal .cp-campaign-filter{width:100%}.axon-client-portal .cp-campaign-filter button{flex:1}}
+
+
+/* AXON CLIENT EXPERIENCE — acabamento premium e responsivo */
+.axon-client-portal {
+  --bg: #0c0a08;
+  --panel: #15110e;
+  --panel-raised: #1b1511;
+  --line: rgba(231, 202, 173, .13);
+  --text: #f8f3ed;
+  --muted: #a99b8e;
+  --orange: #e99a55;
+  --mint: #78cbb1;
+  background:
+    radial-gradient(ellipse at 50% -18rem, rgba(181, 104, 49, .13), transparent 42rem),
+    var(--bg);
+  min-height: 100svh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.axon-client-portal .client-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  min-height: calc(76px + env(safe-area-inset-top, 0px));
+  padding: max(14px, env(safe-area-inset-top, 0px)) clamp(20px, 4.8vw, 72px) 12px;
+  background: rgba(13, 11, 9, .94);
+  border-bottom: 1px solid rgba(231, 202, 173, .12);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+.axon-client-portal .client-header .axon-brand-lockup { gap: 11px; }
+.axon-client-portal .client-header .axon-brand-type strong {
+  font-size: 20px;
+  letter-spacing: -.75px;
+}
+.axon-client-portal .client-header .axon-brand-type small {
+  color: #b7a797;
+  letter-spacing: 1.65px;
+}
+.axon-client-portal .client-header-right { gap: 13px; }
+.axon-client-portal .client-header-right button {
+  min-height: 42px;
+  padding: 0 15px;
+  border-color: rgba(231, 202, 173, .18);
+  color: #e6d8ca;
+  transition: background .2s ease, border-color .2s ease;
+}
+.axon-client-portal .client-header-right button:hover {
+  background: rgba(255,255,255,.055);
+  border-color: rgba(231, 202, 173, .34);
+}
+.axon-client-portal .client-page-content {
+  max-width: 1440px;
+  padding: 30px clamp(18px, 3.2vw, 48px) 42px;
+}
+.axon-client-portal .client-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(218, 157, 105, .25);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 95% 0%, rgba(201, 119, 61, .19), transparent 48%),
+    linear-gradient(118deg, #1c1510 0%, #15110e 62%, #17110c 100%);
+  padding: clamp(23px, 3vw, 36px);
+  box-shadow: 0 18px 55px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.035);
+}
+.axon-client-portal .client-company-identity>span,
+.axon-client-portal .client-company-identity img {
+  border: 1px solid rgba(222, 166, 118, .2);
+  background: linear-gradient(145deg, #302219, #1e1712);
+  border-radius: 16px;
+}
+.axon-client-portal .client-company-identity small,
+.axon-client-portal .cp-eyebrow {
+  letter-spacing: 1.55px;
+}
+.axon-client-portal .client-company-identity h1 {
+  letter-spacing: -.85px;
+}
+.axon-client-portal .client-hero-copy {
+  border-color: rgba(218, 157, 105, .2);
+}
+.axon-client-portal .client-hero-copy>span { color: #8fd3bd; }
+.axon-client-portal .client-hero-copy h2 {
+  letter-spacing: -.7px;
+}
+.axon-client-portal .client-tabs {
+  gap: 7px;
+  padding: 16px 0;
+  border-bottom-color: var(--line);
+}
+.axon-client-portal .client-tabs button {
+  min-height: 44px;
+  border-radius: 11px;
+  padding-inline: 16px;
+  font-size: 12px;
+  transition: color .18s ease, background .18s ease, border-color .18s ease;
+}
+.axon-client-portal .client-tabs button.active {
+  background: linear-gradient(135deg, rgba(213,132,75,.18), rgba(213,132,75,.07));
+  border-color: rgba(220,151,99,.35);
+  color: #fff4e9;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045);
+}
+.axon-client-portal .cp-toolbar { margin: 5px 0 19px; }
+.axon-client-portal .cp-toolbar h2 {
+  font-size: clamp(23px, 2vw, 29px);
+  letter-spacing: -.8px;
+}
+.axon-client-portal .cp-metric,
+.axon-client-portal .cp-panel,
+.axon-client-portal .cp-campaign-card-v2 {
+  border-color: var(--line);
+  background: linear-gradient(145deg, rgba(29,23,18,.98), rgba(19,15,12,.98));
+  box-shadow: 0 10px 28px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.025);
+}
+.axon-client-portal .cp-metric {
+  padding: 19px;
+  border-radius: 16px;
+}
+.axon-client-portal .cp-metric>strong {
+  letter-spacing: -.8px;
+  font-variant-numeric: tabular-nums;
+}
+.axon-client-portal .cp-panel {
+  padding: 22px;
+  border-radius: 17px;
+}
+.axon-client-portal .cp-panel-heading h3,
+.axon-client-portal .cp-section-heading h3 { letter-spacing: -.25px; }
+.axon-client-portal .cp-campaign-card-v2 {
+  padding: 19px;
+  border-radius: 16px;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.axon-client-portal .cp-campaign-card-v2:hover {
+  transform: translateY(-2px);
+  border-color: rgba(220,151,99,.3);
+  box-shadow: 0 16px 36px rgba(0,0,0,.2);
+}
+.axon-client-portal .cp-campaign-brand {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #e9b17f;
+}
+.axon-client-portal .cp-campaign-card-v2 h4 {
+  font-size: 16px;
+  letter-spacing: -.2px;
+}
+.axon-client-portal .cp-campaign-objective { min-height: 0; }
+.axon-client-portal .cp-campaign-stat {
+  min-width: 0;
+  padding: 12px;
+  background: rgba(7,6,5,.25);
+  border-color: rgba(255,255,255,.07);
+}
+.axon-client-portal .cp-campaign-stat span {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.axon-client-portal .cp-campaign-stat b {
+  font-variant-numeric: tabular-nums;
+}
+.axon-client-portal .cp-status {
+  border: 1px solid rgba(255,255,255,.055);
+  line-height: 1.35;
+}
+.axon-client-portal .cp-empty {
+  border: 1px dashed rgba(231,202,173,.17);
+  border-radius: 13px;
+  background: rgba(255,255,255,.015);
+}
+.axon-client-portal button,
+.axon-client-portal a,
+.axon-client-portal select,
+.axon-client-portal textarea { -webkit-tap-highlight-color: transparent; }
+.axon-client-portal :focus-visible {
+  outline: 2px solid #e9a56d;
+  outline-offset: 3px;
+}
+@media (min-width: 701px) {
+  .axon-client-portal .client-tabs {
+    position: sticky;
+    top: calc(76px + env(safe-area-inset-top, 0px));
+    z-index: 45;
+    background: rgba(12,10,8,.92);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+}
+@media (max-width: 700px) {
+  .axon-client-portal {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  .axon-client-portal .client-header {
+    min-height: calc(70px + env(safe-area-inset-top, 0px));
+    padding: max(16px, env(safe-area-inset-top, 0px)) max(15px, env(safe-area-inset-left, 0px)) 10px;
+    gap: 8px;
+  }
+  .axon-client-portal .client-header .axon-brand-lockup { gap: 8px; }
+  .axon-client-portal .client-header .axon-brand-type strong { font-size: 18px; }
+  .axon-client-portal .client-header .axon-brand-type small {
+    display: block;
+    font-size: 7px;
+    letter-spacing: 1.1px;
+  }
+  .axon-client-portal .client-header-right { gap: 7px; }
+  .axon-client-portal .client-header-right button {
+    min-width: 42px;
+    min-height: 42px;
+    padding-inline: 10px;
+  }
+  .axon-client-portal .client-page-content {
+    padding: 17px max(14px, env(safe-area-inset-left, 0px)) 28px;
+  }
+  .axon-client-portal .client-hero {
+    border-radius: 18px;
+    padding: 19px;
+    gap: 15px;
+  }
+  .axon-client-portal .client-company-identity { gap: 12px; }
+  .axon-client-portal .client-company-identity>span,
+  .axon-client-portal .client-company-identity img {
+    width: 54px;
+    height: 54px;
+    border-radius: 13px;
+  }
+  .axon-client-portal .client-company-identity h1 {
+    font-size: clamp(19px, 5.4vw, 23px);
+    line-height: 1.16;
+  }
+  .axon-client-portal .client-company-identity p {
+    max-width: 34ch;
+    line-height: 1.45;
+  }
+  .axon-client-portal .client-hero-copy {
+    padding-top: 14px;
+  }
+  .axon-client-portal .client-hero-copy h2 {
+    font-size: 21px;
+    line-height: 1.2;
+  }
+  /* Navegação persistente inferior: cinco destinos, sem abas comprimidas no topo. */
+  .axon-client-portal .client-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 90;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    width: 100%;
+    margin: 0;
+    padding: 8px max(8px, env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-top: 1px solid rgba(231,202,173,.15);
+    background: rgba(14,11,9,.96);
+    box-shadow: 0 -12px 35px rgba(0,0,0,.32);
+    -webkit-backdrop-filter: blur(24px) saturate(145%);
+    backdrop-filter: blur(24px) saturate(145%);
+  }
+  .axon-client-portal .client-tabs button {
+    display: flex;
+    min-width: 0;
+    min-height: 48px;
+    height: auto;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px 2px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: #a99b8e;
+    font-size: 9px;
+    font-weight: 650;
+    line-height: 1.12;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .axon-client-portal .client-tabs button.active {
+    color: #f6d4b6;
+    background: rgba(215,135,78,.13);
+    border-color: rgba(215,135,78,.2);
+    box-shadow: none;
+  }
+  .axon-client-portal .client-tabs .client-tab-label {
+    display: block;
+    max-width: 100%;
+  }
+  .axon-client-portal .client-tabs button em {
+    position: absolute;
+    transform: translate(19px,-12px);
+    min-width: 15px;
+    padding: 2px 4px;
+    margin: 0;
+    font-size: 8px;
+  }
+  .axon-client-portal .cp-toolbar {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .axon-client-portal .cp-toolbar h2 { font-size: 23px; }
+  .axon-client-portal .cp-toolbar label {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .axon-client-portal .cp-toolbar select {
+    min-width: 0;
+    width: min(62%, 230px);
+    min-height: 46px;
+  }
+  .axon-client-portal .cp-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 9px;
+  }
+  .axon-client-portal .cp-metric {
+    min-height: 119px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .axon-client-portal .cp-metric-top {
+    align-items: flex-start;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .axon-client-portal .cp-metric>strong {
+    margin: 10px 0 4px;
+    font-size: clamp(20px, 5.5vw, 25px);
+    line-height: 1.08;
+  }
+  .axon-client-portal .cp-panel {
+    padding: 16px;
+    border-radius: 15px;
+  }
+  .axon-client-portal .cp-panel-heading {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .axon-client-portal .cp-panel-heading h3 { font-size: 16px; }
+  .axon-client-portal .cp-bars {
+    gap: 7px;
+    padding-inline: 0;
+    overflow-x: auto;
+  }
+  .axon-client-portal .cp-bar-column { flex: 0 0 29px; }
+  .axon-client-portal .cp-campaign-grid-v2 { grid-template-columns: minmax(0,1fr); }
+  .axon-client-portal .cp-campaign-list-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .axon-client-portal .cp-campaign-filter {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    width: 100%;
+    gap: 7px;
+  }
+  .axon-client-portal .cp-campaign-filter button {
+    min-height: 39px;
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+  .axon-client-portal .cp-campaign-card-v2 {
+    padding: 16px;
+    border-radius: 15px;
+  }
+  .axon-client-portal .cp-campaign-card-v2 h4 {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .axon-client-portal .cp-campaign-card-v2 .cp-campaign-kpis {
+    gap: 7px;
+    margin-top: 13px;
+  }
+  .axon-client-portal .cp-campaign-stat { padding: 10px; }
+  .axon-client-portal .cp-campaign-stat span { font-size: 9px; }
+  .axon-client-portal .cp-campaign-stat b { font-size: 12px; }
+  .axon-client-portal .cp-message-form-footer button { min-height: 46px; }
+  .axon-client-portal .cp-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .axon-client-portal .cp-actions button { min-height: 44px; padding-inline: 8px; }
+  .axon-client-portal .client-footer { padding-bottom: 12px; }
+}
+@media (max-width: 380px) {
+  .axon-client-portal .client-header .axon-brand-type small { display: none; }
+  .axon-client-portal .client-header .axon-brand-type strong { font-size: 17px; }
+  .axon-client-portal .client-header-right button { min-width: 40px; }
+  .axon-client-portal .client-company-identity h1 { font-size: 19px; }
+  .axon-client-portal .client-tabs { gap: 1px; padding-inline: 5px; }
+  .axon-client-portal .client-tabs button { font-size: 8px; }
+  .axon-client-portal .cp-metric { padding: 12px; }
+  .axon-client-portal .cp-metric>strong { font-size: 20px; }
+  .axon-client-portal .cp-campaign-stat span { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .axon-client-portal *,
+  .axon-client-portal *::before,
+  .axon-client-portal *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
