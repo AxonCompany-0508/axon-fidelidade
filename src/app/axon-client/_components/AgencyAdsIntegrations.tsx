@@ -6,7 +6,7 @@ import "./agency-ads-integrations.css";
 
 type Client = { id: string; name: string; company_name: string | null };
 type Platform = "meta_ads" | "google_ads";
-type Connection = { id: string; platform: Platform; connection_label: string; status: string };
+type Connection = { id: string; platform: Platform; connection_label: string; status: string; last_verified_at?: string | null };
 type ExternalAccount = { id: string; name: string; currency: string; status: string; manager_customer_id?: string | null };
 type LinkedAccount = {
   id: string; client_id: string; platform: Platform; external_account_id: string;
@@ -40,6 +40,8 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const metaConnection = connections.find((item) => item.platform === "meta_ads" && item.status === "active");
+  const googleConnection = connections.find((item) => item.platform === "google_ads" && item.status === "active");
 
   const callAds = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await supabase.functions.invoke("axon-client-ads", {
@@ -72,7 +74,9 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       setAccounts((accountResult.accounts || []) as LinkedAccount[]);
       setMetaConfigured(metaResult.configured === true);
       setGoogleConfigured(googleResult.configured === true);
-      setConnectionId((current) => current || nextConnections.find((item) => item.status === "active")?.id || "");
+      setConnectionId((current) => current && nextConnections.some((item) => item.id === current && item.status === "active")
+        ? current
+        : (nextConnections.find((item) => item.platform === "meta_ads" && item.status === "active") || nextConnections.find((item) => item.status === "active"))?.id || "");
       setMetaFormOpen(metaResult.configured !== true);
       setGoogleFormOpen(googleResult.configured !== true);
     } catch (cause) {
@@ -252,7 +256,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
         <div>
           <span className="ads-eyebrow">AXON DATA CONNECT</span>
           <h2>Integrações de anúncios</h2>
-          <p>Conecte a conta central da Axon, descubra os ativos aos quais ela tem acesso e vincule cada conta à empresa correspondente.</p>
+          <p>Conecte a conta central da Axon, descubra as contas de anúncios disponíveis e associe cada uma ao cliente correto.</p>
         </div>
         <button type="button" className="ads-refresh-button" disabled={loading || busy} onClick={() => void loadData()}>Atualizar dados</button>
       </header>
@@ -261,7 +265,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       {error && <div className="ads-feedback error" role="alert">{error}<button type="button" onClick={() => setError("")}>Fechar</button></div>}
 
       <section className="ads-panel ads-link-accounts-panel">
-        <div className="ads-panel-heading"><div><span className="ads-eyebrow">COMECE POR AQUI · CONTAS DE ANÚNCIOS</span><h3>Vincular contas de anúncios aos clientes</h3><p>1. Escolha a conexão autorizada e busque as contas disponíveis. 2. Selecione o cliente correspondente e salve o vínculo.</p></div></div>
+        <div className="ads-panel-heading"><div><span className="ads-eyebrow">COMECE POR AQUI · CONTAS DE ANÚNCIOS</span><h3>Vincular contas de anúncios aos clientes</h3><p>Autorizar o perfil do Facebook não importa os dados automaticamente. Depois da conexão, selecione a conta de anúncios, escolha o cliente correspondente e clique em “Salvar vínculo”. Só então o Axon poderá sincronizar campanhas e métricas para essa empresa.</p></div></div>
         <div className="ads-link-workflow">
           <label>1. Conexão autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setExternalAccountId(""); }}><option value="">Selecione uma conexão</option>{connections.filter((item) => item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
           <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Atualizar lista de contas"}</button>
@@ -285,9 +289,10 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
           <div className="ads-provider-top">
             <span className="ads-provider-logo meta">M</span>
             <div><span className="ads-eyebrow">PLATAFORMA SOCIAL</span><h3>Meta Ads</h3><p>Facebook e Instagram</p></div>
-            <span className={"ads-state-pill " + (metaConfigured ? "ready" : "setup")}>{metaConfigured ? "Aplicativo configurado" : "Configuração necessária"}</span>
+            <span className={"ads-state-pill " + (metaConnection ? "ready" : metaConfigured ? "setup" : "setup")}>{metaConnection ? "Conta central conectada" : metaConfigured ? "App configurado · falta conectar" : "Configuração necessária"}</span>
           </div>
-          <p className="ads-provider-description">A autorização será feita pela conta central da Axon, que já possui acesso às contas de anúncios dos clientes.</p>
+          <p className="ads-provider-description">A autorização é feita pelo perfil responsável pelo portfólio empresarial e pelas contas de anúncios da Axon.</p>
+          {metaConnection && <div className="ads-helper-text"><strong>Facebook conectado:</strong> {metaConnection.connection_label}. {metaConnection.last_verified_at ? "Última autorização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(metaConnection.last_verified_at)) + "." : "Autorização ativa."} Agora selecione a conta de anúncios no painel acima e vincule-a ao cliente.</div>}
           {!metaConfigured || metaFormOpen ? (
             <form className="ads-credentials-form" onSubmit={(event) => void saveCredentials(event, "meta_ads")}>
               <label>Meta App ID<input required autoComplete="off" value={metaId} onChange={(event) => setMetaId(event.target.value)} placeholder="ID do aplicativo" /></label>
@@ -298,7 +303,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
             </form>
           ) : (
             <div className="ads-provider-actions">
-              <button type="button" className="ads-primary-button" disabled={busy} onClick={() => void connect("meta_ads")}>Conectar conta central da Axon</button>
+              <button type="button" className="ads-primary-button" disabled={busy} onClick={() => void connect("meta_ads")}>{metaConnection ? "Reconectar conta central" : "Conectar conta central da Axon"}</button>
               <button type="button" className="ads-link-button" onClick={() => setMetaFormOpen(true)}>Atualizar credenciais</button>
             </div>
           )}
@@ -309,9 +314,10 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
           <div className="ads-provider-top">
             <span className="ads-provider-logo google">G</span>
             <div><span className="ads-eyebrow">PLATAFORMA DE BUSCA</span><h3>Google Ads</h3><p>Rede de pesquisa e display</p></div>
-            <span className={"ads-state-pill " + (googleConfigured ? "ready" : "setup")}>{googleConfigured ? "Aplicativo configurado" : "Configuração necessária"}</span>
+            <span className={"ads-state-pill " + (googleConnection ? "ready" : googleConfigured ? "setup" : "setup")}>{googleConnection ? "Conta central conectada" : googleConfigured ? "App configurado · falta conectar" : "Configuração necessária"}</span>
           </div>
           <p className="ads-provider-description">Conecte a conta gerenciadora central, descubra as contas de clientes e importe campanhas, investimento, impressões, cliques, leads e compras para cada empresa do Axon.</p>
+          {googleConnection && <div className="ads-helper-text"><strong>Google conectado:</strong> {googleConnection.connection_label}. Agora associe as contas no painel acima.</div>}
           {!googleConfigured || googleFormOpen ? (
             <form className="ads-credentials-form" onSubmit={(event) => void saveCredentials(event, "google_ads")}>
               <label>Google OAuth Client ID<input required autoComplete="off" value={googleId} onChange={(event) => setGoogleId(event.target.value)} placeholder="Client ID do Google Cloud" /></label>
@@ -324,7 +330,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
             </form>
           ) : (
             <div className="ads-provider-actions">
-              <button type="button" className="ads-secondary-button" disabled={busy} onClick={() => void connect("google_ads")}>Conectar conta Google central</button>
+              <button type="button" className="ads-secondary-button" disabled={busy} onClick={() => void connect("google_ads")}>{googleConnection ? "Reconectar conta Google central" : "Conectar conta Google central"}</button>
               <button type="button" className="ads-link-button" onClick={() => setGoogleFormOpen(true)}>Atualizar credenciais</button>
             </div>
           )}
@@ -337,7 +343,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
           <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) de anúncios associada(s) aos clientes.</p></div>
           <button type="button" className="ads-secondary-button" disabled={busy || !accounts.some((item) => item.platform === "meta_ads" && item.status === "active")} onClick={() => void syncAll()}>Sincronizar todas as contas Meta</button>
         </div>
-        {loading ? <div className="ads-empty">Carregando contas vinculadas…</div> : accounts.length === 0 ? <div className="ads-empty"><b>Nenhuma conta vinculada ainda</b><span>Conecte a conta central, descubra os ativos e vincule cada conta à empresa correta.</span></div> : (
+        {loading ? <div className="ads-empty">Carregando contas vinculadas…</div> : accounts.length === 0 ? <div className="ads-empty"><b>Nenhuma conta de anúncios vinculada ainda</b><span>{metaConnection ? "O Facebook já está autorizado no Axon. Falta selecionar uma conta de anúncios no painel superior e salvá-la no cliente correspondente." : "Conecte a conta central, descubra os ativos e vincule cada conta à empresa correta."}</span></div> : (
           <div className="ads-linked-list">{accounts.map((account) => (
             <article className="ads-linked-row" key={account.id}>
               <span className={"ads-linked-icon " + account.platform}>{account.platform === "meta_ads" ? "M" : "G"}</span>
