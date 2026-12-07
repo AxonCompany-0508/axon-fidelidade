@@ -58,3 +58,13 @@
 .ads-link-accounts-panel .ads-panel-heading p{font-size:11px;color:#D7C7B7;max-width:900px}
 .ads-link-accounts-panel .ads-link-workflow{gap:14px}
 @media(max-width:560px){.ads-page-actions{width:100%;display:grid;grid-template-columns:1fr}.ads-main-discovery-button,.ads-refresh-button{width:100%}}
+
+
+/* Painel de contas retornadas: prioridade visual logo após a consulta */
+.ads-discovered-accounts-panel{border-color:#FF7A1888;background:linear-gradient(145deg,#21170F,#17110E);box-shadow:0 14px 34px #0004;scroll-margin-top:18px}
+.ads-discovered-accounts-panel>.ads-panel-heading h3{font-size:19px;margin:5px 0}
+.ads-discovered-accounts-panel>.ads-panel-heading p{font-size:11px;line-height:1.55;color:#D2C2B3;max-width:900px}
+.ads-discovered-accounts-panel .ads-available-accounts{border-top:0;padding-top:0}
+.ads-test-clients-warning{display:grid;gap:5px;margin:12px 0;padding:12px 14px;border:1px solid #F0B44B88;border-radius:10px;background:#F0B44B12;color:#F4D7A2;font-size:11px;line-height:1.55}
+.ads-test-clients-warning strong{color:#FFD58D;font-size:12px}
+.ads-test-clients-warning span{color:#D7C5A6}
