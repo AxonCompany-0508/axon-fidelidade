@@ -726,7 +726,7 @@ async function syncMetaAccount(
         last_synced_at: new Date().toISOString(),
         last_sync_error_code: null,
         last_sync_error_at: null,
-        status: "active",
+        status: account.status === "paused" ? "paused" : "active",
         updated_at: new Date().toISOString()
       })
       .eq("id", accountIdDb);
@@ -980,7 +980,7 @@ async function syncGoogleAccount(
         last_synced_at: new Date().toISOString(),
         last_sync_error_code: null,
         last_sync_error_at: null,
-        status: "active",
+        status: account.status === "paused" ? "paused" : "active",
         updated_at: new Date().toISOString()
       })
       .eq("id", accountIdDb);
@@ -1117,7 +1117,7 @@ async function handle(req: Request) {
       const fresh = account.platform === "meta_ads"
         ? await refreshMetaToken(admin, connection)
         : await refreshGoogleToken(admin, connection);
-      const startDate = validDate(payload.period_start) ? payload.period_start : dateOffset(account.last_synced_at ? 7 : 30);
+      const startDate = validDate(payload.period_start) ? payload.period_start : dateOffset(account.last_synced_at ? 7 : 90);
       const endDate = validDate(payload.period_end) ? payload.period_end : dateOffset(0);
       const syncKind = account.last_synced_at ? "incremental" : "initial_backfill";
       const result = account.platform === "meta_ads"
@@ -1131,7 +1131,7 @@ async function handle(req: Request) {
         .select("*")
         .eq("agency_id", agencyId)
         .in("platform", ["meta_ads", "google_ads"])
-        .in("status", ["active", "error"])
+        .in("status", ["active", "paused", "error"])
         .limit(25);
       if (error) throw new Error("Não foi possível carregar as contas da agência.");
       const results: Json[] = [];
@@ -1141,7 +1141,7 @@ async function handle(req: Request) {
           const fresh = account.platform === "meta_ads"
             ? await refreshMetaToken(admin, connection)
             : await refreshGoogleToken(admin, connection);
-          const startDate = dateOffset(account.last_synced_at ? 7 : 30);
+          const startDate = dateOffset(account.last_synced_at ? 7 : 90);
           const endDate = dateOffset(0);
           const syncKind = account.last_synced_at ? "incremental" : "initial_backfill";
           const result = account.platform === "meta_ads"

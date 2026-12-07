@@ -16,7 +16,7 @@ type LinkedAccount = {
 const clientLabel = (client?: Client) => client?.company_name || client?.name || "Empresa";
 const platformLabel = (platform: Platform) => platform === "meta_ads" ? "Meta Ads" : "Google Ads";
 
-export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients, onClientCreated }: { agencyId: string; clients: Client[]; onOpenClients: () => void; onClientCreated: (client: Client) => void }) {
+export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients, onClientCreated, onDataSynced }: { agencyId: string; clients: Client[]; onOpenClients: () => void; onClientCreated: (client: Client) => void; onDataSynced: () => void | Promise<void> }) {
   const supabase = useMemo(() => criarCliente(), []);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
@@ -41,6 +41,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
   const [discoveryMessage, setDiscoveryMessage] = useState("");
   const autoDiscoveryRef = useRef("");
   const discoveryInFlightRef = useRef(false);
+  const autoSyncAttemptedRef = useRef<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [syncingId, setSyncingId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -287,22 +288,46 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     }
   }
 
-  async function syncAccount(account: LinkedAccount) {
+  const syncAccount = useCallback(async (account: LinkedAccount) => {
+    setBusy(true);
     setSyncingId(account.id);
     setError("");
     setNotice("");
     try {
       const result = await callAds("sync_account", { account_id: account.id });
+      const campaigns = Number(result.result?.campaigns_seen || 0);
       const rows = Number(result.result?.rows_upserted || 0);
-      setNotice(rows.toLocaleString("pt-BR") + " registros diários importados de " + account.external_account_name + ".");
       await loadData();
+      await onDataSynced();
+      setNotice(campaigns > 0
+        ? "Importação concluída para " + account.external_account_name + ": " +
+          campaigns.toLocaleString("pt-BR") + " campanha(s) encontradas e " +
+          rows.toLocaleString("pt-BR") + " registro(s) diário(s) de desempenho importados. Os dados já estão disponíveis em Campanhas e Desempenho."
+        : "A consulta de " + account.external_account_name + " terminou, mas a Meta não retornou campanhas no período consultado. A conta continua vinculada; confira se esse perfil tem acesso às campanhas.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível sincronizar a conta.");
+      const message = cause instanceof Error ? cause.message : "Não foi possível sincronizar a conta.";
       await loadData();
+      setError(message);
     } finally {
       setSyncingId("");
+      setBusy(false);
     }
-  }
+  }, [callAds, loadData, onDataSynced]);
+
+  useEffect(() => {
+    if (loading || busy || syncingId) return;
+    const pendingAccount = accounts.find((account) =>
+      account.platform === "meta_ads" &&
+      !account.last_synced_at &&
+      account.status !== "error" &&
+      account.status !== "revoked" &&
+      !autoSyncAttemptedRef.current.has(account.id)
+    );
+    if (!pendingAccount) return;
+    autoSyncAttemptedRef.current.add(pendingAccount.id);
+    setNotice("Conta vinculada detectada sem histórico. Iniciando a importação inicial dos últimos 90 dias…");
+    void syncAccount(pendingAccount);
+  }, [accounts, loading, busy, syncingId, syncAccount]);
 
   async function syncAll() {
     setBusy(true);
@@ -310,9 +335,20 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     setNotice("");
     try {
       const result = await callAds("sync_all");
-      const rows = (result.results || []).reduce((sum: number, item: any) => sum + Number(item.rows_upserted || 0), 0);
-      setNotice("Sincronização concluída. " + rows.toLocaleString("pt-BR") + " registros diários atualizados.");
+      const results = Array.isArray(result.results) ? result.results as Array<Record<string, any>> : [];
+      const successful = results.filter((item) => item.ok === true);
+      const failed = results.filter((item) => item.ok !== true);
+      const campaigns = successful.reduce((sum, item) => sum + Number(item.campaigns_seen || 0), 0);
+      const rows = successful.reduce((sum, item) => sum + Number(item.rows_upserted || 0), 0);
       await loadData();
+      await onDataSynced();
+      setNotice("Atualização concluída: " + campaigns.toLocaleString("pt-BR") +
+        " campanha(s) e " + rows.toLocaleString("pt-BR") +
+        " registro(s) diário(s) importados em " + successful.length.toLocaleString("pt-BR") + " conta(s).");
+      if (failed.length) {
+        setError(failed.length.toLocaleString("pt-BR") + " conta(s) não foram sincronizadas: " +
+          failed.map((item) => String(item.error || "falha sem detalhe")).join(" · "));
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível sincronizar as contas.");
     } finally {
@@ -703,8 +739,8 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
 
       <section className="ads-panel">
         <div className="ads-panel-heading ads-panel-heading-row">
-          <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) de anúncios associada(s) aos clientes.</p></div>
-          <button type="button" className="ads-secondary-button" disabled={busy || !accounts.some((item) => item.platform === "meta_ads" && item.status === "active")} onClick={() => void syncAll()}>Sincronizar todas as contas Meta</button>
+          <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) associada(s). A primeira importação busca 90 dias, cria as campanhas e traz os resultados por campanha; depois, a atualização é incremental.</p></div>
+          <button type="button" className="ads-secondary-button" disabled={busy || !accounts.some((item) => item.platform === "meta_ads" && item.status !== "revoked")} onClick={() => void syncAll()}>Atualizar dados de todas as contas Meta</button>
         </div>
         {loading ? <div className="ads-empty">Carregando contas vinculadas…</div> : accounts.length === 0 ? <div className="ads-empty"><b>Nenhuma conta de anúncios vinculada ainda</b><span>{metaConnection ? "O Facebook já está autorizado no Axon. Falta selecionar uma conta de anúncios no painel superior e salvá-la no cliente correspondente." : "Conecte a conta central, descubra os ativos e vincule cada conta à empresa correta."}</span></div> : (
           <div className="ads-linked-list">{accounts.map((account) => (
