@@ -352,7 +352,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
                                       <label>Cliente correspondente
                                         <select
                                           value={clientByAccount[external.id] || ""}
-                                          disabled={busy || clients.length === 0 || (clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || "")))}
+                                          disabled={busy || clients.length === 0 || (clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || ""))))}
                                           onChange={(event) => setClientByAccount((current) => ({ ...current, [external.id]: event.target.value }))}
                                         >
                                           <option value="">{clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || ""))) ? "Cadastre os clientes reais para liberar o vínculo" : "Selecione o cliente correspondente"}</option>
