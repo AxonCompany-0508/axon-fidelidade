@@ -16,7 +16,7 @@ type LinkedAccount = {
 const clientLabel = (client?: Client) => client?.company_name || client?.name || "Empresa";
 const platformLabel = (platform: Platform) => platform === "meta_ads" ? "Meta Ads" : "Google Ads";
 
-export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId: string; clients: Client[] }) {
+export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients }: { agencyId: string; clients: Client[]; onOpenClients: () => void }) {
   const supabase = useMemo(() => criarCliente(), []);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
@@ -30,6 +30,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   const [googleSecret, setGoogleSecret] = useState("");
   const [connectionId, setConnectionId] = useState("");
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[]>([]);
+  const realClients = useMemo(() => clients.filter((client) => !/teste/i.test((client.company_name || "") + " " + (client.name || ""))), [clients]);
   const [clientByAccount, setClientByAccount] = useState<Record<string, string>>({});
   const [discoveryStatus, setDiscoveryStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [discoveryMessage, setDiscoveryMessage] = useState("");
@@ -200,6 +201,14 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     }
   }, [callAds, connectionId]);
 
+  useEffect(() => {
+    if (discoveryStatus !== "loaded" || externalAccounts.length === 0) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById("ads-discovered-accounts")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [discoveryStatus, externalAccounts.length]);
+
   async function linkAccount(external: ExternalAccount) {
     const connection = connections.find((item) => item.id === connectionId);
     const selectedClientId = clientByAccount[external.id] || "";
@@ -300,6 +309,15 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
         <div className={"ads-discovery-status ads-page-discovery-status " + discoveryStatus} role="status" aria-live="polite">
           {discoveryStatus === "loading" && <span className="ads-discovery-spinner" aria-hidden="true" />}
           <span>{discoveryMessage}</span>
+          {discoveryStatus === "loaded" && externalAccounts.length > 0 && (
+            <button
+              type="button"
+              className="ads-discovery-accounts-link"
+              onClick={() => document.getElementById("ads-discovered-accounts")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              Ver {externalAccounts.length} contas e vincular ↓
+            </button>
+          )}
         </div>
       )}
       {externalAccounts.length > 0 && (
@@ -311,10 +329,11 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
               <p>As {externalAccounts.length} contas recebidas da Meta estão listadas abaixo. Em cada cartão, selecione a empresa correspondente e clique em “Vincular ao cliente”.</p>
             </div>
           </div>
-          {clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || ""))) && (
+          {realClients.length === 0 && (
             <div className="ads-test-clients-warning" role="alert">
-              <strong>Os cadastros disponíveis ainda são registros de teste.</strong>
-              <span>Para evitar vincular as contas reais aos clientes errados, atualize a carteira em “Clientes” com os nomes das empresas reais. Os cartões já estão carregados; o vínculo será liberado quando houver clientes reais cadastrados.</span>
+              <strong>{clients.length > 0 ? "A carteira contém apenas clientes de teste." : "Ainda não há clientes cadastrados nesta carteira."}</strong>
+              <span>As contas de anúncios já foram encontradas. Para associá-las com segurança, cadastre as empresas reais na carteira do Axon Client. Os registros “Teste burger” não serão oferecidos para vínculo.</span>
+              <button type="button" onClick={onOpenClients}>Abrir Clientes e adicionar empresas reais →</button>
             </div>
           )}
                                   <div className="ads-available-accounts">
@@ -352,17 +371,17 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
                                       <label>Cliente correspondente
                                         <select
                                           value={clientByAccount[external.id] || ""}
-                                          disabled={busy || clients.length === 0 || (clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || ""))))}
+                                          disabled={busy || realClients.length === 0}
                                           onChange={(event) => setClientByAccount((current) => ({ ...current, [external.id]: event.target.value }))}
                                         >
-                                          <option value="">{clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || ""))) ? "Cadastre os clientes reais para liberar o vínculo" : "Selecione o cliente correspondente"}</option>
-                                          {clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)} · {client.name}{client.email ? " · " + client.email : ""}</option>)}
+                                          <option value="">{realClients.length === 0 ? "Cadastre um cliente real na carteira primeiro" : "Selecione o cliente correspondente"}</option>
+                                          {realClients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)} · {client.name}{client.email ? " · " + client.email : ""}</option>)}
                                         </select>
                                       </label>
                                       <button
                                         type="button"
                                         className="ads-primary-button"
-                                        disabled={busy || !clientByAccount[external.id] || clients.length === 0 || (clients.length > 0 && clients.every((client) => /teste/i.test((client.company_name || "") + " " + (client.name || ""))))}
+                                        disabled={busy || !clientByAccount[external.id] || realClients.length === 0}
                                         onClick={() => void linkAccount(external)}
                                       >
                                         {busy ? "Salvando…" : "Vincular ao cliente"}
