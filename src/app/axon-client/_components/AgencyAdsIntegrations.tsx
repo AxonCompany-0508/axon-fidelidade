@@ -259,19 +259,39 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
           <h2>Integrações de anúncios</h2>
           <p>Conecte a conta central da Axon, descubra as contas de anúncios disponíveis e associe cada uma ao cliente correto.</p>
         </div>
-        <button type="button" className="ads-refresh-button" disabled={loading || busy} onClick={() => void loadData()}>Atualizar dados</button>
+        <div className="ads-page-actions">
+          <button
+            type="button"
+            className="ads-main-discovery-button"
+            disabled={loading || busy || (!metaConnection && !metaConfigured)}
+            onClick={() => {
+              if (metaConnection) {
+                autoDiscoveryRef.current = "";
+                void discoverAccounts();
+              } else {
+                void connect("meta_ads");
+              }
+            }}
+          >
+            {busy ? "Consultando…" : metaConnection ? "Buscar contas de anúncios" : "Conectar conta central"}
+          </button>
+          <button type="button" className="ads-refresh-button" disabled={loading || busy} onClick={() => void loadData()}>Atualizar dados</button>
+        </div>
       </header>
 
       {notice && <div className="ads-feedback success" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Fechar</button></div>}
       {error && <div className="ads-feedback error" role="alert">{error}<button type="button" onClick={() => setError("")}>Fechar</button></div>}
 
 
-      {metaConnection && (
-        <section className="ads-panel ads-link-accounts-panel">
-          <div className="ads-panel-heading"><div><span className="ads-eyebrow">ETAPA 2 · CONTAS DE ANÚNCIOS</span><h3>Contas de anúncios da Axon</h3><p>A conexão central já está autorizada. Busque as contas disponíveis no Gerenciador de Anúncios e associe cada uma ao cliente correspondente. O vínculo libera a sincronização de campanhas e métricas.</p></div></div>
+      <section className="ads-panel ads-link-accounts-panel">
+          <div className="ads-panel-heading"><div><span className="ads-eyebrow">ETAPA 2 · CONTAS DE ANÚNCIOS</span><h3>Contas de anúncios da Axon</h3><p>{metaConnection ? "A conta central está autorizada. Busque agora as contas disponíveis no Gerenciador de Anúncios e associe cada uma ao cliente correspondente." : "Conecte a conta central da Axon para localizar as contas de anúncios e associá-las aos clientes."} O vínculo libera a sincronização de campanhas e métricas.</p></div></div>
           <div className="ads-link-workflow">
-            <label>Conexão Meta autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setClientByAccount({}); setDiscoveryStatus("idle"); setDiscoveryMessage(""); autoDiscoveryRef.current = ""; }}><option value="">Selecione a conta central Meta</option>{connections.filter((item) => item.platform === "meta_ads" && item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
-            <button type="button" className="ads-primary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Buscar contas de anúncios"}</button>
+            <label>Conexão Meta autorizada<select disabled={!metaConnection || busy} value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setClientByAccount({}); setDiscoveryStatus("idle"); setDiscoveryMessage(""); autoDiscoveryRef.current = ""; }}><option value="">Selecione a conta central Meta</option>{connections.filter((item) => item.platform === "meta_ads" && item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
+            {metaConnection ? (
+              <button type="button" className="ads-primary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Buscar contas de anúncios"}</button>
+            ) : (
+              <button type="button" className="ads-primary-button" disabled={busy || !metaConfigured} onClick={() => void connect("meta_ads")}>{busy ? "Conectando…" : "Conectar conta central da Axon"}</button>
+            )}
             {externalAccounts.length > 0 && (
               <div className="ads-available-accounts">
                 <div className="ads-available-heading">
@@ -340,7 +360,6 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
             {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">A conexão autorizada será consultada automaticamente. Cada conta de anúncios encontrada aparecerá em um cartão próprio para associação ao cliente correto.</div>}
           </div>
         </section>
-      )}
 
       <div className="ads-provider-grid">
         <article className="ads-provider-card">
@@ -350,7 +369,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
             <span className={"ads-state-pill " + (metaConnection ? "ready" : metaConfigured ? "setup" : "setup")}>{metaConnection ? "Conta central conectada" : metaConfigured ? "App configurado · falta conectar" : "Configuração necessária"}</span>
           </div>
           <p className="ads-provider-description">A autorização é feita pelo perfil responsável pelo portfólio empresarial e pelas contas de anúncios da Axon.</p>
-          {metaConnection && <div className="ads-helper-text"><strong>Facebook conectado:</strong> {metaConnection.connection_label}. {metaConnection.last_verified_at ? "Última autorização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(metaConnection.last_verified_at)) + "." : "Autorização ativa."} A etapa de contas está no painel destacado logo abaixo do título desta página.</div>}
+          {metaConnection && <div className="ads-helper-text"><strong>Facebook conectado:</strong> {metaConnection.connection_label}. {metaConnection.last_verified_at ? "Última autorização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(metaConnection.last_verified_at)) + "." : "Autorização ativa."} Use o botão "Buscar contas de anúncios" no cabeçalho ou o painel destacado logo abaixo do título.</div>}
           {!metaConfigured || metaFormOpen ? (
             <form className="ads-credentials-form" onSubmit={(event) => void saveCredentials(event, "meta_ads")}>
               <label>Meta App ID<input required autoComplete="off" value={metaId} onChange={(event) => setMetaId(event.target.value)} placeholder="ID do aplicativo" /></label>
