@@ -315,7 +315,7 @@ export default function ClientPortalDashboard({
             <section className="cp-contact-card">
               <div className="cp-contact-icon">✉</div>
               <div className="cp-contact-copy">
-                <span>CANAL DIRETO COM A AGÊNCIA</span>
+                <span>Canal direto com a agência</span>
                 <h3>Precisa falar com a equipe?</h3>
                 <p>Envie dúvidas sobre campanhas, compartilhe informações ou alinhe os próximos passos. A conversa fica registrada aqui no seu portal.</p>
                 {latestMessage && <small>Última mensagem em {dateTimeLabel(latestMessage.created_at)}</small>}
@@ -327,7 +327,7 @@ export default function ClientPortalDashboard({
 
         {tab === "performance" && (
           <>
-            <div className="cp-toolbar"><div><span className="cp-eyebrow">ANÁLISE DETALHADA</span><h2>Performance</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
+            <div className="cp-toolbar"><div><span className="cp-eyebrow">Análise detalhada</span><h2>Performance</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
             <section className="cp-metrics-grid cp-metrics-detailed">
               {metricCard("Investimento", hasCurrentData ? money(totals.spend) : "—", hasCurrentData ? "Registros do período" : "Aguardando dados", null, "R$")}
               {metricCard("Alcance", hasCurrentData ? numberLabel(totals.reach) : "—", "Pessoas alcançadas, quando informado", null, "◎")}
@@ -350,10 +350,10 @@ export default function ClientPortalDashboard({
           </>
         )}
 
-        {tab === "campaigns" && <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">MÍDIA E AQUISIÇÃO</span><h3>Campanhas da sua empresa</h3><p>Status, objetivos, canais e orçamento cadastrado pela equipe.</p></div></div><CampaignList campaigns={campaigns} snapshots={currentSnapshots} /></section>}
+        {tab === "campaigns" && <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Mídia e aquisição</span><h3>Campanhas da sua empresa</h3><p>Status, objetivos, canais e orçamento cadastrado pela equipe.</p></div></div><CampaignList campaigns={campaigns} snapshots={currentSnapshots} /></section>}
 
         {tab === "deliveries" && (
-          <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">CENTRAL DE APROVAÇÕES</span><h3>Entregas e aprovações</h3><p>Revise os materiais enviados pela equipe.</p></div></div>
+          <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Central de aprovações</span><h3>Entregas e aprovações</h3><p>Revise os materiais enviados pela equipe.</p></div></div>
             {deliveries.length === 0 ? <div className="cp-empty"><b>Nenhuma entrega por enquanto.</b><span>Quando a equipe enviar um material, ele aparecerá aqui.</span></div> : deliveries.map((delivery) => <article className="cp-delivery-card" key={delivery.id}><div className="cp-delivery-top"><span className="cp-file-icon">↗</span><span className={"cp-status " + delivery.approval_status}>{delivery.approval_status === "pending" ? "Aguardando aprovação" : delivery.approval_status === "approved" ? "Aprovada" : "Ajustes solicitados"}</span></div><h4>{delivery.title}</h4>{delivery.description && <p>{delivery.description}</p>}<small>Enviada em {dateLabel(delivery.created_at, true)}{delivery.file_name ? " · " + delivery.file_name : ""}</small>{delivery.file_url && <a href={delivery.file_url} target="_blank" rel="noreferrer">Visualizar material ↗</a>}{delivery.client_comment && <div className="cp-feedback"><b>Seu comentário</b><span>{delivery.client_comment}</span></div>}{delivery.approval_status === "pending" && <div className="cp-actions"><button className="cp-button-primary" onClick={() => openReview(delivery.id, "approved")}>Aprovar</button><button className="cp-button-secondary" onClick={() => openReview(delivery.id, "changes_requested")}>Solicitar ajuste</button></div>}</article>)}
           </section>
         )}
@@ -361,7 +361,7 @@ export default function ClientPortalDashboard({
         {tab === "messages" && (
           <section className="cp-panel cp-messages-panel">
             <div className="cp-panel-heading">
-              <div><span className="cp-eyebrow">ATENDIMENTO DA AGÊNCIA</span><h3>Falar com a equipe Axon</h3><p>Este é o canal oficial para conversar com a equipe responsável pela sua conta.</p></div>
+              <div><span className="cp-eyebrow">Atendimento da agência</span><h3>Falar com a equipe Axon</h3><p>Este é o canal oficial para conversar com a equipe responsável pela sua conta.</p></div>
             </div>
             <div className="cp-message-instructions">
               <div><b>Use esta conversa para:</b><span>Dúvidas sobre campanhas e resultados, alinhamentos, envio de informações e próximos passos.</span></div>
@@ -392,7 +392,7 @@ export default function ClientPortalDashboard({
         <footer className="client-footer"><span>AXON CLIENT</span><span>Portal privado de {companyName} · Dados por período</span></footer>
       </main>
 
-      {reviewingId && <div className="cp-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewingId(""); }}><form className="cp-review-modal" onSubmit={reviewDelivery}><button className="cp-modal-close" type="button" onClick={() => setReviewingId("")}>×</button><span className="cp-eyebrow">REVISÃO DE MATERIAL</span><h3>{reviewMode === "approved" ? "Aprovar entrega" : "Solicitar ajuste"}</h3><p>{reviewMode === "approved" ? "Confirme que o material está aprovado para que a equipe possa seguir." : "Descreva com clareza o que precisa ser ajustado. A equipe receberá sua solicitação."}</p><label>Comentário {reviewMode === "changes_requested" ? "(obrigatório)" : "(opcional)"}<textarea rows={4} value={reviewComment} onChange={(event) => setReviewComment(event.target.value)} maxLength={2000} placeholder="Escreva seu comentário…" required={reviewMode === "changes_requested"} /></label><div className="cp-modal-actions"><button type="button" className="cp-button-secondary" onClick={() => setReviewingId("")}>Cancelar</button><button disabled={busy} className="cp-button-primary">{busy ? "Enviando…" : reviewMode === "approved" ? "Confirmar aprovação" : "Enviar solicitação"}</button></div></form></div>}
+      {reviewingId && <div className="cp-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewingId(""); }}><form className="cp-review-modal" onSubmit={reviewDelivery}><button className="cp-modal-close" type="button" onClick={() => setReviewingId("")}>×</button><span className="cp-eyebrow">Revisão de material</span><h3>{reviewMode === "approved" ? "Aprovar entrega" : "Solicitar ajuste"}</h3><p>{reviewMode === "approved" ? "Confirme que o material está aprovado para que a equipe possa seguir." : "Descreva com clareza o que precisa ser ajustado. A equipe receberá sua solicitação."}</p><label>Comentário {reviewMode === "changes_requested" ? "(obrigatório)" : "(opcional)"}<textarea rows={4} value={reviewComment} onChange={(event) => setReviewComment(event.target.value)} maxLength={2000} placeholder="Escreva seu comentário…" required={reviewMode === "changes_requested"} /></label><div className="cp-modal-actions"><button type="button" className="cp-button-secondary" onClick={() => setReviewingId("")}>Cancelar</button><button disabled={busy} className="cp-button-primary">{busy ? "Enviando…" : reviewMode === "approved" ? "Confirmar aprovação" : "Enviar solicitação"}</button></div></form></div>}
     </div>
   );
 }
