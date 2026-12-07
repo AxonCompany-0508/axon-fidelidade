@@ -70,6 +70,11 @@ function dateOffset(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
+function requestedPeriodDays(value: unknown, fallback: number) {
+  const days = Number(value);
+  return Number.isInteger(days) && days >= 1 && days <= 730 ? days : fallback;
+}
+
 function cleanAccountId(value: string) {
   return value.replace(/^act_/, "").replace(/-/g, "");
 }
@@ -618,6 +623,8 @@ async function syncMetaAccount(
         channel: "Meta Ads",
         objective: String(externalCampaign.objective || "Meta Ads"),
         status,
+        start_date: typeof externalCampaign.start_time === "string" ? externalCampaign.start_time.slice(0, 10) : null,
+        end_date: typeof externalCampaign.stop_time === "string" ? externalCampaign.stop_time.slice(0, 10) : null,
         created_by: null,
         updated_at: new Date().toISOString()
       };
@@ -1117,7 +1124,9 @@ async function handle(req: Request) {
       const fresh = account.platform === "meta_ads"
         ? await refreshMetaToken(admin, connection)
         : await refreshGoogleToken(admin, connection);
-      const startDate = validDate(payload.period_start) ? payload.period_start : dateOffset(account.last_synced_at ? 7 : 90);
+      const defaultDays = account.last_synced_at ? 7 : 90;
+      const periodDays = requestedPeriodDays(payload.period_days, defaultDays);
+      const startDate = validDate(payload.period_start) ? payload.period_start : dateOffset(periodDays - 1);
       const endDate = validDate(payload.period_end) ? payload.period_end : dateOffset(0);
       const syncKind = account.last_synced_at ? "incremental" : "initial_backfill";
       const result = account.platform === "meta_ads"
@@ -1134,6 +1143,7 @@ async function handle(req: Request) {
         .in("status", ["active", "paused", "error"])
         .limit(25);
       if (error) throw new Error("Não foi possível carregar as contas da agência.");
+      const periodDays = requestedPeriodDays(payload.period_days, 30);
       const results: Json[] = [];
       for (const account of accounts || []) {
         try {
@@ -1141,7 +1151,7 @@ async function handle(req: Request) {
           const fresh = account.platform === "meta_ads"
             ? await refreshMetaToken(admin, connection)
             : await refreshGoogleToken(admin, connection);
-          const startDate = dateOffset(account.last_synced_at ? 7 : 90);
+          const startDate = dateOffset(periodDays - 1);
           const endDate = dateOffset(0);
           const syncKind = account.last_synced_at ? "incremental" : "initial_backfill";
           const result = account.platform === "meta_ads"

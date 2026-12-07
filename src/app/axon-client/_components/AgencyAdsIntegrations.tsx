@@ -20,6 +20,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
   const supabase = useMemo(() => criarCliente(), []);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
+  const [syncDays, setSyncDays] = useState("30");
   const [metaConfigured, setMetaConfigured] = useState(false);
   const [googleConfigured, setGoogleConfigured] = useState(false);
   const [metaFormOpen, setMetaFormOpen] = useState(false);
@@ -288,22 +289,23 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     }
   }
 
-  const syncAccount = useCallback(async (account: LinkedAccount) => {
+  const syncAccount = useCallback(async (account: LinkedAccount, periodDaysOverride?: number) => {
+    const periodDays = periodDaysOverride ?? Number(syncDays);
     setBusy(true);
     setSyncingId(account.id);
     setError("");
     setNotice("");
     try {
-      const result = await callAds("sync_account", { account_id: account.id });
+      const result = await callAds("sync_account", { account_id: account.id, period_days: periodDays });
       const campaigns = Number(result.result?.campaigns_seen || 0);
       const rows = Number(result.result?.rows_upserted || 0);
       await loadData();
       await onDataSynced();
-      setNotice(campaigns > 0
-        ? "Importação concluída para " + account.external_account_name + ": " +
-          campaigns.toLocaleString("pt-BR") + " campanha(s) encontradas e " +
-          rows.toLocaleString("pt-BR") + " registro(s) diário(s) de desempenho importados. Os dados já estão disponíveis em Campanhas e Desempenho."
-        : "A consulta de " + account.external_account_name + " terminou, mas a Meta não retornou campanhas no período consultado. A conta continua vinculada; confira se esse perfil tem acesso às campanhas.");
+      setNotice(
+        campaigns.toLocaleString("pt-BR") + " campanha(s) conferidas em " + account.external_account_name +
+        " e " + rows.toLocaleString("pt-BR") + " registro(s) diário(s) recebido(s) nos últimos " +
+        periodDays.toLocaleString("pt-BR") + " dias. Campanhas sem veiculação no intervalo continuam listadas, mas não recebem métricas fictícias."
+      );
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Não foi possível sincronizar a conta.";
       await loadData();
@@ -312,29 +314,34 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
       setSyncingId("");
       setBusy(false);
     }
-  }, [callAds, loadData, onDataSynced]);
+  }, [callAds, loadData, onDataSynced, syncDays]);
 
   useEffect(() => {
     if (loading || busy || syncingId) return;
-    const pendingAccount = accounts.find((account) =>
-      account.platform === "meta_ads" &&
-      !account.last_synced_at &&
-      account.status !== "error" &&
-      account.status !== "revoked" &&
-      !autoSyncAttemptedRef.current.has(account.id)
-    );
-    if (!pendingAccount) return;
-    autoSyncAttemptedRef.current.add(pendingAccount.id);
-    setNotice("Conta vinculada detectada sem histórico. Iniciando a importação inicial dos últimos 90 dias…");
-    void syncAccount(pendingAccount);
-  }, [accounts, loading, busy, syncingId, syncAccount]);
+    const now = Date.now();
+    const staleAccount = accounts.find((account) => {
+      if (account.platform !== "meta_ads" || account.status === "error" || account.status === "revoked") return false;
+      if (autoSyncAttemptedRef.current.has(account.id)) return false;
+      if (!account.last_synced_at) return true;
+      const lastSyncAt = Date.parse(account.last_synced_at);
+      return !Number.isFinite(lastSyncAt) || now - lastSyncAt >= 12 * 60 * 60 * 1000;
+    });
+    if (!staleAccount) return;
+    autoSyncAttemptedRef.current.add(staleAccount.id);
+    const firstImport = !staleAccount.last_synced_at;
+    const days = firstImport ? 90 : Number(syncDays);
+    setNotice(firstImport
+      ? "Conta vinculada sem histórico. Iniciando a importação inicial dos últimos 90 dias…"
+      : "Atualização automática: conferindo novas campanhas e resultados dos últimos " + days + " dias…");
+    void syncAccount(staleAccount, days);
+  }, [accounts, loading, busy, syncingId, syncAccount, syncDays]);
 
   async function syncAll() {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const result = await callAds("sync_all");
+      const result = await callAds("sync_all", { period_days: Number(syncDays) });
       const results = Array.isArray(result.results) ? result.results as Array<Record<string, any>> : [];
       const successful = results.filter((item) => item.ok === true);
       const failed = results.filter((item) => item.ok !== true);
@@ -342,9 +349,9 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
       const rows = successful.reduce((sum, item) => sum + Number(item.rows_upserted || 0), 0);
       await loadData();
       await onDataSynced();
-      setNotice("Atualização concluída: " + campaigns.toLocaleString("pt-BR") +
-        " campanha(s) e " + rows.toLocaleString("pt-BR") +
-        " registro(s) diário(s) importados em " + successful.length.toLocaleString("pt-BR") + " conta(s).");
+      setNotice("Atualização dos últimos " + syncDays + " dias concluída: " + campaigns.toLocaleString("pt-BR") +
+        " campanha(s) conferidas e " + rows.toLocaleString("pt-BR") +
+        " registro(s) diário(s) recebido(s) em " + successful.length.toLocaleString("pt-BR") + " conta(s).");
       if (failed.length) {
         setError(failed.length.toLocaleString("pt-BR") + " conta(s) não foram sincronizadas: " +
           failed.map((item) => String(item.error || "falha sem detalhe")).join(" · "));
@@ -378,6 +385,9 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
   return (
     <section className="axon-ads-integration">
       <style jsx global>{`
+        .ads-sync-toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+        .ads-sync-period-control{display:grid;gap:5px;color:#DCC9B7;font-size:10px;font-weight:800}
+        .ads-sync-period-control select{min-height:38px;min-width:118px;border:1px solid #584331;border-radius:9px;padding:0 10px;background:#120E0B;color:#FFF6ED;font-size:12px}
         .ads-add-workflow-overlay{position:fixed;inset:0;z-index:100000;background:rgba(7,5,4,.82);backdrop-filter:blur(9px);display:flex;align-items:center;justify-content:center;padding:18px}
         .ads-add-workflow-dialog{width:min(1040px,100%);max-height:min(92vh,920px);overflow:auto;background:#17110E;border:1px solid #60452F;border-radius:18px;box-shadow:0 28px 90px rgba(0,0,0,.6);padding:22px;color:#FBF6EF}
         .ads-add-workflow-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
@@ -739,8 +749,15 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
 
       <section className="ads-panel">
         <div className="ads-panel-heading ads-panel-heading-row">
-          <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) associada(s). A primeira importação busca 90 dias, cria as campanhas e traz os resultados por campanha; depois, a atualização é incremental.</p></div>
-          <button type="button" className="ads-secondary-button" disabled={busy || !accounts.some((item) => item.platform === "meta_ads" && item.status !== "revoked")} onClick={() => void syncAll()}>Atualizar dados de todas as contas Meta</button>
+          <div><span className="ads-eyebrow">CARTEIRA CONECTADA</span><h3>Contas vinculadas</h3><p>{accounts.length} conta(s) associada(s). Novas campanhas são conferidas automaticamente quando a equipe abre esta área e a cada 12 horas. Escolha a janela para a próxima atualização manual.</p></div>
+          <div className="ads-sync-toolbar">
+            <label className="ads-sync-period-control">Atualizar últimos
+              <select value={syncDays} onChange={(event) => setSyncDays(event.target.value)} disabled={busy}>
+                <option value="10">10 dias</option><option value="15">15 dias</option><option value="20">20 dias</option><option value="30">30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option>
+              </select>
+            </label>
+            <button type="button" className="ads-secondary-button" disabled={busy || !accounts.some((item) => item.platform === "meta_ads" && item.status !== "revoked")} onClick={() => void syncAll()}>Atualizar todas as contas</button>
+          </div>
         </div>
         {loading ? <div className="ads-empty">Carregando contas vinculadas…</div> : accounts.length === 0 ? <div className="ads-empty"><b>Nenhuma conta de anúncios vinculada ainda</b><span>{metaConnection ? "O Facebook já está autorizado no Axon. Falta selecionar uma conta de anúncios no painel superior e salvá-la no cliente correspondente." : "Conecte a conta central, descubra os ativos e vincule cada conta à empresa correta."}</span></div> : (
           <div className="ads-linked-list">{accounts.map((account) => (
@@ -748,7 +765,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
               <span className={"ads-linked-icon " + account.platform}>{account.platform === "meta_ads" ? "M" : "G"}</span>
               <div className="ads-linked-main"><b>{account.external_account_name}</b><small>{clientLabel(clients.find((item) => item.id === account.client_id))} · {platformLabel(account.platform)} · {account.external_account_id}</small><em>{account.last_sync_error_code ? "Erro: " + account.last_sync_error_code : account.last_synced_at ? "Última sincronização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(account.last_synced_at)) : "Ainda não sincronizada"}</em></div>
               <span className={"ads-state-pill " + (account.status === "active" ? "ready" : "setup")}>{account.status === "active" ? "Ativa" : account.status === "error" ? "Com erro" : account.status === "revoked" ? "Revogada" : "Pausada"}</span>
-              <button type="button" className="ads-row-action" disabled={busy || syncingId === account.id || account.platform !== "meta_ads"} onClick={() => void syncAccount(account)}>{syncingId === account.id ? "Sincronizando…" : "Sincronizar"}</button>
+              <button type="button" className="ads-row-action" disabled={busy || syncingId === account.id || account.platform !== "meta_ads"} onClick={() => void syncAccount(account)}>{syncingId === account.id ? "Sincronizando…" : "Atualizar " + syncDays + " dias"}</button>
             </article>
           ))}</div>
         )}
