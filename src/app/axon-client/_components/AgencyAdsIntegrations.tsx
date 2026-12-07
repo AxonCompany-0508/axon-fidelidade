@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { criarCliente } from "@/lib/supabase/client";
 import "./agency-ads-integrations.css";
 
-type Client = { id: string; name: string; company_name: string | null; email?: string | null };
+type Client = { id: string; name: string; company_name: string | null; email: string | null; phone: string | null; status: string; created_at: string };
 type Platform = "meta_ads" | "google_ads";
 type Connection = { id: string; platform: Platform; connection_label: string; status: string; last_verified_at?: string | null };
 type ExternalAccount = { id: string; name: string; currency: string; status: string; manager_customer_id?: string | null };
@@ -16,7 +16,7 @@ type LinkedAccount = {
 const clientLabel = (client?: Client) => client?.company_name || client?.name || "Empresa";
 const platformLabel = (platform: Platform) => platform === "meta_ads" ? "Meta Ads" : "Google Ads";
 
-export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients }: { agencyId: string; clients: Client[]; onOpenClients: () => void }) {
+export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients, onClientCreated }: { agencyId: string; clients: Client[]; onOpenClients: () => void; onClientCreated: (client: Client) => void }) {
   const supabase = useMemo(() => criarCliente(), []);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
@@ -30,7 +30,11 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
   const [googleSecret, setGoogleSecret] = useState("");
   const [connectionId, setConnectionId] = useState("");
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[]>([]);
+  const [quickClientForm, setQuickClientForm] = useState({ company: "", contact: "", email: "", phone: "" });
+  const [quickClientOpen, setQuickClientOpen] = useState(false);
+  const [creatingClient, setCreatingClient] = useState(false);
   const realClients = useMemo(() => clients.filter((client) => !/teste/i.test((client.company_name || "") + " " + (client.name || ""))), [clients]);
+  useEffect(() => { if (realClients.length === 0) setQuickClientOpen(true); }, [realClients.length]);
   const [clientByAccount, setClientByAccount] = useState<Record<string, string>>({});
   const [discoveryStatus, setDiscoveryStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
   const [discoveryMessage, setDiscoveryMessage] = useState("");
@@ -209,6 +213,44 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     return () => window.clearTimeout(timer);
   }, [discoveryStatus, externalAccounts.length]);
 
+  async function createClientForAccountLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingClient(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
+
+      const { data: created, error: insertError } = await supabase
+        .from("axon_client_clients")
+        .insert({
+          agency_id: agencyId,
+          name: quickClientForm.contact.trim(),
+          company_name: quickClientForm.company.trim(),
+          email: quickClientForm.email.trim().toLowerCase(),
+          phone: quickClientForm.phone.trim() || null,
+          status: "active",
+          created_by: authData.user.id
+        })
+        .select("id,name,company_name,email,phone,status,created_at")
+        .single();
+
+      if (insertError) throw insertError;
+      const client = created as Client;
+      onClientCreated(client);
+      setQuickClientForm({ company: "", contact: "", email: "", phone: "" });
+      setQuickClientOpen(false);
+      setNotice(clientLabel(client) + " foi cadastrada e já está disponível nos seletores das contas de anúncios. O acesso ao portal pode ser enviado depois pela carteira de clientes.");
+    } catch (cause) {
+      const info = cause as { message?: string; details?: string; hint?: string; code?: string };
+      setError([info.message || "Não foi possível cadastrar a empresa.", info.details, info.hint, info.code ? "Código: " + info.code : null].filter(Boolean).join(" | "));
+    } finally {
+      setCreatingClient(false);
+    }
+  }
+
   async function linkAccount(external: ExternalAccount) {
     const connection = connections.find((item) => item.id === connectionId);
     const selectedClientId = clientByAccount[external.id] || "";
@@ -329,13 +371,32 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
               <p>As {externalAccounts.length} contas recebidas da Meta estão listadas abaixo. Em cada cartão, selecione a empresa correspondente e clique em “Vincular ao cliente”.</p>
             </div>
           </div>
-          {realClients.length === 0 && (
-            <div className="ads-test-clients-warning" role="alert">
-              <strong>{clients.length > 0 ? "A carteira contém apenas clientes de teste." : "Ainda não há clientes cadastrados nesta carteira."}</strong>
-              <span>As contas de anúncios já foram encontradas. Para associá-las com segurança, cadastre as empresas reais na carteira do Axon Client. Os registros “Teste burger” não serão oferecidos para vínculo.</span>
-              <button type="button" onClick={onOpenClients}>Abrir Clientes e adicionar empresas reais →</button>
+          <div className="ads-quick-client-area">
+            <div className="ads-quick-client-heading">
+              <div>
+                <strong>{realClients.length === 0 ? "Cadastre o primeiro cliente real para liberar os vínculos" : "Empresas disponíveis para vincular"}</strong>
+                <span>{realClients.length === 0 ? "Sua carteira tem apenas registros de teste. Cadastre a empresa real aqui, sem sair desta tela." : realClients.length + " cliente(s) real(is) disponível(is) para associação."}</span>
+              </div>
+              <div className="ads-quick-client-actions">
+                <button type="button" className="ads-quick-client-toggle" onClick={() => setQuickClientOpen((open) => !open)}>
+                  {quickClientOpen ? "Fechar cadastro" : "＋ Adicionar empresa"}
+                </button>
+                <button type="button" className="ads-quick-client-secondary" onClick={onOpenClients}>Abrir carteira completa</button>
+              </div>
             </div>
-          )}
+            {quickClientOpen && (
+              <form className="ads-quick-client-form" onSubmit={(event) => void createClientForAccountLink(event)}>
+                <label>Nome da empresa<input required maxLength={160} value={quickClientForm.company} onChange={(event) => setQuickClientForm((current) => ({ ...current, company: event.target.value }))} placeholder="Ex.: Nine Ball" /></label>
+                <label>Contato principal<input required maxLength={120} value={quickClientForm.contact} onChange={(event) => setQuickClientForm((current) => ({ ...current, contact: event.target.value }))} placeholder="Nome do responsável" /></label>
+                <label>E-mail de contato<input required type="email" value={quickClientForm.email} onChange={(event) => setQuickClientForm((current) => ({ ...current, email: event.target.value }))} placeholder="contato@empresa.com.br" /></label>
+                <label>Telefone <span>(opcional)</span><input value={quickClientForm.phone} onChange={(event) => setQuickClientForm((current) => ({ ...current, phone: event.target.value }))} placeholder="(00) 00000-0000" /></label>
+                <div className="ads-quick-client-form-footer">
+                  <span>O cadastro será salvo na carteira da agência. Nenhum convite será enviado agora.</span>
+                  <button type="submit" className="ads-primary-button" disabled={creatingClient}>{creatingClient ? "Salvando empresa…" : "Cadastrar empresa e liberar seleção"}</button>
+                </div>
+              </form>
+            )}
+          </div>
                                   <div className="ads-available-accounts">
                           <div className="ads-available-heading">
                             <div>
@@ -371,7 +432,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
                                       <label>Cliente correspondente
                                         <select
                                           value={clientByAccount[external.id] || ""}
-                                          disabled={busy || realClients.length === 0}
+                                          disabled={busy || creatingClient || realClients.length === 0}
                                           onChange={(event) => setClientByAccount((current) => ({ ...current, [external.id]: event.target.value }))}
                                         >
                                           <option value="">{realClients.length === 0 ? "Cadastre um cliente real na carteira primeiro" : "Selecione o cliente correspondente"}</option>
@@ -381,7 +442,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
                                       <button
                                         type="button"
                                         className="ads-primary-button"
-                                        disabled={busy || !clientByAccount[external.id] || realClients.length === 0}
+                                        disabled={busy || creatingClient || !clientByAccount[external.id] || realClients.length === 0}
                                         onClick={() => void linkAccount(external)}
                                       >
                                         {busy ? "Salvando…" : "Vincular ao cliente"}
