@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import "./agency-ads-integrations.css";
 
@@ -32,6 +32,9 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[]>([]);
   const [externalAccountId, setExternalAccountId] = useState("");
   const [clientId, setClientId] = useState("");
+  const [discoveryStatus, setDiscoveryStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
+  const [discoveryMessage, setDiscoveryMessage] = useState("");
+  const autoDiscoveryRef = useRef("");
   const [busy, setBusy] = useState(false);
   const [syncingId, setSyncingId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -135,7 +138,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     }
   }
 
-  async function discoverAccounts() {
+  const discoverAccounts = useCallback(async () => {
     if (!connectionId) {
       setError("Selecione uma conexão autorizada.");
       return;
@@ -143,6 +146,8 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
     setBusy(true);
     setError("");
     setNotice("");
+    setDiscoveryStatus("loading");
+    setDiscoveryMessage("Consultando as contas disponíveis na Meta…");
     setExternalAccounts([]);
     setExternalAccountId("");
     try {
@@ -150,13 +155,26 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
       const found = (result.accounts || []) as ExternalAccount[];
       setExternalAccounts(found);
       setExternalAccountId(found[0]?.id || "");
-      if (!found.length) setNotice("Nenhuma conta de anúncios foi encontrada para esta autorização.");
+      setDiscoveryStatus("loaded");
+      setDiscoveryMessage(found.length
+        ? found.length.toLocaleString("pt-BR") + " conta(s) encontrada(s). Agora associe cada uma ao cliente correspondente."
+        : "A Meta respondeu, mas não retornou contas de anúncios para este perfil. Verifique se o usuário autorizado tem acesso às contas no Gerenciador de Anúncios.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível localizar as contas.");
+      const message = cause instanceof Error ? cause.message : "Não foi possível localizar as contas.";
+      setDiscoveryStatus("error");
+      setDiscoveryMessage(message);
+      setError(message);
     } finally {
       setBusy(false);
     }
-  }
+  }, [callAds, connectionId]);
+
+  useEffect(() => {
+    const selectedConnection = connections.find((item) => item.id === connectionId && item.status === "active");
+    if (!selectedConnection || autoDiscoveryRef.current === selectedConnection.id) return;
+    autoDiscoveryRef.current = selectedConnection.id;
+    void discoverAccounts();
+  }, [connectionId, connections, discoverAccounts]);
 
   async function linkAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -239,13 +257,19 @@ export default function AgencyAdsIntegrations({ agencyId, clients }: { agencyId:
         <div className="ads-panel-heading"><div><span className="ads-eyebrow">COMECE POR AQUI · CONTAS DE ANÚNCIOS</span><h3>Vincular contas de anúncios aos clientes</h3><p>1. Escolha a conexão autorizada e busque as contas disponíveis. 2. Selecione o cliente correspondente e salve o vínculo.</p></div></div>
         <div className="ads-link-workflow">
           <label>1. Conexão autorizada<select value={connectionId} onChange={(event) => { setConnectionId(event.target.value); setExternalAccounts([]); setExternalAccountId(""); }}><option value="">Selecione uma conexão</option>{connections.filter((item) => item.status === "active").map((item) => <option key={item.id} value={item.id}>{platformLabel(item.platform)} · {item.connection_label}</option>)}</select></label>
-          <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => void discoverAccounts()}>{busy ? "Consultando…" : "Buscar contas disponíveis"}</button>
+          <button type="button" className="ads-secondary-button" disabled={!connectionId || busy} onClick={() => { autoDiscoveryRef.current = ""; void discoverAccounts(); }}>{busy ? "Consultando…" : "Atualizar lista de contas"}</button>
           <form className="ads-link-form" onSubmit={(event) => void linkAccount(event)}>
             <label>2. Conta de anúncios<select required value={externalAccountId} disabled={!externalAccounts.length} onChange={(event) => setExternalAccountId(event.target.value)}><option value="">Selecione a conta de anúncios</option>{externalAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.id} · {item.currency}</option>)}</select></label>
             <label>3. Cliente correspondente<select required value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}</select></label>
             <button type="submit" className="ads-primary-button" disabled={busy || !externalAccounts.length || !clients.length}>Salvar vínculo</button>
           </form>
-          {!externalAccounts.length && <div className="ads-helper-text">Selecione a conexão Meta Ads já autorizada, clique em “Buscar contas disponíveis” e depois associe cada conta ao cliente correto.</div>}
+          {discoveryStatus !== "idle" && (
+            <div className={"ads-discovery-status " + discoveryStatus} role="status">
+              {discoveryStatus === "loading" && <span className="ads-discovery-spinner" aria-hidden="true" />}
+              <span>{discoveryMessage}</span>
+            </div>
+          )}
+          {!externalAccounts.length && discoveryStatus === "idle" && <div className="ads-helper-text">A conexão autorizada será consultada automaticamente. As contas encontradas aparecerão no campo acima para associação ao cliente correto.</div>}
         </div>
       </section>
 
