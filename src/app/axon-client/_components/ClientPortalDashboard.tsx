@@ -283,7 +283,7 @@ export default function ClientPortalDashboard({
           <div className="client-hero-copy"><span>SEU MARKETING, MAIS TRANSPARENTE</span><h2>Olá, {companyName}.</h2><p>Resultados, campanhas, metas e entregas organizados em um só lugar.</p></div>
         </section>
         <nav className="client-tabs" aria-label="Seções do portal">
-          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Falar com a equipe"]] as [Tab, string][]).map(([id, label]) => <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{label}{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
+          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Falar com a equipe"]] as [Tab, string][]).map(([id, label]) => <button key={id} type="button" data-tab={id} aria-label={label} aria-current={tab === id ? "page" : undefined} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><span className="client-tab-label">{label}</span>{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
         </nav>
         {notice && <div className="client-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
         {error && <div className="client-error" role="alert">{error}</div>}
