@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
@@ -94,6 +94,7 @@ export default function ClientPortalDashboard({
   const supabase = useMemo(() => criarCliente(), []);
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
+  const messageListRef = useRef<HTMLDivElement>(null);
   const [period, setPeriod] = useState<Period>("30");
   const [campaigns, setCampaigns] = useState(initialCampaigns);
   const [deliveries, setDeliveries] = useState(initialDeliveries);
@@ -116,6 +117,19 @@ export default function ClientPortalDashboard({
   useEffect(() => {
     setCampaigns(initialCampaigns);
   }, [initialCampaigns]);
+
+  useEffect(() => {
+    setDeliveries(initialDeliveries);
+  }, [initialDeliveries]);
+
+  useEffect(() => {
+    setMessages(initialMessages);
+  }, [initialMessages]);
+
+  useEffect(() => {
+    if (tab !== "messages" || !messageListRef.current) return;
+    messageListRef.current.scrollTo({ top: messageListRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, tab]);
 
   useEffect(() => {
     let active = true;
@@ -234,48 +248,78 @@ export default function ClientPortalDashboard({
 
   async function reviewDelivery(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!reviewingId) return;
+    if (!reviewingId || busy) return;
     if (reviewMode === "changes_requested" && !reviewComment.trim()) {
       setError("Descreva o ajuste que precisa ser feito antes de enviar.");
       return;
     }
-    setBusy(true); setError(""); setNotice("");
-    const { error: reviewError } = await supabase.rpc("axon_client_review_delivery", {
-      p_delivery_id: reviewingId, p_decision: reviewMode, p_comment: reviewComment.trim() || null
-    });
-    if (reviewError) {
-      setError(reviewError.message);
-    } else {
-      setDeliveries((current) => current.map((item) => item.id === reviewingId ? { ...item, approval_status: reviewMode, client_comment: reviewComment.trim() || null } : item));
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { error: reviewError } = await supabase.rpc("axon_client_review_delivery", {
+        p_delivery_id: reviewingId,
+        p_decision: reviewMode,
+        p_comment: reviewComment.trim() || null
+      });
+      if (reviewError) throw reviewError;
+      setDeliveries((current) => current.map((item) => item.id === reviewingId
+        ? { ...item, approval_status: reviewMode, client_comment: reviewComment.trim() || null }
+        : item));
       await dispatchAxonClientNotification(supabase, "delivery_reviewed", reviewingId);
-      setNotice(reviewMode === "approved" ? "Entrega aprovada. A equipe da agência já pode seguir." : "Sua solicitação de ajuste foi enviada à equipe.");
-      setReviewingId(""); setReviewComment("");
+      setNotice(reviewMode === "approved"
+        ? "Entrega aprovada. A equipe da agência já pode seguir."
+        : "Sua solicitação de ajuste foi enviada à equipe.");
+      setReviewingId("");
+      setReviewComment("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível registrar sua avaliação. Tente novamente.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = messageText.trim();
-    if (!body) return;
-    setBusy(true); setError("");
-    const { data: created, error: sendError } = await supabase.from("axon_client_messages").insert({
-      agency_id: profile.agency_id, client_id: profile.id, sender_user_id: userId, sender_type: "client", is_internal: false, body
-    }).select("id,body,sender_user_id,sender_type,created_at").single();
-    if (sendError) setError(sendError.message);
-    else if (created) {
+    if (!body || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data: created, error: sendError } = await supabase.from("axon_client_messages").insert({
+        agency_id: profile.agency_id,
+        client_id: profile.id,
+        sender_user_id: userId,
+        sender_type: "client",
+        is_internal: false,
+        body
+      }).select("id,body,sender_user_id,sender_type,created_at").single();
+      if (sendError) throw sendError;
+      if (!created) throw new Error("A mensagem não foi confirmada pelo servidor. Tente novamente.");
       setMessages((current) => [...current, created as Message]);
       setMessageText("");
       await dispatchAxonClientNotification(supabase, "message_received", created.id);
       setNotice("Mensagem enviada. A equipe da agência poderá responder por este mesmo canal.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível enviar sua mensagem. Tente novamente.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function signOut() {
     await supabase.auth.signOut();
     window.location.assign("/axon-client/login");
   }
+  function navigateTab(nextTab: Tab) {
+    setTab(nextTab);
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("tab", nextTab);
+    window.history.replaceState(null, "", nextUrl.pathname + nextUrl.search + nextUrl.hash);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function openReview(id: string, mode: "approved" | "changes_requested") {
     setReviewingId(id); setReviewMode(mode); setReviewComment(""); setError("");
   }
@@ -380,10 +424,10 @@ export default function ClientPortalDashboard({
                 {insights.length === 0 ? <div className="cp-empty">Não há informações suficientes para gerar observações.</div> : insights.map((item, index) => <div className="cp-insight-row" key={index}><i>{index + 1}</i><p>{item}</p></div>)}<small className="cp-disclaimer">Análises descritivas, não recomendações automatizadas de investimento.</small>
               </section>
             </div>
-            <section className="cp-panel cp-goals-panel"><div className="cp-panel-heading"><div><h3>Metas da sua empresa</h3><p>Acompanhamento dos objetivos definidos pela equipe Axon</p></div><button className="cp-link-button" onClick={() => setTab("performance")}>Ver performance →</button></div>{renderGoals(3)}</section>
-            <div className="cp-section-heading"><div><h3>Campanhas em andamento</h3><p>Atividades cadastradas para sua empresa</p></div><button onClick={() => setTab("campaigns")}>Ver todas →</button></div>
+            <section className="cp-panel cp-goals-panel"><div className="cp-panel-heading"><div><h3>Metas da sua empresa</h3><p>Acompanhamento dos objetivos definidos pela equipe Axon</p></div><button className="cp-link-button" onClick={() => navigateTab("performance")}>Ver performance →</button></div>{renderGoals(3)}</section>
+            <div className="cp-section-heading"><div><h3>Campanhas em andamento</h3><p>Atividades cadastradas para sua empresa</p></div><button onClick={() => navigateTab("campaigns")}>Ver todas →</button></div>
             <CampaignList campaigns={activeCampaigns.slice(0, 3)} snapshots={currentSnapshots} />
-            <div className="cp-section-heading"><div><h3>O que precisa da sua atenção</h3><p>Materiais aguardando sua validação</p></div><button onClick={() => setTab("deliveries")}>Ver entregas →</button></div>
+            <div className="cp-section-heading"><div><h3>O que precisa da sua atenção</h3><p>Materiais aguardando sua validação</p></div><button onClick={() => navigateTab("deliveries")}>Ver entregas →</button></div>
             <section className="cp-panel">{pending.length === 0 ? <div className="cp-empty"><b>Tudo em dia.</b><span>Não há entregas aguardando aprovação neste momento.</span></div> : pending.slice(0, 3).map((delivery) => <article className="cp-delivery-row" key={delivery.id}><span className="cp-file-icon">↗</span><div><b>{delivery.title}</b><small>Enviada em {dateLabel(delivery.created_at, true)}</small></div><button onClick={() => openReview(delivery.id, "approved")}>Revisar</button></article>)}</section>
             <section className="cp-contact-card">
               <div className="cp-contact-icon">✉</div>
@@ -393,7 +437,7 @@ export default function ClientPortalDashboard({
                 <p>Envie dúvidas sobre campanhas, compartilhe informações ou alinhe os próximos passos. A conversa fica registrada aqui no seu portal.</p>
                 {latestMessage && <small>Última mensagem em {dateTimeLabel(latestMessage.created_at)}</small>}
               </div>
-              <button className="cp-button-primary" onClick={() => setTab("messages")}>Falar com a equipe Axon →</button>
+              <button className="cp-button-primary" onClick={() => navigateTab("messages")}>Falar com a equipe Axon →</button>
             </section>
           </>
         )}
@@ -427,7 +471,7 @@ export default function ClientPortalDashboard({
 
         {tab === "deliveries" && (
           <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Central de aprovações</span><h3>Entregas e aprovações</h3><p>Revise os materiais enviados pela equipe.</p></div></div>
-            {deliveries.length === 0 ? <div className="cp-empty"><b>Nenhuma entrega por enquanto.</b><span>Quando a equipe enviar um material, ele aparecerá aqui.</span></div> : deliveries.map((delivery) => <article className="cp-delivery-card" key={delivery.id}><div className="cp-delivery-top"><span className="cp-file-icon">↗</span><span className={"cp-status " + delivery.approval_status}>{delivery.approval_status === "pending" ? "Aguardando aprovação" : delivery.approval_status === "approved" ? "Aprovada" : "Ajustes solicitados"}</span></div><h4>{delivery.title}</h4>{delivery.description && <p>{delivery.description}</p>}<small>Enviada em {dateLabel(delivery.created_at, true)}{delivery.file_name ? " · " + delivery.file_name : ""}</small>{delivery.file_url && deliverySignedUrls[delivery.id] && <a href={deliverySignedUrls[delivery.id]} target="_blank" rel="noreferrer">Visualizar material ↗</a>}{delivery.client_comment && <div className="cp-feedback"><b>Seu comentário</b><span>{delivery.client_comment}</span></div>}{delivery.approval_status === "pending" && <div className="cp-actions"><button className="cp-button-primary" onClick={() => openReview(delivery.id, "approved")}>Aprovar</button><button className="cp-button-secondary" onClick={() => openReview(delivery.id, "changes_requested")}>Solicitar ajuste</button></div>}</article>)}
+            {deliveries.length === 0 ? <div className="cp-empty"><b>Nenhuma entrega por enquanto.</b><span>Quando a equipe enviar um material, ele aparecerá aqui.</span></div> : deliveries.map((delivery) => <article className="cp-delivery-card" key={delivery.id}><div className="cp-delivery-top"><span className="cp-file-icon">↗</span><span className={"cp-status " + delivery.approval_status}>{delivery.approval_status === "pending" ? "Aguardando aprovação" : delivery.approval_status === "approved" ? "Aprovada" : "Ajustes solicitados"}</span></div><h4>{delivery.title}</h4>{delivery.description && <p>{delivery.description}</p>}<small>Enviada em {dateLabel(delivery.created_at, true)}{delivery.file_name ? " · " + delivery.file_name : ""}</small>{delivery.file_url && deliverySignedUrls[delivery.id] && <a href={deliverySignedUrls[delivery.id]} target="_blank" rel="noreferrer">Visualizar material ↗</a>}{delivery.client_comment && <div className="cp-feedback"><b>Seu comentário</b><span>{delivery.client_comment}</span></div>}{delivery.approval_status === "pending" && <div className="cp-actions"><button type="button" className="cp-button-primary" onClick={() => openReview(delivery.id, "approved")}>Aprovar</button><button type="button" className="cp-button-secondary" onClick={() => openReview(delivery.id, "changes_requested")}>Solicitar ajuste</button></div>}</article>)}
           </section>
         )}
 
@@ -438,10 +482,10 @@ export default function ClientPortalDashboard({
             </div>
             <div className="cp-message-instructions">
               <div><b>Use esta conversa para:</b><span>Dúvidas sobre campanhas e resultados, alinhamentos, envio de informações e próximos passos.</span></div>
-              <div><b>Precisa aprovar um material?</b><span>Abra a seção Entregas e aprovações para aprovar uma peça ou solicitar alterações.</span><button type="button" onClick={() => setTab("deliveries")}>Ir para entregas →</button></div>
+              <div><b>Precisa aprovar um material?</b><span>Abra a seção Entregas e aprovações para aprovar uma peça ou solicitar alterações.</span><button type="button" onClick={() => navigateTab("deliveries")}>Ir para entregas →</button></div>
             </div>
             <div className="cp-message-thread-label"><b>Histórico da conversa</b><span>Somente sua empresa e a equipe responsável têm acesso a este canal.</span></div>
-            <div className="cp-message-list" aria-live="polite">
+            <div className="cp-message-list" aria-live="polite" ref={messageListRef}>
               {messages.length === 0 ? (
                 <div className="cp-message-empty">
                   <span>✉</span><b>Esta conversa ainda não começou.</b>
@@ -472,7 +516,7 @@ export default function ClientPortalDashboard({
 }
 
 function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapshots: Snapshot[] }) {
-  const [filter, setFilter] = useState<"ongoing" | "paused" | "closed" | "all">("ongoing");
+  const [filter, setFilter] = useState<"ongoing" | "paused" | "closed" | "all">("all");
   const ongoing = campaigns.filter((campaign) => campaign.status === "active" || campaign.status === "planning" || campaign.status === "draft");
   const paused = campaigns.filter((campaign) => campaign.status === "paused");
   const closed = campaigns.filter((campaign) => campaign.status === "completed" || campaign.status === "cancelled");
@@ -484,10 +528,10 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
       <div className="cp-campaign-list-head">
         <div className="cp-campaign-list-copy"><strong>{campaigns.length} {campaigns.length === 1 ? "campanha cadastrada" : "campanhas cadastradas"}</strong><span>Consulte o objetivo, status e os indicadores disponíveis em cada campanha.</span></div>
         <div className="cp-campaign-filter" role="group" aria-label="Filtrar campanhas">
-          <button className={filter === "ongoing" ? "active" : ""} onClick={() => setFilter("ongoing")}>Em andamento ({ongoing.length})</button>
-          <button className={filter === "paused" ? "active" : ""} onClick={() => setFilter("paused")}>Pausadas ({paused.length})</button>
-          <button className={filter === "closed" ? "active" : ""} onClick={() => setFilter("closed")}>Encerradas ({closed.length})</button>
-          <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>Todas ({campaigns.length})</button>
+          <button type="button" aria-pressed={filter === "ongoing"} className={filter === "ongoing" ? "active" : ""} onClick={() => setFilter("ongoing")}>Em andamento ({ongoing.length})</button>
+          <button type="button" aria-pressed={filter === "paused"} className={filter === "paused" ? "active" : ""} onClick={() => setFilter("paused")}>Pausadas ({paused.length})</button>
+          <button type="button" aria-pressed={filter === "closed"} className={filter === "closed" ? "active" : ""} onClick={() => setFilter("closed")}>Encerradas ({closed.length})</button>
+          <button type="button" aria-pressed={filter === "all"} className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>Todas ({campaigns.length})</button>
         </div>
       </div>
       {visible.length === 0 ? <div className="cp-campaign-empty-filter">Não há campanhas nesta categoria. Selecione outro filtro para consultar o histórico.</div> : (

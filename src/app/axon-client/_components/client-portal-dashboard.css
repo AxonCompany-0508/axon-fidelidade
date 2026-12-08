@@ -1623,3 +1623,196 @@
     transition-duration: .01ms !important;
   }
 }
+
+
+/* AXON CLIENT — release polish: navigation, data states and interaction */
+.axon-client-workspace .agency-nav button,
+.axon-client-workspace .cp-button-primary,
+.axon-client-workspace .cp-button-secondary,
+.axon-client-workspace .cp-section-heading button,
+.axon-client-workspace .cp-link-button,
+.axon-client-workspace .agency-logout,
+.axon-client-workspace .client-mobile-signout {
+  -webkit-tap-highlight-color: transparent;
+}
+.axon-client-workspace .agency-nav button:active,
+.axon-client-workspace .cp-button-primary:active,
+.axon-client-workspace .cp-button-secondary:active {
+  transform: translateY(1px);
+}
+.axon-client-workspace .agency-heading p { max-width: 760px; }
+.axon-client-workspace .cp-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 5px 0 18px;
+}
+.axon-client-workspace .cp-toolbar h2 {
+  margin: 6px 0 5px;
+  color: #fff7ef;
+  font-size: clamp(22px, 2.1vw, 29px);
+  font-weight: 800;
+  letter-spacing: -.75px;
+}
+.axon-client-workspace .cp-toolbar p {
+  margin: 0;
+  color: #b8a99b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.axon-client-workspace .cp-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #c8b9ab;
+  font-size: 11px;
+  font-weight: 700;
+}
+.axon-client-workspace .cp-toolbar select {
+  min-width: 165px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--client-shell-line);
+  border-radius: 10px;
+  background: #17120e;
+  color: #f6e9dd;
+  font-size: 11px;
+}
+.axon-client-workspace .cp-metric {
+  min-width: 0;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.axon-client-workspace .cp-metric:hover {
+  transform: translateY(-2px);
+  border-color: rgba(233, 154, 85, .32);
+  box-shadow: 0 14px 30px rgba(0,0,0,.2);
+}
+.axon-client-workspace .cp-metric > strong { overflow-wrap: anywhere; }
+.axon-client-workspace .cp-panel-heading { gap: 14px; }
+.axon-client-workspace .cp-panel-heading h3,
+.axon-client-workspace .cp-section-heading h3 { color: #fff7ef; }
+.axon-client-workspace .cp-panel-heading p,
+.axon-client-workspace .cp-section-heading p { color: #b8a99b; }
+.axon-client-workspace .cp-empty {
+  min-height: 112px;
+  align-content: center;
+  border: 1px dashed rgba(226,190,158,.18);
+  border-radius: 12px;
+  background: rgba(8,7,6,.12);
+}
+.axon-client-workspace .cp-campaign-filter button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+.axon-client-workspace .cp-campaign-filter button[aria-pressed="true"] {
+  border-color: rgba(226,158,111,.35);
+  background: rgba(226,148,89,.14);
+  color: #ffd0a5;
+}
+.axon-client-workspace .cp-delivery-card {
+  padding: 19px 0;
+}
+.axon-client-workspace .cp-delivery-card:first-of-type { padding-top: 8px; }
+.axon-client-workspace .cp-delivery-card > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  margin-top: 12px;
+  padding: 0 12px;
+  border: 1px solid rgba(233,154,85,.3);
+  border-radius: 9px;
+  color: #ffc08d;
+  font-size: 11px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.axon-client-workspace .cp-delivery-card > a:hover { background: rgba(233,154,85,.08); }
+.axon-client-workspace .cp-actions { flex-wrap: wrap; gap: 9px; }
+.axon-client-workspace .cp-button-primary,
+.axon-client-workspace .cp-button-secondary {
+  min-height: 42px;
+  padding: 0 15px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform .16s ease, filter .16s ease, background .16s ease;
+}
+.axon-client-workspace .cp-button-primary:disabled,
+.axon-client-workspace .cp-button-secondary:disabled {
+  opacity: .55;
+  cursor: wait;
+  transform: none;
+}
+.axon-client-workspace .cp-message-list {
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(233,154,85,.35) transparent;
+}
+.axon-client-workspace .cp-message-form textarea,
+.axon-client-workspace .cp-review-modal textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  border: 1px solid rgba(226,190,158,.18);
+  border-radius: 11px;
+  background: #100d0b;
+  color: #fff7ef;
+}
+.axon-client-workspace .cp-message-form textarea:focus,
+.axon-client-workspace .cp-review-modal textarea:focus {
+  border-color: #e99a55;
+  outline: 2px solid rgba(233,154,85,.15);
+}
+.axon-client-workspace .cp-message-form-footer small {
+  max-width: 520px;
+  color: #b3a395;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.axon-client-workspace .cp-review-modal {
+  width: min(100%, 520px);
+  max-height: min(88dvh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.axon-client-workspace .cp-modal-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 10px;
+}
+.axon-client-workspace .cp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.axon-client-workspace .cp-table { min-width: 760px; }
+.axon-client-workspace .agency-content { padding-bottom: 38px; }
+@media (max-width: 760px) {
+  .axon-client-workspace .cp-toolbar { align-items: stretch; flex-direction: column; }
+  .axon-client-workspace .cp-toolbar label { justify-content: space-between; }
+  .axon-client-workspace .cp-toolbar select { width: min(65%, 230px); min-width: 0; }
+  .axon-client-workspace .cp-metrics-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .axon-client-workspace .cp-section-heading { align-items: flex-start; }
+  .axon-client-workspace .cp-campaign-filter { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .axon-client-workspace .cp-campaign-filter button { min-width: 0; }
+  .axon-client-workspace .cp-delivery-card .cp-actions { display: grid; grid-template-columns: 1fr; }
+  .axon-client-workspace .cp-delivery-card .cp-actions button { width: 100%; }
+  .axon-client-workspace .cp-table { min-width: 700px; }
+  .axon-client-workspace .agency-content { padding-bottom: 28px; }
+}
+@media (max-width: 360px) {
+  .axon-client-workspace .agency-content { padding-inline: 10px; }
+  .axon-client-workspace .cp-metric { padding: 10px; }
+  .axon-client-workspace .cp-metric-top { font-size: 9px; }
+  .axon-client-workspace .cp-metric > strong { font-size: 19px; }
+  .axon-client-workspace .agency-nav.client-tabs { width: calc(100vw - 12px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .axon-client-workspace .cp-metric,
+  .axon-client-workspace .cp-button-primary,
+  .axon-client-workspace .cp-button-secondary { transition: none; }
+}

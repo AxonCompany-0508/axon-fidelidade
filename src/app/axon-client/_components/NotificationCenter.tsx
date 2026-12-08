@@ -65,6 +65,7 @@ export default function NotificationCenter({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [savingPreferences, setSavingPreferences] = useState(false);
 
   const unreadCount = items.filter((item) => !item.read_at).length;
 
@@ -82,6 +83,7 @@ export default function NotificationCenter({ userId }: { userId: string }) {
     ]);
 
     if (!notificationResult.error) setItems((notificationResult.data || []) as NotificationItem[]);
+    else setError("Não foi possível atualizar a central de notificações. Confira sua conexão e tente novamente.");
     if (!preferenceResult.error && preferenceResult.data) {
       setPreferences({
         messages_enabled: preferenceResult.data.messages_enabled !== false,
@@ -264,8 +266,11 @@ export default function NotificationCenter({ userId }: { userId: string }) {
   };
 
   const updatePreference = async (key: keyof Preferences, value: boolean) => {
-    const next = { ...preferences, [key]: value };
+    if (savingPreferences) return;
+    const previous = preferences;
+    const next = { ...previous, [key]: value };
     setPreferences(next);
+    setSavingPreferences(true);
     setError("");
     const { error: saveError } = await supabase.from("axon_client_notification_preferences").upsert({
       user_id: userId,
@@ -273,9 +278,10 @@ export default function NotificationCenter({ userId }: { userId: string }) {
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" });
     if (saveError) {
-      setPreferences(preferences);
+      setPreferences(previous);
       setError("Não foi possível salvar suas preferências. Tente novamente.");
     }
+    setSavingPreferences(false);
   };
 
   const markRead = async (id: string) => {
@@ -304,7 +310,9 @@ export default function NotificationCenter({ userId }: { userId: string }) {
   const openNotification = async (item: NotificationItem) => {
     if (!item.read_at) await markRead(item.id);
     setOpen(false);
-    const destination = item.target_url.startsWith("/axon-client") ? item.target_url : "/axon-client";
+    const destination = item.target_url === "/axon-client" || item.target_url.startsWith("/axon-client/")
+      ? item.target_url
+      : "/axon-client";
     window.location.assign(destination);
   };
 
@@ -356,9 +364,9 @@ export default function NotificationCenter({ userId }: { userId: string }) {
 
           <div className="axon-notification-preferences">
             <div className="axon-notification-section-title"><b>Preferências de alertas</b><span>Escolha quais notificações push deseja receber</span></div>
-            <label><span><b>Mensagens</b><small>Novas mensagens da agência ou do cliente</small></span><input type="checkbox" checked={preferences.messages_enabled} onChange={(event) => updatePreference("messages_enabled", event.target.checked)} /></label>
-            <label><span><b>Entregas e aprovações</b><small>Materiais enviados e decisões dos clientes</small></span><input type="checkbox" checked={preferences.deliveries_enabled} onChange={(event) => updatePreference("deliveries_enabled", event.target.checked)} /></label>
-            <label><span><b>Relatórios</b><small>Resultados publicados pela equipe</small></span><input type="checkbox" checked={preferences.reports_enabled} onChange={(event) => updatePreference("reports_enabled", event.target.checked)} /></label>
+            <label><span><b>Mensagens</b><small>Novas mensagens da agência ou do cliente</small></span><input type="checkbox" checked={preferences.messages_enabled} disabled={savingPreferences} onChange={(event) => updatePreference("messages_enabled", event.target.checked)} /></label>
+            <label><span><b>Entregas e aprovações</b><small>Materiais enviados e decisões dos clientes</small></span><input type="checkbox" checked={preferences.deliveries_enabled} disabled={savingPreferences} onChange={(event) => updatePreference("deliveries_enabled", event.target.checked)} /></label>
+            <label><span><b>Relatórios</b><small>Resultados publicados pela equipe</small></span><input type="checkbox" checked={preferences.reports_enabled} disabled={savingPreferences} onChange={(event) => updatePreference("reports_enabled", event.target.checked)} /></label>
           </div>
 
           <div className="axon-notification-list-head"><b>Recentes</b><span>{items.length} de 30</span></div>

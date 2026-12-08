@@ -1044,4 +1044,47 @@ const authStyles = `
   .axon-auth-card h1 {
     font-size: 28px;
   }
-}`;
+}
+/* AXON CLIENT — access experience finishing */
+.axon-auth-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: max(26px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+}
+.axon-auth-header,
+.axon-auth-footer { gap: 18px; }
+.axon-auth-card {
+  width: min(100%, 520px);
+  box-shadow: 0 30px 100px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.045);
+}
+.axon-auth-card button:focus-visible,
+.axon-auth-card input:focus-visible {
+  outline: 2px solid #FFB16F;
+  outline-offset: 3px;
+}
+.axon-auth-card button:disabled { cursor: wait; }
+.auth-alert { overflow-wrap: anywhere; }
+.auth-invite-note strong { color: #e8f7f0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .axon-auth-page {
+    min-height: 100dvh;
+    justify-content: flex-start;
+    padding: max(22px, env(safe-area-inset-top, 0px)) 14px max(22px, env(safe-area-inset-bottom, 0px));
+  }
+  .axon-auth-header { margin-bottom: 20px; }
+  .axon-auth-card { width: 100%; }
+  .axon-auth-footer { align-items: flex-start; }
+  .axon-auth-footer span:last-child { max-width: 62%; }
+}
+@media (max-width: 360px) {
+  .axon-auth-card { padding-inline: 16px; }
+  .axon-auth-card h1 { font-size: 25px; }
+  .axon-auth-footer { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .axon-auth-page *,
+  .axon-auth-page *::before,
+  .axon-auth-page *::after { transition: none !important; }
+}
+`;

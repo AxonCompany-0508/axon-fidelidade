@@ -50,3 +50,41 @@
 .axon-push-quiet{min-height:32px;padding:0 6px;border:0;background:transparent;color:#A79A8E;font-size:9px;cursor:pointer}
 .axon-push-quiet:hover{color:#FBF6EF}
 @media(max-width:390px){.axon-notification-push-actions{flex-direction:column;align-items:stretch}.axon-push-secondary,.axon-push-quiet{width:100%}}
+
+
+/* AXON CLIENT — notification center finishing */
+.axon-notification-root { z-index: 45; }
+.axon-notification-bell {
+  width: 40px;
+  height: 40px;
+  border-color: rgba(226,190,158,.17);
+  background: #1a1511;
+  color: #f8efe6;
+}
+.axon-notification-bell:hover,
+.axon-notification-bell.is-open {
+  border-color: rgba(233,154,85,.5);
+  background: rgba(233,154,85,.1);
+}
+.axon-notification-popover {
+  border-color: rgba(226,190,158,.2);
+  background: linear-gradient(155deg,#1b1511,#110e0c);
+  box-shadow: 0 28px 90px rgba(0,0,0,.58);
+}
+.axon-notification-preferences input:disabled { opacity: .55; cursor: wait; }
+.axon-notification-item:focus-visible,
+.axon-notification-bell:focus-visible,
+.axon-notification-popover button:focus-visible {
+  outline: 2px solid #e99a55;
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .axon-notification-popover {
+    top: calc(env(safe-area-inset-top, 0px) + 62px);
+    right: 10px;
+    width: min(420px, calc(100vw - 20px));
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 82px);
+    padding: 14px;
+    border-radius: 16px;
+  }
+}
