@@ -6,7 +6,6 @@ import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
-import { agencyStyles } from "./AgencyDashboard";
 import "./client-portal-dashboard.css";
 
 type ClientProfile = { id: string; agency_id: string; name: string; company_name: string | null; email: string | null; phone: string | null; company_logo_url: string | null };
@@ -18,289 +17,6 @@ type Goal = { id: string; name: string; metric_key: string; target_value: number
 type Tab = "overview" | "performance" | "campaigns" | "deliveries" | "messages";
 type Period = "7" | "10" | "15" | "20" | "30" | "60" | "90" | "365" | "current_month" | "previous_month";
 const tabIcons: Record<Tab, string> = { overview: "⌂", performance: "↗", campaigns: "◈", deliveries: "▣", messages: "✉" };
-
-const clientWorkspaceStyles = `
-/* AXON CLIENT — client workspace visual system */
-.axon-client-portal{
-  --client-bg:#0d0b09;--client-surface:#15110e;--client-raised:#1c1611;--client-line:rgba(226,190,158,.14);
-  --client-text:#faf5ef;--client-muted:#ad9f92;--client-accent:#e99a55;--client-green:#75d2b5;
-  min-height:100svh;background:radial-gradient(ellipse at 56% -24rem,rgba(199,119,65,.16),transparent 48rem),var(--client-bg);
-  color:var(--client-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-}
-.axon-client-portal *{box-sizing:border-box}
-.axon-client-portal .agency-sidebar{width:258px;flex-basis:258px;padding:27px 17px 18px;background:linear-gradient(180deg,#15100d 0%,#110e0c 100%);border-right:1px solid var(--client-line)}
-.axon-client-portal .agency-sidebar>.axon-brand-lockup{padding:0 8px}
-.axon-client-portal .axon-brand-type strong{font-size:20px;letter-spacing:-.7px}
-.axon-client-portal .agency-switcher{margin:30px 0 25px;padding:11px;border-color:var(--client-line);background:linear-gradient(145deg,#211912,#17120e)}
-.axon-client-portal .agency-switcher b{font-size:12px}
-.axon-client-portal .agency-switcher small,.axon-client-portal .agency-profile small{font-size:10px}
-.axon-client-portal .agency-avatar,.axon-client-portal .profile-avatar{background:linear-gradient(145deg,#55351f,#2e2017);color:#ffd0a5}
-.axon-client-portal .agency-nav-label{font-size:9px;letter-spacing:1.4px}
-.axon-client-portal .agency-nav{gap:5px}
-.axon-client-portal .agency-nav button{height:45px;border-radius:10px;color:#c8b9ab;font-size:12px;transition:background .18s,border-color .18s,color .18s}
-.axon-client-portal .agency-nav button>span{width:24px;font-size:16px;color:#b69a80}
-.axon-client-portal .agency-nav button:hover{background:rgba(255,255,255,.035);border-color:rgba(226,190,158,.1);color:#fff}
-.axon-client-portal .agency-nav button.active{background:linear-gradient(100deg,rgba(220,139,80,.19),rgba(220,139,80,.07));border-color:rgba(226,158,111,.23);color:#fff4e9;box-shadow:inset 3px 0 0 #e99a55}
-.axon-client-portal .agency-nav button.active>span{color:#ffc08d}
-.axon-client-portal .agency-nav button em{margin-left:auto;min-width:20px;padding:3px 6px;border-radius:20px;background:#e99a55;color:#25170f;font-size:10px;font-style:normal;font-weight:800;text-align:center}
-.axon-client-portal .agency-sidebar-bottom{margin-top:auto}
-.axon-client-portal .agency-profile{padding:12px 4px 14px;border-top:1px solid var(--client-line)}
-.axon-client-portal .agency-profile b{font-size:11px}
-.axon-client-portal .agency-logout{width:100%;min-height:39px;padding:0 10px;border:1px solid var(--client-line);border-radius:9px;background:rgba(255,255,255,.025);color:#c7b8aa;font-size:11px;text-align:left;cursor:pointer}
-.axon-client-portal .agency-logout:hover{border-color:rgba(226,158,111,.3);color:#fff}
-.axon-client-portal .agency-main{min-width:0;flex:1}
-.axon-client-portal .agency-topbar{height:67px;padding:0 clamp(22px,3.2vw,48px);background:rgba(14,11,9,.88);border-bottom:1px solid var(--client-line);backdrop-filter:blur(20px)}
-.axon-client-portal .agency-breadcrumb{font-size:11px;color:#9f9184}
-.axon-client-portal .agency-breadcrumb strong{color:#f4e9dd;font-weight:650}
-.axon-client-portal .secure-indicator{font-size:10px;color:#a99d91}
-.axon-client-portal .secure-indicator i{background:var(--client-green);box-shadow:0 0 12px rgba(117,210,181,.45)}
-.axon-client-portal .topbar-initials{width:34px;height:34px;border:1px solid rgba(226,158,111,.22);background:#332318;color:#ffd0a5;font-size:10px}
-.axon-client-portal .agency-content{max-width:1540px;padding:34px clamp(20px,3.2vw,48px) 30px}
-.axon-client-portal .agency-heading{margin-bottom:24px;align-items:flex-start}
-.axon-client-portal .agency-heading h1{font-size:clamp(28px,2.65vw,36px);letter-spacing:-1.15px;margin:8px 0 7px}
-.axon-client-portal .agency-heading p{font-size:13px;color:#ac9e91;line-height:1.6}
-.axon-client-portal .axon-eyebrow{font-size:9px;letter-spacing:1.55px;color:#e7a16b}
-.axon-client-portal .axon-notice,.axon-client-portal .axon-error{margin-bottom:16px}
-.axon-client-portal .axon-client-welcome{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,.42fr);align-items:center;gap:26px;overflow:hidden;margin:0 0 25px;padding:27px 30px;border:1px solid rgba(225,157,103,.25);border-radius:19px;background:radial-gradient(ellipse at 88% 0%,rgba(224,137,76,.2),transparent 42%),linear-gradient(112deg,#241910 0%,#1a130e 58%,#17110d 100%);box-shadow:0 18px 45px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.04)}
-.axon-client-portal .axon-client-welcome:after{content:"";position:absolute;z-index:-1;right:15%;top:-95px;width:280px;height:280px;border:1px solid rgba(231,163,111,.11);border-radius:50%;box-shadow:0 0 0 28px rgba(231,163,111,.025),0 0 0 58px rgba(231,163,111,.018)}
-.axon-client-portal .axon-client-welcome-copy{display:flex;align-items:center;gap:19px;min-width:0}
-.axon-client-portal .axon-client-welcome-logo{width:64px;height:64px;flex:0 0 64px;display:grid;place-items:center;overflow:hidden;border:1px solid rgba(231,163,111,.28);border-radius:17px;background:linear-gradient(145deg,#50331f,#251a12);color:#ffd0a5;font:800 24px "Bricolage Grotesque",Inter,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.2)}
-.axon-client-portal .axon-client-welcome-logo img{width:100%;height:100%;object-fit:contain;padding:5px}
-.axon-client-portal .axon-client-welcome-copy h2{margin:7px 0 6px;color:#fff7ef;font:800 clamp(22px,2.3vw,29px)/1.14 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.8px}
-.axon-client-portal .axon-client-welcome-copy p{max-width:620px;margin:0;color:#c7b6a6;font-size:12px;line-height:1.65}
-.axon-client-portal .axon-client-welcome-status{display:grid;gap:7px;justify-items:start;align-content:center;padding:15px 17px;border:1px solid rgba(231,163,111,.17);border-radius:13px;background:rgba(9,7,5,.24)}
-.axon-client-portal .axon-client-welcome-status>span{color:#bdab99;font-size:9px;font-weight:800;letter-spacing:1.1px}
-.axon-client-portal .axon-client-welcome-status strong{color:#fff4e9;font:750 17px "Bricolage Grotesque",Inter,sans-serif}
-.axon-client-portal .axon-client-welcome-status small{color:#b9a99a;font-size:10px;line-height:1.5}
-.axon-client-portal .axon-client-welcome-status button{margin-top:3px;padding:0;border:0;background:none;color:#f2b27f;font-size:10px;font-weight:800;cursor:pointer}
-.axon-client-portal .cp-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 15px}
-.axon-client-portal .cp-toolbar h2{margin:5px 0 4px;color:#fff6ed;font:750 20px "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.45px}
-.axon-client-portal .cp-toolbar p{margin:0;color:#a99b8e;font-size:11px;line-height:1.5}
-.axon-client-portal .cp-toolbar label{display:flex;align-items:center;gap:10px;color:#c8b9ab;font-size:10px;font-weight:700}
-.axon-client-portal .cp-toolbar select{height:40px;min-width:155px;padding:0 11px;border:1px solid var(--client-line);border-radius:9px;background:#17120e;color:#f6e9dd;font:600 11px Inter,system-ui,sans-serif;outline:none}
-.axon-client-portal .cp-toolbar select:focus{border-color:#d98d56}
-.axon-client-portal .cp-metrics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 18px}
-.axon-client-portal .cp-metric{position:relative;min-width:0;min-height:132px;padding:17px 18px;border:1px solid var(--client-line);border-radius:14px;background:linear-gradient(145deg,#1b1511,#15100d);box-shadow:0 8px 22px rgba(0,0,0,.12);transition:transform .18s,border-color .18s}
-.axon-client-portal .cp-metric:hover{transform:translateY(-2px);border-color:rgba(225,157,103,.28)}
-.axon-client-portal .cp-metric-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#b9aa9b;font-size:10px;font-weight:700}
-.axon-client-portal .cp-metric-top i{width:27px;height:27px;display:grid;place-items:center;border:1px solid rgba(231,163,111,.15);border-radius:8px;background:rgba(226,148,89,.09);color:#f0b17e;font-size:10px;font-style:normal;font-weight:800}
-.axon-client-portal .cp-metric>strong{display:block;margin:13px 0 4px;color:#fff8f1;font:800 clamp(22px,2.1vw,28px)/1.08 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.75px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.axon-client-portal .cp-metric>small{display:block;color:#94877c;font-size:9px;line-height:1.45}
-.axon-client-portal .cp-metric>em{display:block;margin-top:7px;font-size:9px;font-style:normal;font-weight:750}
-.axon-client-portal .cp-metric>em.positive{color:#78d1b4}.axon-client-portal .cp-metric>em.negative{color:#e69a87}
-.axon-client-portal .cp-main-grid{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(280px,.82fr);gap:13px;margin:0 0 14px}
-.axon-client-portal .cp-panel{min-width:0;margin:0 0 14px;padding:20px;border:1px solid var(--client-line);border-radius:15px;background:linear-gradient(145deg,#1a1511,#15100d);box-shadow:0 9px 24px rgba(0,0,0,.11)}
-.axon-client-portal .cp-main-grid>.cp-panel{height:100%;margin:0}
-.axon-client-portal .cp-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}
-.axon-client-portal .cp-panel-heading h3,.axon-client-portal .cp-section-heading h3{margin:0;color:#fff5eb;font:750 16px/1.3 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.25px}
-.axon-client-portal .cp-panel-heading p,.axon-client-portal .cp-section-heading p{margin:5px 0 0;color:#9f9184;font-size:10px;line-height:1.55}
-.axon-client-portal .cp-chip{padding:5px 8px;border:1px solid var(--client-line);border-radius:20px;color:#bca997;font-size:9px;white-space:nowrap}
-.axon-client-portal .cp-bars{display:flex;align-items:flex-end;justify-content:space-around;gap:13px;min-height:195px;padding:16px 8px 0;border-bottom:1px solid rgba(226,190,158,.12);background:repeating-linear-gradient(to bottom,transparent 0,transparent 47px,rgba(226,190,158,.055) 48px)}
-.axon-client-portal .cp-bar-column{display:flex;flex:1;min-width:0;align-items:center;flex-direction:column;justify-content:flex-end;gap:7px;height:180px}
-.axon-client-portal .cp-bar-column>strong{color:#d7c5b3;font-size:9px;font-variant-numeric:tabular-nums}
-.axon-client-portal .cp-bar-track{display:flex;align-items:flex-end;width:min(100%,34px);height:125px;overflow:hidden;border-radius:7px 7px 3px 3px;background:rgba(255,255,255,.035)}
-.axon-client-portal .cp-bar-track i{display:block;width:100%;min-height:4px;border-radius:7px 7px 2px 2px;background:linear-gradient(180deg,#f4b57f,#b96937);box-shadow:0 0 17px rgba(221,137,78,.15)}
-.axon-client-portal .cp-bar-column>small{color:#96887b;font-size:8px}
-.axon-client-portal .cp-insight-row{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid rgba(226,190,158,.1)}
-.axon-client-portal .cp-insight-row:first-of-type{border-top:0}
-.axon-client-portal .cp-insight-row>i{width:23px;height:23px;flex:0 0 23px;display:grid;place-items:center;border-radius:7px;background:rgba(226,148,89,.1);color:#efb17d;font-size:9px;font-style:normal;font-weight:800}
-.axon-client-portal .cp-insight-row p{margin:2px 0 0;color:#d3c5b7;font-size:10px;line-height:1.6}
-.axon-client-portal .cp-disclaimer{display:block;margin-top:11px;color:#82766b;font-size:8px;line-height:1.5}
-.axon-client-portal .cp-goals-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.axon-client-portal .cp-goal{min-width:0;padding:13px;border:1px solid rgba(226,190,158,.1);border-radius:11px;background:rgba(8,7,6,.18)}
-.axon-client-portal .cp-goal>div:first-child b{display:block;color:#f5e9dd;font-size:11px}
-.axon-client-portal .cp-goal>div:first-child span{display:block;margin-top:4px;color:#9e9083;font-size:9px}
-.axon-client-portal .cp-goal>strong{display:block;margin:10px 0;color:#f8eee4;font-size:13px;font-variant-numeric:tabular-nums}
-.axon-client-portal .cp-goal>strong small{color:#9d8f83;font-size:9px;font-weight:500}
-.axon-client-portal .cp-progress{height:6px;overflow:hidden;border-radius:10px;background:#33271f}
-.axon-client-portal .cp-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#b86b3b,#f0b17d)}
-.axon-client-portal .cp-goal-caption{display:block;margin-top:7px;color:#a99887;font-size:9px}
-.axon-client-portal .cp-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:22px 0 10px}
-.axon-client-portal .cp-section-heading button,.axon-client-portal .cp-link-button{border:0;background:none;color:#edaa76;font-size:10px;font-weight:800;cursor:pointer}
-.axon-client-portal .cp-empty{display:grid;gap:6px;min-height:100px;align-content:center;padding:20px;border:1px dashed rgba(226,190,158,.19);border-radius:11px;color:#a99b8e;font-size:10px;line-height:1.6}
-.axon-client-portal .cp-empty b{color:#f4e9de;font-size:13px}
-.axon-client-portal .cp-campaign-list{display:grid;gap:12px}
-.axon-client-portal .cp-campaign-list-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.axon-client-portal .cp-campaign-list-copy strong{display:block;color:#f8eee5;font-size:12px}
-.axon-client-portal .cp-campaign-list-copy span{display:block;margin-top:4px;color:#9d8f83;font-size:9px}
-.axon-client-portal .cp-campaign-filter{display:flex;gap:5px;flex-wrap:wrap}
-.axon-client-portal .cp-campaign-filter button{min-height:32px;padding:0 10px;border:1px solid var(--client-line);border-radius:8px;background:#100d0b;color:#b5a799;font-size:9px;font-weight:700;cursor:pointer}
-.axon-client-portal .cp-campaign-filter button.active{border-color:rgba(226,158,111,.3);background:rgba(226,148,89,.13);color:#ffd0a5}
-.axon-client-portal .cp-campaign-grid-v2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-.axon-client-portal .cp-campaign-card-v2{min-width:0;padding:17px;border:1px solid var(--client-line);border-radius:13px;background:linear-gradient(145deg,#1d1712,#15100d);transition:transform .18s,border-color .18s}
-.axon-client-portal .cp-campaign-card-v2:hover{transform:translateY(-2px);border-color:rgba(226,158,111,.32)}
-.axon-client-portal .cp-campaign-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.axon-client-portal .cp-campaign-brand{color:#e9ac78;font-size:9px;font-weight:800}
-.axon-client-portal .cp-campaign-card-v2 h4{margin:12px 0 5px;color:#fff5eb;font:750 15px/1.35 "Bricolage Grotesque",Inter,sans-serif}
-.axon-client-portal .cp-campaign-objective{min-height:0;margin:0;color:#ad9e90;font-size:10px;line-height:1.6}
-.axon-client-portal .cp-campaign-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:14px}
-.axon-client-portal .cp-campaign-stat{display:grid;gap:5px;min-width:0;padding:10px;border:1px solid rgba(226,190,158,.09);border-radius:9px;background:rgba(8,7,6,.22)}
-.axon-client-portal .cp-campaign-stat span{color:#a99a8d;font-size:8px}
-.axon-client-portal .cp-campaign-stat b{color:#f7eade;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.axon-client-portal .cp-campaign-dates{margin-top:12px;padding-top:9px;border-top:1px solid rgba(226,190,158,.1);color:#958679;font-size:9px}
-.axon-client-portal .cp-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:20px;font-size:8px;font-weight:800;white-space:nowrap}
-.axon-client-portal .cp-status.active,.axon-client-portal .cp-status.approved{background:rgba(117,210,181,.12);color:#88d8bf}
-.axon-client-portal .cp-status.pending,.axon-client-portal .cp-status.changes_requested{background:rgba(233,154,85,.13);color:#f2b17c}
-.axon-client-portal .cp-status.paused,.axon-client-portal .cp-status.completed,.axon-client-portal .cp-status.cancelled{background:rgba(255,255,255,.07);color:#b5a89b}
-.axon-client-portal .cp-delivery-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid rgba(226,190,158,.1)}
-.axon-client-portal .cp-delivery-row:last-child{border:0}
-.axon-client-portal .cp-delivery-row>div{flex:1;min-width:0}
-.axon-client-portal .cp-delivery-row b{display:block;color:#f8eee4;font-size:11px}
-.axon-client-portal .cp-delivery-row small{display:block;margin-top:4px;color:#9e9083;font-size:9px}
-.axon-client-portal .cp-delivery-row button{border:0;background:none;color:#eeb07b;font-size:10px;font-weight:800;cursor:pointer}
-.axon-client-portal .cp-file-icon{width:35px;height:35px;flex:0 0 35px;display:grid;place-items:center;border:1px solid rgba(226,158,111,.16);border-radius:10px;background:rgba(226,148,89,.09);color:#efb17e}
-.axon-client-portal .cp-delivery-card{padding:17px 0;border-bottom:1px solid rgba(226,190,158,.11)}
-.axon-client-portal .cp-delivery-card:last-child{border:0}
-.axon-client-portal .cp-delivery-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.axon-client-portal .cp-delivery-card h4{margin:11px 0 5px;color:#fff4e9;font:750 15px "Bricolage Grotesque",Inter,sans-serif}
-.axon-client-portal .cp-delivery-card>p{margin:0 0 8px;color:#b0a192;font-size:10px;line-height:1.6}
-.axon-client-portal .cp-delivery-card>small{display:block;color:#958679;font-size:9px}
-.axon-client-portal .cp-delivery-card>a{display:inline-flex;margin-top:12px;color:#efad78;font-size:10px;font-weight:800;text-decoration:none}
-.axon-client-portal .cp-feedback{display:grid;gap:4px;margin-top:12px;padding:11px;border:1px solid var(--client-line);border-radius:9px;background:rgba(255,255,255,.025)}
-.axon-client-portal .cp-feedback b{color:#efb17e;font-size:9px}
-.axon-client-portal .cp-feedback span{color:#c9b9a9;font-size:10px;line-height:1.5}
-.axon-client-portal .cp-actions{display:flex;gap:8px;margin-top:14px}
-.axon-client-portal .cp-button-primary,.axon-client-portal .cp-button-secondary{min-height:39px;padding:0 14px;border-radius:9px;font-size:10px;font-weight:800;cursor:pointer}
-.axon-client-portal .cp-button-primary{border:1px solid #f0a46b;background:linear-gradient(135deg,#f0aa73,#d58149);color:#24160d;box-shadow:0 6px 18px rgba(209,122,64,.14)}
-.axon-client-portal .cp-button-primary:hover{filter:brightness(1.06)}
-.axon-client-portal .cp-button-primary:disabled{opacity:.5;cursor:wait}
-.axon-client-portal .cp-button-secondary{border:1px solid var(--client-line);background:rgba(255,255,255,.025);color:#e5d5c5}
-.axon-client-portal .cp-table-wrap{overflow-x:auto;border:1px solid rgba(226,190,158,.12);border-radius:11px}
-.axon-client-portal .cp-table{width:100%;min-width:650px;border-collapse:collapse}
-.axon-client-portal .cp-table th{padding:12px;text-align:left;background:#211912;color:#ae9d8d;font-size:8px;letter-spacing:.8px}
-.axon-client-portal .cp-table td{padding:12px;border-top:1px solid rgba(226,190,158,.1);color:#e6d9cb;font-size:10px}
-.axon-client-portal .cp-table td:first-child b,.axon-client-portal .cp-table td:first-child small{display:block}
-.axon-client-portal .cp-table td:first-child small{margin-top:4px;color:#a49485;font-size:9px}
-.axon-client-portal .cp-footnote{margin:10px 0 0;color:#8c7f73;font-size:8px;line-height:1.5}
-.axon-client-portal .cp-source-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid rgba(226,190,158,.1)}
-.axon-client-portal .cp-source-row b{display:block;color:#f5e9dc;font-size:11px}
-.axon-client-portal .cp-source-row span{display:block;margin-top:4px;color:#a8998b;font-size:9px}
-.axon-client-portal .cp-source-row strong{color:#f7eadd;font-size:12px}
-.axon-client-portal .cp-insights-panel{margin-top:12px}
-.axon-client-portal .cp-contact-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:17px 19px;margin:17px 0 0;border:1px solid rgba(226,158,111,.2);border-radius:13px;background:radial-gradient(ellipse at 100% 0%,rgba(226,148,89,.12),transparent 50%),#19130f}
-.axon-client-portal .cp-contact-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:11px;background:rgba(226,148,89,.12);color:#f2b27f;font-size:18px}
-.axon-client-portal .cp-contact-copy>span{color:#e9a66f;font-size:8px;font-weight:800;letter-spacing:1px}
-.axon-client-portal .cp-contact-copy h3{margin:4px 0;color:#fff4e8;font:750 14px "Bricolage Grotesque",Inter,sans-serif}
-.axon-client-portal .cp-contact-copy p{margin:0;color:#ad9e90;font-size:9px;line-height:1.6}
-.axon-client-portal .cp-contact-copy small{display:block;margin-top:6px;color:#918274;font-size:8px}
-.axon-client-portal .cp-contact-card>button{white-space:nowrap}
-.axon-client-portal .cp-messages-panel{display:flex;flex-direction:column;gap:0;overflow:hidden;padding:0}
-.axon-client-portal .cp-messages-panel>.cp-panel-heading{margin:0;padding:19px 21px;border-bottom:1px solid var(--client-line);background:linear-gradient(110deg,rgba(226,148,89,.09),transparent 65%)}
-.axon-client-portal .cp-message-instructions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:15px 18px 10px}
-.axon-client-portal .cp-message-instructions>div{display:grid;gap:5px;padding:11px 12px;border:1px solid var(--client-line);border-radius:10px;background:rgba(255,255,255,.02)}
-.axon-client-portal .cp-message-instructions b{color:#f3e6d8;font-size:10px}
-.axon-client-portal .cp-message-instructions span{color:#ad9e90;font-size:9px;line-height:1.55}
-.axon-client-portal .cp-message-instructions button{justify-self:start;border:0;background:none;color:#efad78;font-size:9px;font-weight:800;cursor:pointer}
-.axon-client-portal .cp-message-thread-label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 19px;padding:11px 0;border-bottom:1px solid var(--client-line)}
-.axon-client-portal .cp-message-thread-label b{color:#f6eadf;font-size:10px}
-.axon-client-portal .cp-message-thread-label span{color:#96877a;font-size:8px}
-.axon-client-portal .cp-message-list{display:flex;flex-direction:column;gap:11px;min-height:300px;max-height:min(54vh,580px);overflow:auto;padding:20px clamp(14px,3vw,26px);background-color:#100d0b;background-image:radial-gradient(rgba(255,255,255,.025) .7px,transparent .7px);background-size:17px 17px}
-.axon-client-portal .cp-message{width:fit-content;max-width:min(78%,620px);padding:11px 14px;border:1px solid rgba(226,190,158,.12);border-radius:13px 13px 13px 4px;background:#211a15;box-shadow:0 5px 16px rgba(0,0,0,.12)}
-.axon-client-portal .cp-message.from-client{align-self:flex-end;border-color:rgba(226,158,111,.25);border-radius:13px 13px 4px 13px;background:linear-gradient(145deg,#392719,#2a1d14)}
-.axon-client-portal .cp-message>span{display:block;margin-bottom:4px;color:#efb17e;font-size:9px;font-weight:800}
-.axon-client-portal .cp-message p{margin:0;color:#fff4e9;font-size:11px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
-.axon-client-portal .cp-message small{display:block;margin-top:7px;color:#9f9082;font-size:8px;text-align:right}
-.axon-client-portal .cp-message-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:25px 15px;text-align:center}
-.axon-client-portal .cp-message-empty>span{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:rgba(226,148,89,.12);color:#efb17e}
-.axon-client-portal .cp-message-empty b{color:#fff4e9;font-size:13px}
-.axon-client-portal .cp-message-empty p,.axon-client-portal .cp-message-empty small{max-width:380px;margin:0;color:#a99b8e;font-size:9px;line-height:1.6}
-.axon-client-portal .cp-message-form{display:grid;gap:8px;margin:0;padding:14px 18px 17px;border-top:1px solid var(--client-line);background:#17120f}
-.axon-client-portal .cp-message-form>label{color:#e8dacc;font-size:10px;font-weight:750}
-.axon-client-portal .cp-message-form textarea,.axon-client-portal .cp-review-modal textarea{width:100%;min-height:58px;padding:12px;border:1px solid var(--client-line);border-radius:10px;background:#100d0b;color:#fff5eb;font:11px/1.55 Inter,system-ui,sans-serif;resize:vertical;outline:none}
-.axon-client-portal .cp-message-form textarea:focus,.axon-client-portal .cp-review-modal textarea:focus{border-color:#d98d56}
-.axon-client-portal .cp-message-form-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.axon-client-portal .cp-message-form-footer small{max-width:470px;color:#9b8d80;font-size:8px;line-height:1.5}
-.axon-client-portal .cp-modal-backdrop{position:fixed;inset:0;z-index:90;display:grid;place-items:center;overflow:auto;padding:18px;background:rgba(4,3,2,.78);backdrop-filter:blur(8px)}
-.axon-client-portal .cp-review-modal{position:relative;width:min(100%,500px);padding:26px;border:1px solid rgba(226,158,111,.25);border-radius:17px;background:#1a1410;box-shadow:0 28px 90px rgba(0,0,0,.55)}
-.axon-client-portal .cp-modal-close{position:absolute;top:10px;right:14px;border:0;background:none;color:#b9aa9b;font-size:25px;cursor:pointer}
-.axon-client-portal .cp-review-modal h3{margin:9px 0 7px;color:#fff4e9;font:800 22px "Bricolage Grotesque",Inter,sans-serif}
-.axon-client-portal .cp-review-modal>p{margin:0 0 17px;color:#b09f90;font-size:11px;line-height:1.6}
-.axon-client-portal .cp-review-modal label{display:grid;gap:8px;color:#e7d8ca;font-size:10px;font-weight:750}
-.axon-client-portal .cp-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
-.axon-client-portal .agency-footer{padding:22px 2px 0;margin-top:19px;border-top:1px solid rgba(226,190,158,.09);color:#83766b;font-size:9px}
-.axon-client-portal button,.axon-client-portal a,.axon-client-portal select,.axon-client-portal textarea{font-family:inherit}
-.axon-client-portal button:focus-visible,.axon-client-portal a:focus-visible,.axon-client-portal select:focus-visible,.axon-client-portal textarea:focus-visible{outline:2px solid #e99a55;outline-offset:3px}
-@media(max-width:1050px){
-  .axon-client-portal .cp-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .axon-client-portal .cp-main-grid{grid-template-columns:1fr}
-  .axon-client-portal .cp-goals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(max-width:760px){
-  .axon-client-portal.axon-agency-app{flex-direction:column;align-items:stretch}
-  .axon-client-portal .agency-sidebar{position:sticky;top:0;z-index:60;width:100%;height:auto;flex:0 0 auto;display:block;padding:calc(12px + env(safe-area-inset-top)) 15px 8px;border-right:0;border-bottom:1px solid var(--client-line);background:rgba(17,13,10,.96);backdrop-filter:blur(22px)}
-  .axon-client-portal .agency-sidebar>.axon-brand-lockup{padding:0 3px}
-  .axon-client-portal .agency-switcher,.axon-client-portal .agency-nav-label,.axon-client-portal .agency-sidebar-bottom{display:none}
-  .axon-client-portal .agency-nav{display:flex;gap:5px;overflow-x:auto;padding:10px 0 1px;scrollbar-width:none}
-  .axon-client-portal .agency-nav::-webkit-scrollbar{display:none}
-  .axon-client-portal .agency-nav button{height:39px;min-width:max-content;flex:0 0 auto;padding:0 11px;border:1px solid var(--client-line);border-radius:9px;background:#1b1511;font-size:10px}
-  .axon-client-portal .agency-nav button>span{width:auto;margin-right:6px;font-size:13px}
-  .axon-client-portal .agency-nav button.active{box-shadow:inset 0 -2px 0 #e99a55}
-  .axon-client-portal .agency-nav button em{display:none}
-  .axon-client-portal .agency-topbar{height:51px;padding:0 16px}
-  .axon-client-portal .agency-topbar-right{gap:9px}
-  .axon-client-portal .secure-indicator{font-size:9px}
-  .axon-client-portal .topbar-initials{width:29px;height:29px}
-  .axon-client-portal .agency-content{padding:23px 15px 23px}
-  .axon-client-portal .agency-heading{margin-bottom:18px}
-  .axon-client-portal .agency-heading h1{font-size:27px}
-  .axon-client-portal .agency-heading p{font-size:11px}
-  .axon-client-portal .axon-client-welcome{grid-template-columns:1fr;gap:15px;padding:19px;margin-bottom:19px}
-  .axon-client-portal .axon-client-welcome-copy{gap:12px}
-  .axon-client-portal .axon-client-welcome-logo{width:50px;height:50px;flex-basis:50px;border-radius:13px;font-size:19px}
-  .axon-client-portal .axon-client-welcome-copy h2{font-size:21px}
-  .axon-client-portal .axon-client-welcome-copy p{font-size:10px}
-  .axon-client-portal .axon-client-welcome-status{grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:11px 12px}
-  .axon-client-portal .axon-client-welcome-status>span{grid-column:1/-1}
-  .axon-client-portal .axon-client-welcome-status strong{font-size:14px}
-  .axon-client-portal .axon-client-welcome-status small{font-size:9px}
-  .axon-client-portal .axon-client-welcome-status button{grid-column:2;grid-row:2/4;align-self:center}
-  .axon-client-portal .cp-toolbar{align-items:stretch;flex-direction:column;gap:11px}
-  .axon-client-portal .cp-toolbar label{justify-content:space-between}
-  .axon-client-portal .cp-toolbar select{min-width:0;flex:0 1 58%;max-width:220px}
-  .axon-client-portal .cp-metrics-grid{gap:8px}
-  .axon-client-portal .cp-metric{min-height:116px;padding:13px;border-radius:12px}
-  .axon-client-portal .cp-metric>strong{font-size:clamp(20px,5.7vw,25px);margin-top:10px}
-  .axon-client-portal .cp-metric-top{font-size:9px}
-  .axon-client-portal .cp-metric-top i{width:23px;height:23px;font-size:9px}
-  .axon-client-portal .cp-panel{padding:15px;border-radius:13px}
-  .axon-client-portal .cp-main-grid{gap:9px}
-  .axon-client-portal .cp-panel-heading{align-items:flex-start;flex-direction:row}
-  .axon-client-portal .cp-panel-heading h3,.axon-client-portal .cp-section-heading h3{font-size:14px}
-  .axon-client-portal .cp-bars{min-height:173px;gap:7px;padding-inline:0}
-  .axon-client-portal .cp-bar-column{height:160px}
-  .axon-client-portal .cp-bar-track{height:110px;width:min(100%,27px)}
-  .axon-client-portal .cp-bar-column>small{font-size:7px}
-  .axon-client-portal .cp-goals-grid{grid-template-columns:1fr}
-  .axon-client-portal .cp-campaign-grid-v2{grid-template-columns:1fr}
-  .axon-client-portal .cp-campaign-list-head{align-items:flex-start;flex-direction:column}
-  .axon-client-portal .cp-campaign-filter{width:100%}
-  .axon-client-portal .cp-campaign-filter button{flex:1;padding:0 7px;font-size:8px}
-  .axon-client-portal .cp-contact-card{grid-template-columns:auto minmax(0,1fr);padding:14px;gap:10px}
-  .axon-client-portal .cp-contact-card>button{grid-column:1/-1;width:100%}
-  .axon-client-portal .cp-message-instructions{grid-template-columns:1fr;margin:12px}
-  .axon-client-portal .cp-message-thread-label{align-items:flex-start;flex-direction:column;gap:4px;margin-inline:13px}
-  .axon-client-portal .cp-message-list{min-height:270px;max-height:48vh;padding:15px 11px}
-  .axon-client-portal .cp-message{max-width:91%}
-  .axon-client-portal .cp-message-form{padding:12px}
-  .axon-client-portal .cp-message-form-footer{align-items:stretch;flex-direction:column}
-  .axon-client-portal .cp-message-form-footer button{width:100%}
-  .axon-client-portal .cp-review-modal{padding:23px 17px}
-  .axon-client-portal .cp-modal-actions{flex-direction:column-reverse}
-  .axon-client-portal .cp-modal-actions button{width:100%}
-  .axon-client-portal .agency-footer{flex-direction:column;gap:6px}
-}
-@media(max-width:390px){
-  .axon-client-portal .agency-topbar .secure-indicator{display:none}
-  .axon-client-portal .agency-content{padding-inline:12px}
-  .axon-client-portal .cp-metric{padding:11px}
-  .axon-client-portal .cp-metric>strong{font-size:20px}
-  .axon-client-portal .cp-campaign-filter button{font-size:7px}
-}
-@media(prefers-reduced-motion:reduce){
-  .axon-client-portal *,.axon-client-portal *:before,.axon-client-portal *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-}
-`;
 
 function isoDate(value: Date) {
   const year = value.getFullYear();
@@ -581,9 +297,7 @@ export default function ClientPortalDashboard({
   ];
 
   return (
-    <div className="axon-agency-app axon-client-portal axon-client-workspace">
-      <style jsx global>{agencyStyles}</style>
-      <style jsx global>{clientWorkspaceStyles}</style>
+    <div className="axon-client-portal axon-client-workspace">
       <aside className="agency-sidebar">
         <AxonClientBrand subtitle="CLIENT OPERATING SYSTEM" />
         <div className="agency-switcher">
@@ -592,11 +306,18 @@ export default function ClientPortalDashboard({
           <span className="switch-chevron">⌄</span>
         </div>
         <div className="agency-nav-label">ÁREA DA EMPRESA</div>
-        <nav className="agency-nav" aria-label="Navegação principal">
+        <nav className="agency-nav client-tabs" aria-label="Navegação principal">
           {clientNav.map((item) => (
-            <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)}>
-              <span>{item.icon}</span>{item.label}
-              {item.id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}
+            <button
+              key={item.id}
+              type="button"
+              className={tab === item.id ? "active" : ""}
+              aria-current={tab === item.id ? "page" : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              <span className="client-tab-icon" aria-hidden="true">{item.icon}</span>
+              <span className="client-tab-label">{item.label}</span>
+              {item.id === "deliveries" && pending.length > 0 && <em aria-label={pending.length + " entregas pendentes"}>{pending.length}</em>}
             </button>
           ))}
         </nav>
@@ -612,7 +333,7 @@ export default function ClientPortalDashboard({
       <main className="agency-main">
         <header className="agency-topbar">
           <div className="agency-breadcrumb"><span>Axon Client</span><b>/</b><strong>{clientNav.find((item) => item.id === tab)?.label}</strong></div>
-          <div className="agency-topbar-right"><NotificationCenter userId={userId} /><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{companyName.slice(0, 2).toUpperCase()}</span></div>
+          <div className="agency-topbar-right"><NotificationCenter userId={userId} /><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{companyName.slice(0, 2).toUpperCase()}</span><button type="button" className="client-mobile-signout" onClick={signOut}>Sair</button></div>
         </header>
         <div className="agency-content">
           <div className="agency-heading">
