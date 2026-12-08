@@ -62,11 +62,17 @@ export default function OwnerLeadResearch({ agencyId, userId, onImported }: { ag
     try {
       const ids = chosen.map(item => item.osm_type + ":" + item.osm_id);
       const { data: existing, error: checkError } = await supabase.from("axon_internal_prospect_leads")
-        .select("source_place_id,phone,company_name").eq("agency_id", agencyId)
-        .in("source_place_id", ids);
+        .select("source_place_id,phone,company_name").eq("agency_id", agencyId).limit(2000);
       if (checkError) throw checkError;
-      const existingIds = new Set((existing || []).map((row: {source_place_id:string|null}) => row.source_place_id));
-      const fresh = chosen.filter(item => !existingIds.has(item.osm_type + ":" + item.osm_id));
+      const existingIds = new Set((existing || []).map((row: {source_place_id:string|null}) => row.source_place_id).filter(Boolean));
+      const existingPhones = new Set((existing || []).map((row: {phone:string|null}) => (row.phone || "").replace(/\\D/g,"")).filter((phone:string) => phone.length >= 8));
+      const existingNames = new Set((existing || []).map((row: {company_name:string}) => row.company_name.trim().toLocaleLowerCase("pt-BR")));
+      const fresh = chosen.filter(item => {
+        const phone = (item.phone || "").replace(/\\D/g,"");
+        return !existingIds.has(item.osm_type + ":" + item.osm_id) &&
+          !(phone.length >= 8 && existingPhones.has(phone)) &&
+          !existingNames.has(item.name.trim().toLocaleLowerCase("pt-BR"));
+      });
       if (!fresh.length) { setMessage("Os leads selecionados já estão cadastrados. Nenhum duplicado foi criado."); return; }
       const payload = fresh.map(item => ({
         agency_id: agencyId, created_by: userId, company_name: item.name,
@@ -105,7 +111,7 @@ export default function OwnerLeadResearch({ agencyId, userId, onImported }: { ag
       <div className="or-field"><label>Limite</label><select value={limit} onChange={e=>setLimit(e.target.value)}><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></div>
       <button className="or-button" disabled={searching}>{searching?"Pesquisando…":"Pesquisar empresas"}</button>
     </form>
-    <p className="or-info">A pesquisa utiliza dados abertos do OpenStreetMap. A cobertura varia conforme a cidade e o cadastro local; telefone, site e Instagram só aparecem quando foram publicados na base.</p>
+    <p className="or-info">A pesquisa utiliza dados abertos do OpenStreetMap (© contribuidores do OpenStreetMap). A cobertura varia conforme a cidade e o cadastro local; telefone, site e Instagram só aparecem quando foram publicados na base.</p>
     {error&&<div className="or-alert error">{error}</div>}{message&&<div className="or-alert success">{message}</div>}
     {searched&&<div className="or-results"><div className="or-results-head"><div><strong>{results.length} resultado(s) encontrado(s)</strong><span> · Selecione os que deseja adicionar à etapa Novo lead</span></div><button className="or-link" type="button" onClick={()=>setSelected(allSelected?[]:results.map(item=>item.osm_type+":"+item.osm_id))}>{allSelected?"Desmarcar todos":"Selecionar todos"}</button></div>
       {results.length===0?<div className="or-empty">Nenhuma empresa encontrada. Experimente outro termo ou município.</div>:<div className="or-list">{results.map(item=>{const key=item.osm_type+":"+item.osm_id;return <label className="or-item" key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(current=>e.target.checked?[...current,key]:current.filter(id=>id!==key))}/><span className="or-copy"><b>{item.name}</b><small>{item.category} · {item.address||item.city}</small><small>{[item.phone,item.website,item.instagram].filter(Boolean).join(" · ")||"Sem telefone ou site informado na fonte"}</small><span className="or-meta">{item.website&&<a href={item.website} target="_blank" rel="noreferrer">Site</a>}{item.maps_url&&<a href={item.maps_url} target="_blank" rel="noreferrer">Ver no mapa</a>}</span></span></label>})}</div>}
