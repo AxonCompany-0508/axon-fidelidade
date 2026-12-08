@@ -288,23 +288,62 @@ export default function ClientPortalDashboard({
     return <div className="cp-goals-grid">{visible.map((goal) => <article className="cp-goal" key={goal.id}><div><b>{goal.name}</b><span>{metricLabel(goal.metric_key)} · até {dateLabel(goal.period_end)}</span></div><strong>{goal.metric_key === "spend" || goal.metric_key === "revenue" ? money(goal.actual) : numberLabel(goal.actual)} <small>/ {goal.metric_key === "spend" || goal.metric_key === "revenue" ? money(Number(goal.target_value)) : numberLabel(Number(goal.target_value))}</small></strong><div className="cp-progress"><i style={{ width: Math.min(100, goal.progress) + "%" }} /></div><small className="cp-goal-caption">{Math.min(100, goal.progress).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% da meta</small></article>)}</div>;
   }
 
-  return (
-    <div className="axon-client-portal">
-      <header className="client-header"><AxonClientBrand subtitle="PORTAL DO CLIENTE" /><div className="client-header-right"><NotificationCenter userId={userId} /><span className="client-secure"><i /> Área privada</span><button onClick={signOut}>Sair</button></div></header>
-      <main className="client-page-content">
-        <section className="client-hero">
-          <div className="client-company-identity">
-            {profile.company_logo_url && /^https:\/\//i.test(profile.company_logo_url) ? <img src={profile.company_logo_url} alt={"Logo de " + companyName} loading="lazy" referrerPolicy="no-referrer" /> : <span>{companyName.slice(0, 1).toUpperCase()}</span>}
-            <div><small>AMBIENTE EXCLUSIVO DA EMPRESA</small><h1>{companyName}</h1><p>Operação de marketing acompanhada pela {agencyName}</p></div>
-          </div>
-          <div className="client-hero-copy"><span>SEU MARKETING, MAIS TRANSPARENTE</span><h2>Olá, {companyName}.</h2><p>Resultados, campanhas, metas e entregas organizados em um só lugar.</p></div>
-        </section>
-        <nav className="client-tabs" aria-label="Seções do portal">
-          {([["overview", "Visão geral"], ["performance", "Performance"], ["campaigns", "Campanhas"], ["deliveries", "Entregas e aprovações"], ["messages", "Falar com a equipe"]] as [Tab, string][]).map(([id, label]) => <button key={id} type="button" data-tab={id} aria-label={label} aria-current={tab === id ? "page" : undefined} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><span className="client-tab-icon" aria-hidden="true">{tabIcons[id]}</span><span className="client-tab-label">{label}</span>{id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}</button>)}
-        </nav>
-        {notice && <div className="client-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
-        {error && <div className="client-error" role="alert">{error}</div>}
+  const clientNav: { id: Tab; label: string; icon: string }[] = [
+    { id: "overview", label: "Visão geral", icon: "⌂" },
+    { id: "campaigns", label: "Campanhas", icon: "◈" },
+    { id: "performance", label: "Performance", icon: "↗" },
+    { id: "deliveries", label: "Entregas", icon: "▣" },
+    { id: "messages", label: "Mensagens", icon: "✉" }
+  ];
 
+  return (
+    <div className="axon-agency-app axon-client-portal axon-client-workspace">
+      <aside className="agency-sidebar">
+        <AxonClientBrand subtitle="CLIENT OPERATING SYSTEM" />
+        <div className="agency-switcher">
+          <span className="agency-avatar">{companyName.slice(0, 1).toUpperCase()}</span>
+          <span><b>{companyName}</b><small>Workspace da empresa</small></span>
+          <span className="switch-chevron">⌄</span>
+        </div>
+        <div className="agency-nav-label">ÁREA DA EMPRESA</div>
+        <nav className="agency-nav" aria-label="Navegação principal">
+          {clientNav.map((item) => (
+            <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)}>
+              <span>{item.icon}</span>{item.label}
+              {item.id === "deliveries" && pending.length > 0 && <em>{pending.length}</em>}
+            </button>
+          ))}
+        </nav>
+        <div className="agency-sidebar-bottom">
+          <div className="agency-profile">
+            <span className="profile-avatar">{companyName.slice(0, 2).toUpperCase()}</span>
+            <span><b>{companyName}</b><small>Cliente Axon</small></span>
+          </div>
+          <button className="agency-logout" onClick={signOut}>Sair da conta <span>↗</span></button>
+        </div>
+      </aside>
+
+      <main className="agency-main">
+        <header className="agency-topbar">
+          <div className="agency-breadcrumb"><span>Axon Client</span><b>/</b><strong>{clientNav.find((item) => item.id === tab)?.label}</strong></div>
+          <div className="agency-topbar-right"><NotificationCenter userId={userId} /><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{companyName.slice(0, 2).toUpperCase()}</span></div>
+        </header>
+        <div className="agency-content">
+          <div className="agency-heading">
+            <div>
+              <span className="axon-eyebrow">{companyName.toUpperCase()}</span>
+              <h1>{clientNav.find((item) => item.id === tab)?.label}</h1>
+              <p>{tab === "overview" ? "Acompanhe os principais indicadores e atividades da sua empresa." : tab === "campaigns" ? "Consulte suas campanhas, objetivos, canais e status." : tab === "performance" ? "Acompanhe resultados, indicadores e metas da sua empresa." : tab === "deliveries" ? "Revise materiais enviados e acompanhe suas aprovações." : "Converse diretamente com a equipe responsável pela sua conta."}</p>
+            </div>
+          </div>
+          {notice && <div className="axon-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
+          {error && <div className="axon-error" role="alert">{error}</div>}
+          <section className="client-hero axon-client-company-banner">
+            <div className="client-company-identity">
+              {profile.company_logo_url && /^https:\/\//i.test(profile.company_logo_url) ? <img src={profile.company_logo_url} alt={"Logo de " + companyName} loading="lazy" referrerPolicy="no-referrer" /> : <span>{companyName.slice(0, 1).toUpperCase()}</span>}
+              <div><small>AMBIENTE EXCLUSIVO DA EMPRESA</small><h1>{companyName}</h1><p>Operação acompanhada pela {agencyName}</p></div>
+            </div>
+          </section>
         {tab === "overview" && (
           <>
             <div className="cp-toolbar"><div><span className="cp-eyebrow">PAINEL EXECUTIVO</span><h2>Visão geral</h2><p>Um resumo da operação e dos resultados registrados.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
@@ -407,6 +446,7 @@ export default function ClientPortalDashboard({
           </section>
         )}
         <footer className="client-footer"><span>AXON CLIENT</span><span>Portal privado de {companyName} · Dados por período</span></footer>
+        </div>
       </main>
 
       {reviewingId && <div className="cp-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewingId(""); }}><form className="cp-review-modal" onSubmit={reviewDelivery}><button className="cp-modal-close" type="button" onClick={() => setReviewingId("")}>×</button><span className="cp-eyebrow">Revisão de material</span><h3>{reviewMode === "approved" ? "Aprovar entrega" : "Solicitar ajuste"}</h3><p>{reviewMode === "approved" ? "Confirme que o material está aprovado para que a equipe possa seguir." : "Descreva com clareza o que precisa ser ajustado. A equipe receberá sua solicitação."}</p><label>Comentário {reviewMode === "changes_requested" ? "(obrigatório)" : "(opcional)"}<textarea rows={4} value={reviewComment} onChange={(event) => setReviewComment(event.target.value)} maxLength={2000} placeholder="Escreva seu comentário…" required={reviewMode === "changes_requested"} /></label><div className="cp-modal-actions"><button type="button" className="cp-button-secondary" onClick={() => setReviewingId("")}>Cancelar</button><button disabled={busy} className="cp-button-primary">{busy ? "Enviando…" : reviewMode === "approved" ? "Confirmar aprovação" : "Enviar solicitação"}</button></div></form></div>}
