@@ -924,3 +924,113 @@
   .axon-client-portal .client-tabs button { min-height: 54px; }
   .axon-client-portal .client-tabs .client-tab-label { font-size: 8px; }
 }
+
+
+/* AXON CONNECT — experiência de conversa no portal do cliente */
+.axon-client-portal .cp-messages-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 18px;
+}
+.axon-client-portal .cp-messages-panel > .cp-panel-heading {
+  padding: 22px 24px;
+  margin: 0;
+  border-bottom: 1px solid rgba(231,202,173,.12);
+  background: linear-gradient(115deg, rgba(233,154,85,.10), transparent 62%), #17120f;
+}
+.axon-client-portal .cp-messages-panel > .cp-message-instructions {
+  margin: 16px 20px 12px;
+}
+.axon-client-portal .cp-messages-panel .cp-message-thread-label {
+  margin: 0 20px;
+  padding: 12px 0;
+}
+.axon-client-portal .cp-messages-panel .cp-message-list {
+  min-height: 300px;
+  max-height: min(58vh, 620px);
+  padding: 20px clamp(14px, 3vw, 28px);
+  background:
+    radial-gradient(circle at 15% 15%, rgba(233,154,85,.045), transparent 35%),
+    #100d0b;
+  background-image: radial-gradient(rgba(255,255,255,.025) .7px, transparent .7px);
+  background-size: 17px 17px;
+  gap: 12px;
+}
+.axon-client-portal .cp-messages-panel .cp-message {
+  position: relative;
+  width: fit-content;
+  max-width: min(78%, 650px);
+  padding: 11px 14px 9px;
+  border: 1px solid rgba(231,202,173,.12);
+  border-radius: 15px 15px 15px 4px;
+  background: #211a15;
+  box-shadow: 0 5px 16px rgba(0,0,0,.12);
+}
+.axon-client-portal .cp-messages-panel .cp-message.from-client {
+  align-self: flex-end;
+  border-color: rgba(233,154,85,.25);
+  border-radius: 15px 15px 4px 15px;
+  background: linear-gradient(145deg, #392719, #2a1d14);
+}
+.axon-client-portal .cp-messages-panel .cp-message > span {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffc08d;
+  font-size: 10px;
+  font-weight: 800;
+}
+.axon-client-portal .cp-messages-panel .cp-message p {
+  margin: 0;
+  color: #fff6ed;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.axon-client-portal .cp-messages-panel .cp-message small {
+  display: block;
+  margin-top: 7px;
+  color: #b8a99b;
+  font-size: 9px;
+  text-align: right;
+}
+.axon-client-portal .cp-messages-panel .cp-message-form {
+  margin: 0;
+  padding: 16px 20px 20px;
+  border-top: 1px solid rgba(231,202,173,.12);
+  background: #17120f;
+  gap: 10px;
+}
+.axon-client-portal .cp-messages-panel .cp-message-form textarea {
+  min-height: 54px;
+  max-height: 150px;
+  resize: vertical;
+  border-radius: 13px;
+  border-color: rgba(231,202,173,.17);
+  background: #0e0b09;
+}
+.axon-client-portal .cp-messages-panel .cp-message-form-footer {
+  align-items: center;
+}
+.axon-client-portal .cp-messages-panel .cp-message-form-footer button {
+  min-height: 43px;
+  padding-inline: 18px;
+  border-radius: 11px;
+}
+@media (max-width: 700px) {
+  .axon-client-portal .cp-messages-panel { padding: 0; }
+  .axon-client-portal .cp-messages-panel > .cp-panel-heading { padding: 18px 16px; }
+  .axon-client-portal .cp-messages-panel > .cp-message-instructions { margin: 12px 14px 8px; }
+  .axon-client-portal .cp-messages-panel .cp-message-thread-label { margin-inline: 14px; }
+  .axon-client-portal .cp-messages-panel .cp-message-list {
+    min-height: 280px;
+    max-height: 52vh;
+    padding: 16px 12px;
+  }
+  .axon-client-portal .cp-messages-panel .cp-message { max-width: 90%; }
+  .axon-client-portal .cp-messages-panel .cp-message p { font-size: 12px; }
+  .axon-client-portal .cp-messages-panel .cp-message-form { padding: 13px 14px 16px; }
+  .axon-client-portal .cp-messages-panel .cp-message-form-footer { gap: 10px; }
+  .axon-client-portal .cp-messages-panel .cp-message-form-footer button { width: 100%; }
+}
