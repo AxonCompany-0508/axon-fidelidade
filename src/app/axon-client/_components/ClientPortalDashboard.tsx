@@ -50,6 +50,39 @@ function sourceLabel(value: string) {
   const names: Record<string, string> = { meta_ads: "Meta Ads", google_ads: "Google Ads", manual: "Registro manual", other: "Outra origem" };
   return names[value] || value;
 }
+function objectiveLabel(value: string | null | undefined) {
+  if (!value?.trim()) return "Objetivo não informado";
+  const key = value.trim().toUpperCase().replace(/[\s-]+/g, "_");
+  const names: Record<string, string> = {
+    MESSAGES: "Mensagens",
+    OUTCOME_SALES: "Vendas",
+    SALES: "Vendas",
+    LEADS: "Geração de leads",
+    OUTCOME_LEADS: "Geração de leads",
+    TRAFFIC: "Tráfego",
+    OUTCOME_TRAFFIC: "Tráfego",
+    AWARENESS: "Reconhecimento",
+    OUTCOME_AWARENESS: "Reconhecimento",
+    ENGAGEMENT: "Engajamento",
+    APP_PROMOTION: "Promoção de aplicativo"
+  };
+  return names[key] || value.replace(/_/g, " ").toLocaleLowerCase("pt-BR");
+}
+function campaignDisplayName(campaign: Campaign) {
+  const original = campaign.name?.trim() || "";
+  const cleaned = original
+    .replace(/^\[\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}\]\s*/i, "")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "")
+    .replace(/\b(promovendo|promover|promoted|boosting|boosted)\b/gi, "")
+    .replace(/[“”'‘’"]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–—:|]+|[\s\-–—:|]+$/g, "")
+    .trim();
+  if (cleaned.length >= 4 && !/^(https?:|www\.)/i.test(cleaned)) return cleaned;
+  return campaign.objective
+    ? "Campanha de " + objectiveLabel(campaign.objective).toLocaleLowerCase("pt-BR")
+    : "Campanha sem título";
+}
 function metricLabel(value: string) {
   const names: Record<string, string> = { leads: "Leads", conversions: "Conversões", spend: "Investimento", clicks: "Cliques", impressions: "Impressões", revenue: "Receita atribuída" };
   return names[value] || value;
@@ -357,7 +390,7 @@ export default function ClientPortalDashboard({
               type="button"
               className={tab === item.id ? "active" : ""}
               aria-current={tab === item.id ? "page" : undefined}
-              onClick={() => setTab(item.id)}
+              onClick={() => navigateTab(item.id)}
             >
               <span className="client-tab-icon" aria-hidden="true">{item.icon}</span>
               <span className="client-tab-label">{item.label}</span>
@@ -404,18 +437,26 @@ export default function ClientPortalDashboard({
                 <span>VISÃO DA OPERAÇÃO</span>
                 <strong>{activeCampaigns.length} {activeCampaigns.length === 1 ? "campanha ativa" : "campanhas ativas"}</strong>
                 <small>{pending.length > 0 ? pending.length + (pending.length === 1 ? " entrega aguardando sua aprovação" : " entregas aguardando sua aprovação") : "Nenhuma aprovação pendente neste momento"}</small>
-                <button type="button" onClick={() => setTab(pending.length > 0 ? "deliveries" : "campaigns")}>{pending.length > 0 ? "Revisar entregas" : "Acompanhar campanhas"} →</button>
+                <button type="button" onClick={() => navigateTab(pending.length > 0 ? "deliveries" : "campaigns")}>{pending.length > 0 ? "Revisar entregas" : "Acompanhar campanhas"} →</button>
               </div>
             </section>
             <div className="cp-toolbar"><div><span className="cp-eyebrow">PAINEL EXECUTIVO</span><h2>Indicadores da operação</h2><p>Resultados registrados e evolução no período selecionado.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
-            <section className="cp-metrics-grid">
-              {metricCard("Investimento registrado", hasCurrentData ? money(totals.spend) : "—", hasCurrentData ? "Soma dos registros no período" : "Aguardando dados", hasPreviousData ? comparison(totals.spend, previousTotals.spend) : null, "R$")}
-              {metricCard("Leads gerados", hasCurrentData ? numberLabel(totals.leads) : "—", hasCurrentData ? "Leads contabilizados" : "Aguardando dados", hasPreviousData ? comparison(totals.leads, previousTotals.leads) : null, "↗")}
-              {metricCard("Custo por lead", cpl == null ? "—" : money(cpl), cpl == null ? "Depende de investimento e leads" : "Investimento ÷ leads", null, "CPL")}
-              {metricCard("Conversões", hasCurrentData ? numberLabel(totals.conversions) : "—", hasCurrentData ? "Conversões registradas" : "Aguardando dados", hasPreviousData ? comparison(totals.conversions, previousTotals.conversions) : null, "◎")}
-              {metricCard("Impressões", hasCurrentData ? numberLabel(totals.impressions) : "—", hasCurrentData ? "Exibições registradas" : "Aguardando dados", hasPreviousData ? comparison(totals.impressions, previousTotals.impressions) : null, "◌")}
-              {metricCard("ROAS", roas == null ? "—" : roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x", roas == null ? "Receita atribuída não informada" : "Receita atribuída ÷ investimento", null, "×")}
-            </section>
+            {hasCurrentData ? (
+              <section className="cp-metrics-grid">
+                {metricCard("Investimento registrado", money(totals.spend), "Soma dos registros no período", hasPreviousData ? comparison(totals.spend, previousTotals.spend) : null, "R$")}
+                {metricCard("Leads gerados", numberLabel(totals.leads), "Leads contabilizados", hasPreviousData ? comparison(totals.leads, previousTotals.leads) : null, "↗")}
+                {metricCard("Custo por lead", cpl == null ? "—" : money(cpl), cpl == null ? "Depende de investimento e leads" : "Investimento ÷ leads", null, "CPL")}
+                {metricCard("Conversões", numberLabel(totals.conversions), "Conversões registradas", hasPreviousData ? comparison(totals.conversions, previousTotals.conversions) : null, "◎")}
+                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições registradas", hasPreviousData ? comparison(totals.impressions, previousTotals.impressions) : null, "◌")}
+                {metricCard("ROAS", roas == null ? "—" : roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x", roas == null ? "Receita atribuída não informada" : "Receita atribuída ÷ investimento", null, "×")}
+              </section>
+            ) : (
+              <section className="cp-data-empty">
+                <span className="cp-eyebrow">DADOS DO PERÍODO</span>
+                <h3>Os resultados ainda não foram publicados</h3>
+                <p>Quando a equipe Axon registrar os indicadores deste período, investimento, leads e conversões aparecerão aqui.</p>
+              </section>
+            )}
             <div className="cp-main-grid">
               <section className="cp-panel cp-chart-panel"><div className="cp-panel-heading"><div><h3>Evolução de leads</h3><p>Registros agrupados pelo início de cada período</p></div><span className="cp-chip">{dateLabel(dateRange.start)} — {dateLabel(dateRange.end)}</span></div>
                 {!hasCurrentData ? <div className="cp-empty"><b>Sem dados de performance</b><span>Quando a equipe registrar resultados, a evolução aparecerá aqui.</span></div> : <div className="cp-bars" role="img" aria-label="Gráfico de leads por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{numberLabel(value.leads)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.leads / maxLeads * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
@@ -444,15 +485,23 @@ export default function ClientPortalDashboard({
 
         {tab === "performance" && (
           <>
-            <div className="cp-toolbar"><div><span className="cp-eyebrow">Análise detalhada</span><h2>Performance</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
-            <section className="cp-metrics-grid cp-metrics-detailed">
-              {metricCard("Investimento", hasCurrentData ? money(totals.spend) : "—", hasCurrentData ? "Registros do período" : "Aguardando dados", null, "R$")}
-              {metricCard("Alcance", hasCurrentData ? numberLabel(totals.reach) : "—", "Pessoas alcançadas, quando informado", null, "◎")}
-              {metricCard("Cliques", hasCurrentData ? numberLabel(totals.clicks) : "—", "Cliques registrados", null, "↗")}
-              {metricCard("CTR", percent(ctr), "Cliques ÷ impressões", null, "%")}
-              {metricCard("CPC", cpc == null ? "—" : money(cpc), "Investimento ÷ cliques", null, "R$")}
-              {metricCard("CPM", cpm == null ? "—" : money(cpm), "Investimento por mil impressões", null, "R$")}
-            </section>
+            <div className="cp-toolbar"><div><span className="cp-eyebrow">Análise detalhada</span><h2>Indicadores de desempenho</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
+            {hasCurrentData ? (
+              <section className="cp-metrics-grid cp-metrics-detailed">
+                {metricCard("Investimento", money(totals.spend), "Registros do período", null, "R$")}
+                {metricCard("Alcance", numberLabel(totals.reach), "Pessoas alcançadas, quando informado", null, "◎")}
+                {metricCard("Cliques", numberLabel(totals.clicks), "Cliques registrados", null, "↗")}
+                {metricCard("CTR", percent(ctr), "Cliques ÷ impressões", null, "%")}
+                {metricCard("CPC", cpc == null ? "—" : money(cpc), "Investimento ÷ cliques", null, "R$")}
+                {metricCard("CPM", cpm == null ? "—" : money(cpm), "Investimento por mil impressões", null, "R$")}
+              </section>
+            ) : (
+              <section className="cp-data-empty">
+                <span className="cp-eyebrow">DADOS DO PERÍODO</span>
+                <h3>Sem dados de desempenho neste intervalo</h3>
+                <p>Selecione outro período ou aguarde a publicação dos relatórios pela equipe Axon.</p>
+              </section>
+            )}
             <div className="cp-main-grid">
               <section className="cp-panel"><div className="cp-panel-heading"><div><h3>Resultado por origem</h3><p>Distribuição dos registros por plataforma ou origem informada</p></div></div>
                 {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando houver dados registrados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.leads)} leads · {numberLabel(value.impressions)} impressões</span></div><strong>{money(value.spend)}</strong></article>)}
@@ -460,7 +509,7 @@ export default function ClientPortalDashboard({
               <section className="cp-panel"><div className="cp-panel-heading"><div><h3>Metas e progresso</h3><p>Resultados no intervalo definido para cada objetivo</p></div></div>{renderGoals()}</section>
             </div>
             <section className="cp-panel"><div className="cp-panel-heading"><div><h3>Desempenho por campanha</h3><p>Investimento e resultados associados a cada campanha</p></div></div>
-              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha cadastrada.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Status</th><th>Orçamento previsto</th><th>Investimento registrado</th><th>Leads</th><th>CPL</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData }) => <tr key={campaign.id}><td><b>{campaign.name}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</span></td><td>{campaign.budget == null ? "—" : money(campaign.budget)}</td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(total.leads) : "—"}</td><td>{hasCampaignData && total.leads > 0 ? money(total.spend / total.leads) : "—"}</td></tr>)}</tbody></table></div>}
+              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha cadastrada.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Status</th><th>Orçamento previsto</th><th>Investimento registrado</th><th>Leads</th><th>CPL</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</span></td><td>{campaign.budget == null ? "—" : money(campaign.budget)}</td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(total.leads) : "—"}</td><td>{hasCampaignData && total.leads > 0 ? money(total.spend / total.leads) : "—"}</td></tr>)}</tbody></table></div>}
               <p className="cp-footnote">Orçamento previsto é o valor cadastrado para a campanha; investimento registrado vem dos relatórios de performance.</p>
             </section>
             <section className="cp-panel cp-insights-panel"><div className="cp-panel-heading"><div><h3>Leitura de performance</h3><p>Resumo analítico calculado com os dados disponíveis</p></div></div>{insights.map((item, index) => <div className="cp-insight-row" key={index}><i>{index + 1}</i><p>{item}</p></div>)}{!hasCurrentData && <div className="cp-empty">Os indicadores serão calculados assim que a equipe registrar resultados para o período.</div>}</section>
@@ -544,8 +593,8 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
           return (
             <article className="cp-campaign-card-v2" key={campaign.id}>
               <div className="cp-campaign-top"><span className="cp-campaign-brand">◈ {campaign.channel || "Campanha"}</span><small className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</small></div>
-              <h4>{campaign.name}</h4>
-              <p className="cp-campaign-objective">{campaign.objective || "Objetivo não informado"}{campaign.description ? " · " + campaign.description : ""}</p>
+              <h4>{campaignDisplayName(campaign)}</h4>
+              <p className="cp-campaign-objective">{objectiveLabel(campaign.objective)}{campaign.description ? " · " + campaign.description : ""}</p>
               <div className="cp-campaign-kpis">
                 <div className="cp-campaign-stat"><span>Orçamento previsto</span><b>{campaign.budget == null ? "—" : money(campaign.budget)}</b></div>
                 <div className="cp-campaign-stat"><span>Investimento registrado</span><b>{related.length ? money(total.spend) : "—"}</b></div>
