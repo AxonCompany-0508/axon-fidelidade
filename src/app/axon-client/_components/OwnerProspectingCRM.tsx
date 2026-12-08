@@ -71,7 +71,13 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
   const selectedTasks = selected ? tasks.filter(t=>t.lead_id===selected.id) : [];
 
   function startCreate(){ setSelected(null); setForm(emptyLead); setModal(true); setError(""); }
-  function editLead(lead:Lead){ setSelected(lead); setForm({...emptyLead,...lead,estimated_value:lead.estimated_value==null?"":String(lead.estimated_value),next_follow_up_at:lead.next_follow_up_at?new Date(lead.next_follow_up_at).toISOString().slice(0,16):""}); setModal(true); setError(""); }
+  function editLead(lead:Lead){ setSelected(lead); setForm({
+    company_name:lead.company_name||"",contact_name:lead.contact_name||"",phone:lead.phone||"",whatsapp:lead.whatsapp||"",
+    email:lead.email||"",website:lead.website||"",instagram:lead.instagram||"",city:lead.city||"",state:lead.state||"SP",
+    segment:lead.segment||"",source:lead.source||"manual",status:lead.status||"new",temperature:lead.temperature||"warm",
+    service_interest:lead.service_interest||"",estimated_value:lead.estimated_value==null?"":String(lead.estimated_value),
+    notes:lead.notes||"",next_follow_up_at:lead.next_follow_up_at?new Date(lead.next_follow_up_at).toISOString().slice(0,16):""
+  }); setModal(true); setError(""); }
   async function saveLead(e:FormEvent){ e.preventDefault(); setBusy(true); setError(""); setNotice("");
     const payload = {...form,agency_id:agencyId,created_by:userId,company_name:form.company_name.trim(),estimated_value:form.estimated_value?Number(form.estimated_value):null,next_follow_up_at:form.next_follow_up_at?new Date(form.next_follow_up_at).toISOString():null,updated_at:new Date().toISOString()};
     const result = selected ? await supabase.from("axon_internal_prospect_leads").update(payload).eq("id",selected.id).eq("agency_id",agencyId).select("*").single() : await supabase.from("axon_internal_prospect_leads").insert(payload).select("*").single();
