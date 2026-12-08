@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
+import OwnerLeadResearch from "./OwnerLeadResearch";
 
 type Lead = {
   id: string; agency_id: string; company_name: string; contact_name: string | null;
@@ -36,7 +37,7 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
   const [query,setQuery] = useState("");
   const [stageFilter,setStageFilter] = useState("all");
   const [sourceFilter,setSourceFilter] = useState("all");
-  const [view,setView] = useState<"pipeline"|"leads"|"agenda">("pipeline");
+  const [view,setView] = useState<"pipeline"|"leads"|"agenda"|"research">("pipeline");
   const [modal,setModal] = useState(false);
   const [selected,setSelected] = useState<Lead|null>(null);
   const [form,setForm] = useState(emptyLead);
@@ -135,12 +136,12 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
       <div className="op-stat"><span>LEADS PRIORITÁRIOS</span><strong>{hotLeads.length}</strong><small>Classificados como alta temperatura</small></div>
     </div>
     <div className="op-toolbar">
-      <div className="op-tabs"><button className={view==="pipeline"?"op-tab active":"op-tab"} onClick={()=>setView("pipeline")}>Pipeline</button><button className={view==="leads"?"op-tab active":"op-tab"} onClick={()=>setView("leads")}>Todos os leads</button><button className={view==="agenda"?"op-tab active":"op-tab"} onClick={()=>setView("agenda")}>Agenda <span>{openTasks.length}</span></button></div>
+      <div className="op-tabs"><button className={view==="pipeline"?"op-tab active":"op-tab"} onClick={()=>setView("pipeline")}>Pipeline</button><button className={view==="leads"?"op-tab active":"op-tab"} onClick={()=>setView("leads")}>Todos os leads</button><button className={view==="agenda"?"op-tab active":"op-tab"} onClick={()=>setView("agenda")}>Agenda <span>{openTasks.length}</span></button><button className={view==="research"?"op-tab active":"op-tab"} onClick={()=>setView("research")}>Buscar leads</button></div>
       <input className="op-search" placeholder="Buscar empresa, contato, cidade..." value={query} onChange={e=>setQuery(e.target.value)}/>
       <select className="op-select" value={stageFilter} onChange={e=>setStageFilter(e.target.value)}><option value="all">Todas as etapas</option>{stages.map(([v,l])=><option key={v} value={v}>{l}</option>)}{terminalStages.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
       <select className="op-select" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="all">Todas as origens</option><option value="manual">Manual</option><option value="google_places">Google Maps</option><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option><option value="referral">Indicação</option><option value="other">Outros</option></select>
     </div>
-    {loading?<div className="op-empty">Carregando sua base comercial com segurança…</div>:view==="pipeline"?(
+    {view==="research"?<OwnerLeadResearch agencyId={agencyId} userId={userId} onImported={load}/>:loading?<div className="op-empty">Carregando sua base comercial com segurança…</div>:view==="pipeline"?(
       <div className="op-board">{stages.map(([stage,label])=>{const items=filtered.filter(l=>normalizeStage(l.status)===stage && !["won","lost"].includes(l.status));return <section className="op-column" key={stage}><div className="op-column-head"><b>{label}</b><span>{items.length}</span></div><div className="op-column-body">{items.length===0?<div className="op-empty">Nenhum lead</div>:items.map(lead=><div className="op-lead-card" key={lead.id}><button style={{all:"unset",display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSelected(lead);setDetailTab("overview");}}><div className="op-lead-top"><b>{lead.company_name}</b><span className={"op-temp "+lead.temperature}>{lead.temperature==="hot"?"Quente":lead.temperature==="warm"?"Morno":"Frio"}</span></div><small>{[lead.segment,lead.city,lead.state].filter(Boolean).join(" · ")||"Segmento não informado"}</small><div className="op-lead-meta"><span>{lead.contact_name||"Sem contato"}</span><b>{money(lead.estimated_value)}</b></div></button><div className="op-card-actions"><select aria-label={"Mover "+lead.company_name+" de etapa"} value={lead.status} onChange={e=>void changeStage(lead,e.target.value)}>{stages.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div></div>)}</div></section>})}</div>
     ):view==="leads"?(
       <div className="op-table-wrap"><table className="op-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>SEGMENTO / CIDADE</th><th>ETAPA</th><th>TEMPERATURA</th><th>PRÓXIMA AÇÃO</th></tr></thead><tbody>{filtered.map(l=><tr key={l.id}><td><button onClick={()=>{setSelected(l);setDetailTab("overview");}}>{l.company_name}</button></td><td>{l.contact_name||l.phone||"—"}</td><td>{[l.segment,l.city].filter(Boolean).join(" · ")||"—"}</td><td>{stageName(l.status)}</td><td>{l.temperature}</td><td>{l.next_follow_up_at?dateTime(l.next_follow_up_at):"Definir"}</td></tr>)}</tbody></table>{filtered.length===0&&<div className="op-empty">Nenhum lead encontrado. Ajuste os filtros ou cadastre um novo.</div>}</div>
