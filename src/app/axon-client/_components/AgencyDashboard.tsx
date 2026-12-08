@@ -36,6 +36,7 @@ type MessageRow = {
   body: string;
   created_at: string;
 };
+type ConversationStateRow = { client_id: string; is_archived: boolean };
 type DeliveryRow = {
   id: string;
   client_id: string;
@@ -99,6 +100,8 @@ export default function AgencyDashboard({
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryRow[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [conversationStates, setConversationStates] = useState<ConversationStateRow[]>([]);
+  const [conversationFilter, setConversationFilter] = useState<"active" | "archived">("active");
   const [selectedMessageClientId, setSelectedMessageClientId] = useState("");
   const [messageText, setMessageText] = useState("");
   const [messageSearch, setMessageSearch] = useState("");
@@ -127,7 +130,7 @@ export default function AgencyDashboard({
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [clientResult, campaignResult, deliveryResult, messageResult] = await Promise.all([
+    const [clientResult, campaignResult, deliveryResult, messageResult, conversationStateResult] = await Promise.all([
       supabase
         .from("axon_client_clients")
         .select("id,name,company_name,email,phone,status,created_at")
@@ -150,15 +153,21 @@ export default function AgencyDashboard({
         .eq("agency_id", agencyId)
         .eq("is_internal", false)
         .order("created_at", { ascending: false })
-        .limit(200)
+        .limit(200),
+      supabase
+        .from("axon_client_conversation_state")
+        .select("client_id,is_archived")
+        .eq("agency_id", agencyId)
+        .eq("user_id", userId)
     ]);
 
-    if (clientResult.error || campaignResult.error || deliveryResult.error || messageResult.error) {
+    if (clientResult.error || campaignResult.error || deliveryResult.error || messageResult.error || conversationStateResult.error) {
       setError(
         clientResult.error?.message ||
           campaignResult.error?.message ||
           deliveryResult.error?.message ||
           messageResult.error?.message ||
+          conversationStateResult.error?.message ||
           "Não foi possível carregar os dados da agência."
       );
     } else {
@@ -175,6 +184,7 @@ export default function AgencyDashboard({
       setDeliverySignedUrls(Object.fromEntries(signedEntries.filter((entry) => entry[1])));
       const newestMessages = ((messageResult.data || []) as MessageRow[]).reverse();
       setMessages(newestMessages);
+      setConversationStates((conversationStateResult.data || []) as ConversationStateRow[]);
       setSelectedMessageClientId((current) => current || newestMessages[newestMessages.length - 1]?.client_id || (clientResult.data?.[0]?.id ?? ""));
     }
     setLoading(false);
@@ -242,9 +252,11 @@ export default function AgencyDashboard({
     .map((client) => {
       const clientMessages = messages.filter((message) => message.client_id === client.id);
       const lastMessage = clientMessages[clientMessages.length - 1] || null;
-      return { client, lastMessage, messageCount: clientMessages.length };
+      const isArchived = conversationStates.find((item) => item.client_id === client.id)?.is_archived || false;
+      return { client, lastMessage, messageCount: clientMessages.length, isArchived };
     })
-    .filter(({ client }) =>
+    .filter(({ client, isArchived }) =>
+      isArchived === (conversationFilter === "archived") &&
       `${client.company_name || client.name} ${client.name} ${client.email || ""}`
         .toLowerCase()
         .includes(messageSearch.toLowerCase())
@@ -501,6 +513,28 @@ export default function AgencyDashboard({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function setConversationArchived(clientId: string, archived: boolean) {
+    setSaving(true);
+    setError("");
+    const { error: stateError } = await supabase
+      .from("axon_client_conversation_state")
+      .upsert({ agency_id: agencyId, client_id: clientId, user_id: userId, is_archived: archived }, { onConflict: "client_id,user_id" });
+    if (stateError) {
+      setError(stateError.message);
+    } else {
+      setConversationStates((current) => [
+        ...current.filter((item) => item.client_id !== clientId),
+        { client_id: clientId, is_archived: archived }
+      ]);
+      if (archived) {
+        const nextActive = clients.find((client) => client.id !== clientId && !(conversationStates.find((item) => item.client_id === client.id)?.is_archived || false));
+        setSelectedMessageClientId(nextActive?.id || "");
+      }
+      setNotice(archived ? "Conversa arquivada. O histórico foi preservado." : "Conversa restaurada para a lista ativa.");
+    }
+    setSaving(false);
   }
 
   async function sendAgencyMessage(event: FormEvent<HTMLFormElement>) {
@@ -775,50 +809,57 @@ export default function AgencyDashboard({
 
           {section === "messages" && (
             <section className="axon-panel axon-messages-panel">
-              <div className="axon-panel-heading">
-                <div><span className="axon-eyebrow">CANAL DE ATENDIMENTO</span><h2>Conversas com clientes</h2><p>Escolha uma empresa para consultar o histórico e responder. Tudo o que for enviado aqui aparece no portal daquele cliente.</p></div>
+              <div className="axon-panel-heading axon-chat-titlebar">
+                <div><span className="axon-eyebrow">AXON CONNECT</span><h2>Central de conversas</h2><p>Atendimento direto entre a Axon e as empresas.</p></div>
+                <button type="button" className="axon-secondary-button" onClick={() => { setConversationFilter("active"); setMessageSearch(""); setSelectedMessageClientId(clients[0]?.id || ""); }}>＋ Nova conversa</button>
               </div>
               {clients.length === 0 ? (
                 <div className="axon-empty"><b>Nenhum cliente cadastrado</b><span>Cadastre uma empresa na seção Clientes para começar uma conversa.</span></div>
               ) : (
                 <div className="axon-conversation-workspace">
                   <aside className="axon-conversation-sidebar" aria-label="Lista de conversas">
-                    <div className="axon-conversation-sidebar-head"><b>Empresas</b><span>{clients.length}</span></div>
-                    <input className="axon-search" value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Buscar empresa…" aria-label="Buscar conversa por empresa" />
+                    <div className="axon-conversation-sidebar-head"><b>Mensagens</b><span>{clients.length}</span></div>
+                    <input className="axon-search" value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Buscar conversa ou empresa…" aria-label="Buscar conversa por empresa" />
+                    <div className="axon-chat-filter-tabs">
+                      <button type="button" className={conversationFilter === "active" ? "active" : ""} onClick={() => setConversationFilter("active")}>Ativas</button>
+                      <button type="button" className={conversationFilter === "archived" ? "active" : ""} onClick={() => setConversationFilter("archived")}>Arquivadas</button>
+                    </div>
                     <div className="axon-conversation-list">
-                      {conversationClients.map(({ client, lastMessage, messageCount }) => (
-                        <button type="button" key={client.id} className={selectedMessageClientId === client.id ? "axon-conversation-item active" : "axon-conversation-item"} onClick={() => { setSelectedMessageClientId(client.id); setMessageText(""); setError(""); setNotice(""); }} aria-pressed={selectedMessageClientId === client.id}>
-                          <span className="axon-conversation-avatar">{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span>
-                          <span className="axon-conversation-copy">
-                            <b>{client.company_name || client.name}</b>
-                            <small>{lastMessage ? `${lastMessage.sender_type === "client" ? "Cliente: " : "Axon: "}${lastMessage.body}` : "Conversa ainda não iniciada"}</small>
-                            <em>{lastMessage ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(lastMessage.created_at)) : "Sem mensagens"} · {messageCount} {messageCount === 1 ? "mensagem" : "mensagens"}</em>
-                          </span>
-                        </button>
+                      {conversationClients.map(({ client, lastMessage, messageCount, isArchived }) => (
+                        <div key={client.id} className={selectedMessageClientId === client.id ? "axon-conversation-item-wrap active" : "axon-conversation-item-wrap"}>
+                          <button type="button" className="axon-conversation-item" onClick={() => { setSelectedMessageClientId(client.id); setMessageText(""); setError(""); setNotice(""); }} aria-pressed={selectedMessageClientId === client.id}>
+                            <span className="axon-conversation-avatar">{(client.company_name || client.name).slice(0, 1).toUpperCase()}</span>
+                            <span className="axon-conversation-copy">
+                              <b>{client.company_name || client.name}</b>
+                              <small>{lastMessage ? `${lastMessage.sender_type === "client" ? "Cliente: " : "Axon: "}${lastMessage.body}` : "Conversa ainda não iniciada"}</small>
+                              <em>{lastMessage ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(lastMessage.created_at)) : "Sem mensagens"} · {messageCount} {messageCount === 1 ? "mensagem" : "mensagens"}</em>
+                            </span>
+                          </button>
+                          <button type="button" className="axon-conversation-archive" title={isArchived ? "Restaurar conversa" : "Arquivar conversa"} aria-label={isArchived ? "Restaurar conversa" : "Arquivar conversa"} disabled={saving} onClick={() => void setConversationArchived(client.id, !isArchived)}>{isArchived ? "↶" : "⌑"}</button>
+                        </div>
                       ))}
-                      {conversationClients.length === 0 && <div className="axon-conversation-no-results">Nenhuma empresa encontrada.</div>}
+                      {conversationClients.length === 0 && <div className="axon-conversation-no-results">{conversationFilter === "archived" ? "Nenhuma conversa arquivada." : "Nenhuma conversa ativa encontrada."}</div>}
                     </div>
                   </aside>
                   <div className="axon-conversation-thread">
-                    {!selectedMessageClient ? <div className="axon-empty">Selecione uma empresa para abrir a conversa.</div> : (
+                    {!selectedMessageClient ? <div className="axon-chat-empty-state"><span>✉</span><b>Suas conversas, em um só lugar</b><small>Selecione uma empresa ao lado para abrir o atendimento.</small></div> : (
                       <>
                         <header className="axon-conversation-thread-head">
                           <span className="axon-conversation-avatar">{(selectedMessageClient.company_name || selectedMessageClient.name).slice(0, 1).toUpperCase()}</span>
-                          <div><b>{selectedMessageClient.company_name || selectedMessageClient.name}</b><small>Conversa privada · visível para esta empresa e para a equipe da agência</small></div>
+                          <div><b>{selectedMessageClient.company_name || selectedMessageClient.name}</b><small>{selectedMessageClient.email || "Canal privado da empresa"}</small></div>
+                          <button type="button" className="axon-thread-archive" disabled={saving} onClick={() => void setConversationArchived(selectedMessageClient.id, !(conversationStates.find((item) => item.client_id === selectedMessageClient.id)?.is_archived || false))}>{conversationStates.find((item) => item.client_id === selectedMessageClient.id)?.is_archived ? "Restaurar" : "Arquivar"}</button>
                         </header>
-                        <div className="axon-conversation-guidance"><b>Este é o canal direto com o cliente.</b><span>Use para dúvidas, alinhamentos, atualizações e orientações. Aprovações de materiais continuam na seção Entregas.</span></div>
-                        <div className="axon-agency-message-list" aria-live="polite">
-                          {selectedMessages.length === 0 ? <div className="axon-empty"><b>Comece a conversa com {selectedMessageClient.company_name || selectedMessageClient.name}</b><span>Envie uma mensagem abaixo. O cliente receberá o conteúdo diretamente no portal.</span></div> : selectedMessages.map((message) => (
+                        <div className="axon-chat-history" aria-live="polite">
+                          {selectedMessages.length === 0 ? <div className="axon-chat-empty-state"><span>✉</span><b>Comece a conversa</b><small>Envie a primeira mensagem para {selectedMessageClient.company_name || selectedMessageClient.name}.</small></div> : selectedMessages.map((message) => (
                             <article key={message.id} className={message.sender_type === "staff" ? "agency-message from-staff" : "agency-message from-client"}>
-                              <small>{message.sender_type === "staff" ? "Você · Equipe Axon" : selectedMessageClient.company_name || selectedMessageClient.name} · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(message.created_at))}</small>
                               <p>{message.body}</p>
+                              <small>{message.sender_type === "staff" ? "Axon" : selectedMessageClient.company_name || selectedMessageClient.name} · {new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date(message.created_at))}</small>
                             </article>
                           ))}
                         </div>
                         <form className="axon-agency-message-form" onSubmit={sendAgencyMessage}>
-                          <label htmlFor="axon-agency-message-input">Sua resposta</label>
-                          <textarea id="axon-agency-message-input" maxLength={5000} required rows={3} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Escreva uma resposta clara para o cliente…" />
-                          <div className="axon-message-composer-footer"><small>Esta mensagem ficará visível no portal de {selectedMessageClient.company_name || selectedMessageClient.name}.</small><button className="axon-primary-button" disabled={saving || !messageText.trim()}>{saving ? "Enviando…" : "Enviar resposta ↗"}</button></div>
+                          <textarea id="axon-agency-message-input" aria-label="Escreva uma mensagem" maxLength={5000} required rows={2} value={messageText} onChange={(event) => setMessageText(event.target.value)} placeholder="Digite uma mensagem…" />
+                          <button className="axon-primary-button" disabled={saving || !messageText.trim()}>{saving ? "Enviando…" : "Enviar ↗"}</button>
                         </form>
                       </>
                     )}
@@ -1064,5 +1105,61 @@ const agencyStyles = `
  .agency-home-card-heading h2,.agency-home-report h2{font-size:17px}
 }
 @media(max-width:380px){.agency-home-metrics>button{padding:11px 9px}.agency-home-metrics>button>span{font-size:7px}}
+
+
+/* Axon Connect — interface de conversas */
+.axon-chat-titlebar{display:flex!important;align-items:center!important;flex-direction:row!important;justify-content:space-between;gap:14px}
+.axon-messages-panel{padding:18px!important;background:#15110E!important}
+.axon-conversation-workspace{display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);gap:0;min-height:600px;border:1px solid #3A2D23;border-radius:15px;overflow:hidden;background:#100D0A}
+.axon-conversation-sidebar{border:0!important;border-right:1px solid #3A2D23!important;border-radius:0!important;padding:0!important;background:#17120F!important;min-height:600px}
+.axon-conversation-sidebar-head{padding:18px 16px 12px!important;margin:0!important}
+.axon-conversation-sidebar-head b{font-size:16px!important}
+.axon-conversation-sidebar>.axon-search{width:calc(100% - 28px)!important;margin:0 14px 12px;height:40px!important}
+.axon-chat-filter-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 14px 9px;padding:4px;background:#100C09;border-radius:9px}
+.axon-chat-filter-tabs button{height:31px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:11px;font-weight:750;cursor:pointer}
+.axon-chat-filter-tabs button.active{background:#FF7A1820;color:#FFB16F}
+.axon-conversation-list{gap:2px!important;max-height:510px!important;padding:0 7px 10px}
+.axon-conversation-item-wrap{display:flex;align-items:center;gap:2px;border:1px solid transparent;border-radius:10px}
+.axon-conversation-item-wrap.active{background:#FF7A1812;border-color:#FF7A1833}
+.axon-conversation-item-wrap .axon-conversation-item{flex:1;min-width:0;border:0!important;border-radius:9px!important;padding:11px 8px!important;background:transparent!important}
+.axon-conversation-avatar{width:42px!important;height:42px!important;flex:0 0 42px!important;border-radius:50%!important;background:#3B2A1E!important;color:#FFC18B!important}
+.axon-conversation-copy b{font-size:12px!important}
+.axon-conversation-copy small{font-size:10px!important;display:-webkit-box!important;-webkit-line-clamp:1;-webkit-box-orient:vertical;white-space:normal!important;overflow:hidden!important;line-height:1.45}
+.axon-conversation-copy em{font-size:9px!important;margin-top:5px!important}
+.axon-conversation-archive{width:30px;height:34px;flex:0 0 30px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:17px}
+.axon-conversation-archive:hover{background:#FFFFFF0A;color:#FFB16F}
+.axon-conversation-thread{display:flex;flex-direction:column;min-width:0;min-height:600px;background-color:#100D0A;background-image:radial-gradient(#FFFFFF08 .7px,transparent .7px);background-size:17px 17px}
+.axon-conversation-thread-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border:0!important;border-bottom:1px solid #3A2D23!important;border-radius:0!important;background:#19130F!important}
+.axon-conversation-thread-head>div{min-width:0;flex:1}
+.axon-conversation-thread-head b{display:block;font-size:13px}
+.axon-conversation-thread-head small{display:block;margin-top:4px;font-size:10px;color:var(--muted)}
+.axon-thread-archive{border:1px solid var(--line);background:#FFFFFF06;color:var(--muted);border-radius:8px;padding:7px 10px;font-size:10px;cursor:pointer}
+.axon-chat-history{flex:1;min-height:350px;max-height:520px;overflow:auto;padding:22px 20px;display:flex;flex-direction:column;gap:12px}
+.agency-message{max-width:min(78%,520px)!important;width:fit-content!important;padding:9px 12px!important;border:1px solid #403126!important;border-radius:12px!important;background:#211A14!important;box-shadow:0 3px 10px #0002}
+.agency-message.from-staff{align-self:flex-end!important;background:#3A2516!important;border-color:#70431F!important;border-bottom-right-radius:4px!important}
+.agency-message.from-client{align-self:flex-start!important;border-bottom-left-radius:4px!important}
+.agency-message p{font-size:13px!important;line-height:1.55!important;margin:0!important;overflow-wrap:anywhere}
+.agency-message small{display:block;text-align:right;margin-top:6px;font-size:9px!important;color:#B6A391!important}
+.axon-chat-empty-state{margin:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:30px;text-align:center;color:var(--muted)}
+.axon-chat-empty-state>span{width:54px;height:54px;display:grid;place-items:center;border-radius:50%;background:#FF7A1815;color:#FFB16F;font-size:24px}
+.axon-chat-empty-state b{font-size:14px;color:var(--text)}
+.axon-chat-empty-state small{font-size:11px;line-height:1.5;max-width:260px}
+.axon-agency-message-form{display:flex!important;align-items:flex-end!important;gap:10px!important;padding:13px 14px!important;border-top:1px solid #3A2D23!important;background:#19130F!important}
+.axon-agency-message-form textarea{min-height:44px;max-height:130px;resize:vertical;border-radius:11px!important;background:#100C09!important;font-size:12px!important}
+.axon-agency-message-form .axon-primary-button{min-height:43px;flex:0 0 auto}
+@media(max-width:760px){
+ .axon-chat-titlebar{align-items:flex-start!important;flex-direction:column!important}
+ .axon-chat-titlebar>.axon-secondary-button{width:100%}
+ .axon-messages-panel{padding:12px!important}
+ .axon-conversation-workspace{grid-template-columns:1fr;min-height:0}
+ .axon-conversation-sidebar{min-height:0;border-right:0!important;border-bottom:1px solid #3A2D23!important}
+ .axon-conversation-list{max-height:220px!important}
+ .axon-conversation-thread{min-height:480px}
+ .axon-chat-history{min-height:280px;max-height:420px;padding:16px 12px}
+ .agency-message{max-width:88%!important}
+ .axon-conversation-thread-head{padding:12px}
+ .axon-agency-message-form{padding:10px!important}
+ .axon-agency-message-form .axon-primary-button{padding:0 12px}
+}
 
 `;
