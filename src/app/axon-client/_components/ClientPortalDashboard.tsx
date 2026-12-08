@@ -6,6 +6,7 @@ import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
+import { agencyStyles } from "./AgencyDashboard";
 import "./client-portal-dashboard.css";
 
 type ClientProfile = { id: string; agency_id: string; name: string; company_name: string | null; email: string | null; phone: string | null; company_logo_url: string | null };
@@ -298,6 +299,7 @@ export default function ClientPortalDashboard({
 
   return (
     <div className="axon-agency-app axon-client-portal axon-client-workspace">
+      <style jsx global>{agencyStyles}</style>
       <aside className="agency-sidebar">
         <AxonClientBrand subtitle="CLIENT OPERATING SYSTEM" />
         <div className="agency-switcher">
