@@ -39,7 +39,7 @@ export default function OwnerLeadResearch({ agencyId, userId, onImported }: { ag
     try {
       const response = await fetch("/api/axon-client/prospect-search", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ term, city, state, limit: Number(limit) })
+        body: JSON.stringify({ term, city, state, limit: Number(limit), agencyId })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível pesquisar agora.");
