@@ -5,7 +5,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(BRAND_ASSETS))
+      .then((cache) => cache.addAll(BRAND_ASSETS).catch(() => undefined))
       .then(() => self.skipWaiting())
   );
 });

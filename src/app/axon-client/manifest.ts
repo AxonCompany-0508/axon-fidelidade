@@ -9,6 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/axon-client",
     scope: "/axon-client",
     display: "standalone",
+    display_override: ["standalone", "minimal-ui"],
     orientation: "portrait",
     background_color: "#100C09",
     theme_color: "#100C09",
@@ -17,6 +18,12 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         src: "/axon-client-icon-192.png",
         sizes: "192x192",
+        type: "image/png",
+        purpose: "any"
+      },
+      {
+        src: "/axon-client-icon-512.png",
+        sizes: "512x512",
         type: "image/png",
         purpose: "any"
       },

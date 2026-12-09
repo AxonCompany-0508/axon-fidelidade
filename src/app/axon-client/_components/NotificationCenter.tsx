@@ -20,7 +20,7 @@ type Preferences = {
   reports_enabled: boolean;
 };
 
-type PushState = "checking" | "unsupported" | "default" | "denied" | "enabled";
+type PushState = "checking" | "unsupported" | "default" | "denied" | "enabled" | "repair";
 
 const DEFAULT_PREFERENCES: Preferences = {
   messages_enabled: true,
@@ -107,11 +107,19 @@ export default function NotificationCenter({ userId }: { userId: string }) {
     try {
       const registration = await navigator.serviceWorker.getRegistration("/axon-client");
       const subscription = registration ? await registration.pushManager.getSubscription() : null;
-      setPushState(subscription && Notification.permission === "granted" ? "enabled" : "default");
+      if (subscription && Notification.permission === "granted") {
+        const { data, error: statusError } = await supabase.functions.invoke("axon-client-push", {
+          body: { action: "status", endpoint: subscription.endpoint }
+        });
+        if (statusError) throw statusError;
+        setPushState(data?.active === true ? "enabled" : "repair");
+      } else {
+        setPushState("default");
+      }
     } catch {
       setPushState("unsupported");
     }
-  }, []);
+  }, [supabase]);
 
   useEffect(() => {
     void loadData();
@@ -185,6 +193,18 @@ export default function NotificationCenter({ userId }: { userId: string }) {
       if (keyError || !keyData?.publicKey) throw new Error("Não foi possível preparar a conexão segura de notificações.");
 
       let subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        const { data: statusData, error: statusError } = await supabase.functions.invoke("axon-client-push", {
+          body: { action: "status", endpoint: subscription.endpoint }
+        });
+        if (statusError) throw new Error("Não foi possível verificar a inscrição anterior. Tente novamente.");
+        if (statusData?.active !== true) {
+          const oldEndpoint = subscription.endpoint;
+          await subscription.unsubscribe();
+          await supabase.functions.invoke("axon-client-push", { body: { action: "unsubscribe", endpoint: oldEndpoint } });
+          subscription = null;
+        }
+      }
       if (!subscription) {
         subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
@@ -229,12 +249,17 @@ export default function NotificationCenter({ userId }: { userId: string }) {
         body: { action: "test" }
       });
       if (testError) throw testError;
+      if (Number(data?.expired || 0) > 0) {
+        setPushState("repair");
+        throw new Error("A inscrição anterior expirou no serviço do navegador. Toque em Corrigir notificações para criar uma nova conexão segura.");
+      }
       if (!data?.sent) {
-        throw new Error("Nenhum dispositivo ativo recebeu o teste. Reative as notificações neste navegador.");
+        await inspectPushSupport();
+        throw new Error("Nenhum dispositivo ativo recebeu o teste. Verifique a conexão e tente reativar as notificações.");
       }
       setNotice("Notificação de teste enviada. Confira a central de notificações do seu celular.");
     } catch {
-      setError("Não foi possível enviar o teste. Confira a conexão e se este dispositivo continua inscrito.");
+      setError("Não foi possível enviar o teste. Confira a conexão e tente novamente.");
     } finally {
       setBusy(false);
     }
@@ -345,10 +370,12 @@ export default function NotificationCenter({ userId }: { userId: string }) {
 
           <div className="axon-notification-push">
             <div className="axon-notification-push-copy">
-              <b>{pushState === "enabled" ? "Notificações push ativadas" : "Receba avisos no celular"}</b>
+              <b>{pushState === "enabled" ? "Notificações push ativadas" : pushState === "repair" ? "Reconectar notificações" : "Receba avisos no celular"}</b>
               <span>{pushState === "enabled"
                 ? "Este dispositivo está conectado ao Axon."
-                : isIos && !isStandalone
+                : pushState === "repair"
+                  ? "A inscrição anterior não está mais válida. Gere uma nova conexão neste dispositivo."
+                  : isIos && !isStandalone
                   ? "No iPhone/iPad, adicione o portal à Tela de Início pelo Safari antes de ativar."
                   : pushState === "denied"
                     ? "A permissão está bloqueada nas configurações do navegador."
@@ -356,7 +383,7 @@ export default function NotificationCenter({ userId }: { userId: string }) {
             </div>
             {pushState === "enabled"
               ? <div className="axon-notification-push-actions"><button type="button" className="axon-push-secondary" disabled={busy} onClick={sendTestPush}>{busy ? "Aguarde…" : "Enviar teste"}</button><button type="button" className="axon-push-quiet" disabled={busy} onClick={disablePush}>Desativar</button></div>
-              : <button type="button" className="axon-push-primary" disabled={busy || pushState === "unsupported" || (isIos && !isStandalone)} onClick={enablePush}>{busy ? "Ativando…" : "Ativar"}</button>}
+              : <button type="button" className="axon-push-primary" disabled={busy || pushState === "unsupported" || (isIos && !isStandalone)} onClick={enablePush}>{busy ? "Conectando…" : pushState === "repair" ? "Corrigir notificações" : "Ativar"}</button>}
           </div>
 
           {error && <p className="axon-notification-error" role="alert">{error}</p>}
