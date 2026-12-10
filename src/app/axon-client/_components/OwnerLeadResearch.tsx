@@ -65,9 +65,9 @@ export default function OwnerLeadResearch({ agencyId, userId, onImported }: { ag
       setSearched(true);
       await supabase.from("axon_internal_prospect_searches").insert({
         agency_id: agencyId, query: term + " em " + city, city, state, segment: term,
-        provider: "openstreetmap", result_count: (data.results || []).length, searched_by: userId
+        provider: "openstreetmap", result_count: found.length, searched_by: userId
       });
-      if (!(data.results || []).length) setMessage("Nenhuma empresa encontrada nessa região. Tente outro termo ou cidade.");
+      if (!found.length) setMessage("Nenhuma empresa encontrada nessa região. Tente outro termo ou cidade.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha na pesquisa.");
     } finally { setSearching(false); }
