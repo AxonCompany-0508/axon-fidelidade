@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     const query = '[out:json][timeout:20];(node'+filter+'('+south+','+west+','+north+','+east+');way'+filter+'('+south+','+west+','+north+','+east+');relation'+filter+'('+south+','+west+','+north+','+east+'););out center tags '+limit+';';
     // Private.coffee é uma instância pública que declara permitir uso comercial.
     // Mantemos uma única instância por consulta: não distribuímos carga entre servidores.
-    let overpassResponse: Response;
+    let overpassResponse: Response | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       overpassResponse = await fetch("https://overpass.private.coffee/api/interpreter", {
         method:"POST",
@@ -78,6 +78,9 @@ export async function POST(request: Request) {
       // 429 nunca é repetido automaticamente para respeitar o limite do provedor.
       if (![502,503,504].includes(overpassResponse.status) || attempt === 1) break;
       await new Promise(resolve => setTimeout(resolve, 1800));
+    }
+    if (!overpassResponse) {
+      throw new Error("Não foi possível conectar à base de empresas. Tente novamente em instantes.");
     }
     if (!overpassResponse.ok) {
       const status = overpassResponse.status;
