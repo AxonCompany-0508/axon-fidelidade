@@ -1017,13 +1017,26 @@ async function syncGoogleAccount(
         .maybeSingle();
 
       let internalCampaignId = existingLink?.campaign_id ? String(existingLink.campaign_id) : "";
+      let profileOverride: string | null = null;
+      if (internalCampaignId) {
+        const { data: currentCampaign } = await admin.from("axon_client_campaigns")
+          .select("metric_profile_override")
+          .eq("id", internalCampaignId)
+          .eq("agency_id", agencyId)
+          .eq("client_id", clientId)
+          .maybeSingle();
+        profileOverride = typeof currentCampaign?.metric_profile_override === "string"
+          ? currentCampaign.metric_profile_override : null;
+      }
+      const objective = String(campaign.advertisingChannelType || "Google Ads");
+      const metricProfile = inferMetricProfile(objective, [], [], profileOverride);
       const campaignPayload = {
         agency_id: agencyId,
         client_id: clientId,
         name,
         channel: "Google Ads",
-        objective: String(campaign.advertisingChannelType || "Google Ads"),
-        metric_profile: inferMetricProfile(campaign.advertisingChannelType, [], []),
+        objective,
+        metric_profile: metricProfile,
         optimization_goal: null,
         destination_type: null,
         status,
@@ -1055,17 +1068,17 @@ async function syncGoogleAccount(
         external_campaign_id: externalCampaignId,
         external_campaign_name: name,
         external_status: String(campaign.status || ""),
-        objective: String(campaign.advertisingChannelType || "Google Ads"),
+        objective,
         optimization_goals: [],
         destination_types: [],
-        metric_profile: inferMetricProfile(campaign.advertisingChannelType, [], []),
+        metric_profile: metricProfile,
         last_seen_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       }, { onConflict: "ad_account_id,external_campaign_id" })
         .select("id,campaign_id")
         .single();
       if (linkError || !link) throw new Error("Não foi possível associar uma campanha Google Ads importada.");
-      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id });
+      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id, objective, metric_profile: metricProfile });
     }
 
     const dateFilter = "segments.date BETWEEN '" + startDate + "' AND '" + endDate + "'";
