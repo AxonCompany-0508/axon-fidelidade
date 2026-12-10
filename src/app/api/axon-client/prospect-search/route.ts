@@ -59,29 +59,25 @@ export async function POST(request: Request) {
     if (!Array.isArray(geo) || !geo[0]?.boundingbox) return NextResponse.json({error:"Não encontrei essa cidade. Confira o nome e a sigla do estado."},{status:404});
     const [south,north,west,east] = geo[0].boundingbox.map(Number);
     const filter = categoryFilter(term);
-    const query = '[out:json][timeout:20];(node'+filter+'('+south+','+west+','+north+','+east+');way'+filter+'('+south+','+west+','+north+','+east+');relation'+filter+'('+south+','+west+','+north+','+east+'););out center tags '+limit+';';
-    // Private.coffee é uma instância pública que declara permitir uso comercial.
-    // Mantemos uma única instância por consulta: não distribuímos carga entre servidores.
+    // A saída center inclui as tags e as coordenadas centrais de vias e relações.
+    const query = '[out:json][timeout:20];(node'+filter+'('+south+','+west+','+north+','+east+');way'+filter+'('+south+','+west+','+north+','+east+');relation'+filter+'('+south+','+west+','+north+','+east+'););out center '+limit+';';
     let overpassResponse: Response | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       overpassResponse = await fetch("https://overpass.private.coffee/api/interpreter", {
         method:"POST",
         headers:{
           "Content-Type":"text/plain;charset=UTF-8",
+          "Accept":"application/json",
           "User-Agent":"AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
         },
         body:query,
         cache:"no-store",
         signal:AbortSignal.timeout(35000)
       });
-      // Apenas falhas transitórias do servidor recebem uma segunda tentativa.
-      // 429 nunca é repetido automaticamente para respeitar o limite do provedor.
       if (![502,503,504].includes(overpassResponse.status) || attempt === 1) break;
       await new Promise(resolve => setTimeout(resolve, 1800));
     }
-    if (!overpassResponse) {
-      throw new Error("Não foi possível conectar à base de empresas. Tente novamente em instantes.");
-    }
+    if (!overpassResponse) throw new Error("Não foi possível conectar à base de empresas. Tente novamente em instantes.");
     if (!overpassResponse.ok) {
       const status = overpassResponse.status;
       const retryAfter = overpassResponse.headers.get("retry-after");
@@ -90,15 +86,23 @@ export async function POST(request: Request) {
           ? `A base gratuita atingiu o limite temporário. Aguarde ${retryAfter} segundo(s) antes de pesquisar novamente.`
           : "A base gratuita está temporariamente limitando as consultas. Aguarde alguns minutos antes de tentar novamente.");
       }
-      if ([502,503,504].includes(status)) {
-        throw new Error("A base de empresas está temporariamente indisponível. Seus dados já cadastrados continuam salvos; tente novamente em alguns minutos.");
-      }
+      if ([502,503,504].includes(status)) throw new Error("A base de empresas está temporariamente indisponível. Seus dados já cadastrados continuam salvos; tente novamente em alguns minutos.");
       throw new Error(`A fonte de dados respondeu com erro (${status}). Tente novamente mais tarde.`);
     }
-    const payload = await overpassResponse.json();
-    if (payload.remark) {
-      throw new Error("A fonte de dados não conseguiu concluir esta pesquisa. Tente reduzir o limite ou pesquisar uma cidade menor.");
+
+    // Não presumimos JSON: alguns proxies/instâncias retornam XML mesmo com HTTP 200.
+    const responseText = await overpassResponse.text();
+    let payload: {remark?:string;elements?:OsmElement[]};
+    try {
+      payload = JSON.parse(responseText);
+    } catch {
+      const contentType = overpassResponse.headers.get("content-type") || "desconhecido";
+      if (/xml/i.test(contentType) || /^\s*<\?xml|^\s*<osm|^\s*<html/i.test(responseText)) {
+        throw new Error("A base de mapas respondeu em XML em vez de JSON. A consulta foi recusada pela fonte externa; aguarde um pouco e tente novamente. Nenhum lead foi importado.");
+      }
+      throw new Error("A base de mapas retornou uma resposta inválida. Tente novamente em alguns minutos.");
     }
+    if (payload.remark) throw new Error("A fonte de dados não conseguiu concluir esta pesquisa. Tente reduzir o limite ou pesquisar uma cidade menor.");
     const elements: OsmElement[] = Array.isArray(payload.elements) ? payload.elements : [];
     const results = elements.map((item) => {
       const tags = item.tags || {};
