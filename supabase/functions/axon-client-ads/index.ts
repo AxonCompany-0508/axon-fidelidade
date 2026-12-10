@@ -163,6 +163,19 @@ function numericStat(value: unknown) {
   return Number.isFinite(amount) ? Math.max(0, amount) : 0;
 }
 
+function goalMetricProfile(value: string) {
+  const goal = value.toUpperCase();
+  if (["CONVERSATIONS","MESSAGING_DEEP_CONVERSATION_AND_FOLLOW","MESSAGING_PURCHASE_CONVERSION","MESSAGING_APPOINTMENT_CONVERSION"].includes(goal)) return "messages";
+  if (["VISIT_INSTAGRAM_PROFILE","PROFILE_VISIT","SUBSCRIBERS"].includes(goal)) return "followers";
+  if (["LEAD_GENERATION","QUALITY_LEAD"].includes(goal)) return "leads";
+  if (["OFFSITE_CONVERSIONS","VALUE","IN_APP_VALUE","APP_INSTALLS_AND_OFFSITE_CONVERSIONS"].includes(goal)) return "sales";
+  if (["LINK_CLICKS","LANDING_PAGE_VIEWS"].includes(goal)) return "traffic";
+  if (["AD_RECALL_LIFT","REACH","IMPRESSIONS"].includes(goal)) return "awareness";
+  if (["THRUPLAY"].includes(goal)) return "video";
+  if (["POST_ENGAGEMENT","ENGAGED_USERS","ENGAGED_PAGE_VIEWS","PROFILE_AND_PAGE_ENGAGEMENT"].includes(goal)) return "engagement";
+  return null;
+}
+
 function inferMetricProfile(
   objective: unknown,
   optimizationGoals: string[],
@@ -171,20 +184,22 @@ function inferMetricProfile(
 ) {
   const allowed = new Set(["followers","engagement","messages","leads","traffic","sales","awareness","video","other"]);
   if (override && allowed.has(override)) return override;
-  const goals = optimizationGoals.map((item) => String(item).toUpperCase());
-  const destinations = destinationTypes.map((item) => String(item).toUpperCase());
-  if (goals.some((goal) => [
-    "CONVERSATIONS","MESSAGING_DEEP_CONVERSATION_AND_FOLLOW",
-    "MESSAGING_PURCHASE_CONVERSION","MESSAGING_APPOINTMENT_CONVERSION"
-  ].includes(goal)) || destinations.some((item) => item.includes("MESSAGING"))) return "messages";
-  if (goals.some((goal) => ["VISIT_INSTAGRAM_PROFILE","PROFILE_VISIT","SUBSCRIBERS"].includes(goal)) ||
-      destinations.some((item) => item.includes("INSTAGRAM_PROFILE"))) return "followers";
-  if (goals.some((goal) => ["LEAD_GENERATION","QUALITY_LEAD"].includes(goal))) return "leads";
-  if (goals.some((goal) => ["OFFSITE_CONVERSIONS","VALUE","IN_APP_VALUE"].includes(goal))) return "sales";
-  if (goals.some((goal) => ["LINK_CLICKS","LANDING_PAGE_VIEWS"].includes(goal))) return "traffic";
-  if (goals.some((goal) => ["AD_RECALL_LIFT","REACH","IMPRESSIONS"].includes(goal))) return "awareness";
-  if (goals.some((goal) => ["THRUPLAY"].includes(goal))) return "video";
-  if (goals.some((goal) => ["POST_ENGAGEMENT","ENGAGED_USERS","ENGAGED_PAGE_VIEWS","PROFILE_AND_PAGE_ENGAGEMENT"].includes(goal))) return "engagement";
+
+  const goalProfiles = Array.from(new Set(
+    optimizationGoals.map(goalMetricProfile).filter((value): value is string => Boolean(value))
+  ));
+  const destinationProfiles = Array.from(new Set(destinationTypes.map((item) => {
+    const destination = item.toUpperCase();
+    if (destination.includes("MESSAGING") || destination.includes("WHATSAPP")) return "messages";
+    if (destination.includes("INSTAGRAM_PROFILE")) return "followers";
+    return null;
+  }).filter((value): value is string => Boolean(value))));
+
+  // A campaign with ad sets optimized for different kinds of outcomes is ambiguous at campaign level.
+  // Do not guess: leave it in the general profile until the agency chooses the reporting objective.
+  const detectedProfiles = Array.from(new Set([...goalProfiles, ...destinationProfiles]));
+  if (detectedProfiles.length > 1) return "other";
+  if (detectedProfiles.length === 1) return detectedProfiles[0];
 
   const key = String(objective || "").toUpperCase();
   if (["OUTCOME_LEADS","LEAD_GENERATION","LEADS"].includes(key)) return "leads";
@@ -196,13 +211,10 @@ function inferMetricProfile(
   if (["OUTCOME_ENGAGEMENT","POST_ENGAGEMENT","ENGAGEMENT"].includes(key)) return "engagement";
   return "other";
 }
-
 function primaryResult(profile: string, metrics: Record<string, number>) {
   switch (profile) {
     case "followers":
-      return metrics.instagram_profile_follows > 0
-        ? { type: "followers", value: metrics.instagram_profile_follows }
-        : { type: "profile_visits", value: metrics.instagram_profile_visits };
+      return { type: "followers", value: metrics.instagram_profile_follows };
     case "engagement": return { type: "engagements", value: metrics.post_engagements };
     case "messages": return { type: "conversations", value: metrics.messaging_conversations };
     case "leads": return { type: "leads", value: metrics.website_leads };
@@ -829,7 +841,9 @@ async function syncMetaAccount(
         thruplays
       };
       const primary = primaryResult(metricProfile, metricSet);
-      const costPerResult = primary.value > 0 ? spend / primary.value : null;
+      const costPerResult = metricProfile === "awareness"
+        ? (impressions > 0 ? spend / impressions * 1000 : null)
+        : (primary.value > 0 ? spend / primary.value : null);
       const optimizationGoal = typeof link.optimization_goal === "string" ? link.optimization_goal : null;
       const resultBreakdown = {
         instagram_profile_follows: instagramProfileFollows,

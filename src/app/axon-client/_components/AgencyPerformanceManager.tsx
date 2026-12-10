@@ -32,6 +32,18 @@ function metricLabel(key: string) {
 function sourceLabel(source: string) {
   return ({ meta_ads: "Meta Ads", google_ads: "Google Ads", manual: "Registro manual", other: "Outra origem" } as Record<string, string>)[source] || source;
 }
+function profileFromObjective(objective?: string | null) {
+  const value = String(objective || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  if (/(MENSAG|CONVERSA|WHATSAPP)/.test(value)) return "messages";
+  if (/(SEGUIDOR|FOLLOWER|VISITA.*PERFIL|PROFILE.*VISIT)/.test(value)) return "followers";
+  if (/(ENGAJ|POST.*ENGAGEMENT)/.test(value)) return "engagement";
+  if (/(LEAD|CADASTRO|FORMULARIO)/.test(value)) return "leads";
+  if (/(VENDA|COMPRA|PURCHASE|SALES)/.test(value)) return "sales";
+  if (/(TRAFEGO|TRAFFIC|CLIQUE.*LINK)/.test(value)) return "traffic";
+  if (/(RECONHEC|AWARENESS|ALCANCE|REACH)/.test(value)) return "awareness";
+  if (/(VIDEO|THRUPLAY)/.test(value)) return "video";
+  return "";
+}
 
 function accountRollupSnapshots(snapshots: Snapshot[]) {
   const groups = new Map<string, Snapshot[]>();
@@ -234,8 +246,11 @@ export default function AgencyPerformanceManager({
               <label className="wide">Empresa<select required value={snapshotForm.clientId} onChange={(event) => setSnapshotForm({ ...snapshotForm, clientId: event.target.value, campaignId: "" })}><option value="">Selecione</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
               <label className="wide">Campanha (opcional)<select value={snapshotForm.campaignId} onChange={(event) => {
                 const campaign = campaigns.find((item) => item.id === event.target.value);
-                const profile = campaign?.metric_profile_override || campaign?.metric_profile || "";
-                setSnapshotForm({ ...snapshotForm, campaignId: event.target.value, metricProfile: profile || snapshotForm.metricProfile });
+                const profile = campaign?.metric_profile_override ||
+                  (campaign?.metric_profile && campaign.metric_profile !== "other"
+                    ? campaign.metric_profile
+                    : profileFromObjective(campaign?.objective)) || "other";
+                setSnapshotForm({ ...snapshotForm, campaignId: event.target.value, metricProfile: profile });
               }}><option value="">Visão geral da conta</option>{campaigns.filter((campaign) => campaign.client_id === snapshotForm.clientId).map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
               <label>Origem<select value={snapshotForm.source} onChange={(event) => setSnapshotForm({ ...snapshotForm, source: event.target.value })}><option value="meta_ads">Meta Ads</option><option value="google_ads">Google Ads</option><option value="manual">Registro manual</option><option value="other">Outra origem</option></select></label>
               <label>Objetivo da mensuração<select value={snapshotForm.metricProfile} onChange={(event) => setSnapshotForm({ ...snapshotForm, metricProfile: event.target.value })}><option value="followers">Seguidores / visitas ao perfil</option><option value="engagement">Engajamento</option><option value="messages">Mensagens</option><option value="leads">Geração de leads</option><option value="traffic">Tráfego</option><option value="sales">Vendas</option><option value="awareness">Reconhecimento</option><option value="video">Visualizações de vídeo</option><option value="other">Objetivo geral</option></select></label>

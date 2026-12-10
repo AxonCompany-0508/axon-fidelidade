@@ -109,8 +109,32 @@ function metricValue(snapshot: Snapshot, key: string) {
   if (key === "profile_visits") return Number(snapshot.instagram_profile_visits || 0);
   if (key === "engagements") return Number(snapshot.post_engagements || 0);
   if (key === "conversations") return Number(snapshot.messaging_conversations || 0);
-  if (key === "purchases") return Number(snapshot.conversions || 0);
+  if (key === "leads") return Number(snapshot.website_leads || snapshot.leads || 0);
+  if (key === "purchases" || key === "conversions") return Number(snapshot.conversions || 0);
   return Number((snapshot as unknown as Record<string, number>)[key] || 0);
+}
+
+function metricKeyProfile(key: string): string | null {
+  const profiles: Record<string, string> = {
+    followers: "followers",
+    profile_visits: "followers",
+    engagements: "engagement",
+    conversations: "messages",
+    leads: "leads",
+    purchases: "sales",
+    conversions: "sales",
+    revenue: "sales",
+    landing_page_views: "traffic",
+    video_views: "video",
+    reach: "awareness"
+  };
+  return profiles[key] || null;
+}
+
+function snapshotMetricProfile(snapshot: Snapshot, campaigns: Campaign[]) {
+  if (snapshot.metric_profile && snapshot.metric_profile !== "other") return snapshot.metric_profile;
+  const campaign = campaigns.find((item) => item.id === snapshot.campaign_id);
+  return campaign ? campaignMetricProfile(campaign, [snapshot]) : (snapshot.metric_profile || "other");
 }
 function objectiveMetricProfile(objective: string | null | undefined) {
   const key = String(objective || "").toUpperCase();
@@ -121,6 +145,16 @@ function objectiveMetricProfile(objective: string | null | undefined) {
   if (["VIDEO_VIEWS"].includes(key)) return "video";
   if (["MESSAGES"].includes(key)) return "messages";
   if (["OUTCOME_ENGAGEMENT", "POST_ENGAGEMENT", "ENGAGEMENT"].includes(key)) return "engagement";
+
+  const normalized = key.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/(MENSAG|CONVERSA|WHATSAPP)/.test(normalized)) return "messages";
+  if (/(SEGUIDOR|FOLLOWER|VISITA.*PERFIL|PROFILE.*VISIT)/.test(normalized)) return "followers";
+  if (/(ENGAJ|POST.*ENGAGEMENT)/.test(normalized)) return "engagement";
+  if (/(LEAD|CADASTRO|FORMULARIO)/.test(normalized)) return "leads";
+  if (/(VENDA|COMPRA|PURCHASE|SALES)/.test(normalized)) return "sales";
+  if (/(TRAFEGO|TRAFFIC|CLIQUE.*LINK)/.test(normalized)) return "traffic";
+  if (/(RECONHEC|AWARENESS|ALCANCE|REACH)/.test(normalized)) return "awareness";
+  if (/(VIDEO|THRUPLAY)/.test(normalized)) return "video";
   return "other";
 }
 function campaignMetricProfile(campaign: Campaign, related: Snapshot[] = []) {
@@ -148,12 +182,8 @@ function profileLabel(profile: string) {
 function profileResult(snapshots: Snapshot[], profile: string) {
   const sum = (key: keyof Snapshot) => snapshots.reduce((total, item) => total + Number(item[key] || 0), 0);
   switch (profile) {
-    case "followers": {
-      const follows = sum("instagram_profile_follows");
-      return follows > 0
-        ? { type: "followers", label: "Novos seguidores", value: follows }
-        : { type: "profile_visits", label: "Visitas ao perfil", value: sum("instagram_profile_visits") };
-    }
+    case "followers":
+      return { type: "followers", label: "Novos seguidores", value: sum("instagram_profile_follows") };
     case "engagement": return { type: "engagements", label: "Engajamentos", value: sum("post_engagements") };
     case "messages": return { type: "conversations", label: "Conversas iniciadas", value: sum("messaging_conversations") };
     case "leads": return { type: "leads", label: "Leads gerados", value: sum("website_leads") || sum("leads") };
@@ -165,7 +195,13 @@ function profileResult(snapshots: Snapshot[], profile: string) {
         : { type: "link_clicks", label: "Cliques no link", value: sum("link_clicks") || sum("clicks") };
     }
     case "awareness": return { type: "reach", label: "Maior alcance diário", value: snapshots.reduce((max, item) => Math.max(max, Number(item.reach || 0)), 0) };
-    case "video": return { type: "video_views", label: "Visualizações de vídeo", value: sum("video_views") };
+    case "video": {
+      const thruplays = snapshots.reduce((total, item) =>
+        total + (item.primary_result_type === "thruplays" ? Number(item.primary_result_value || 0) : 0), 0);
+      return thruplays > 0
+        ? { type: "thruplays", label: "ThruPlays", value: thruplays }
+        : { type: "video_views", label: "Visualizações de vídeo", value: sum("video_views") };
+    }
     default: return { type: "clicks", label: "Cliques", value: sum("clicks") };
   }
 }
@@ -381,17 +417,6 @@ export default function ClientPortalDashboard({
   const ctr = totals.impressions > 0 ? totals.clicks / totals.impressions * 100 : null;
   const cpc = totals.clicks > 0 ? totals.spend / totals.clicks : null;
   const cpm = totals.impressions > 0 ? totals.spend / totals.impressions * 1000 : null;
-  const profileCards = [
-    { key: "followers", label: "Novos seguidores", value: totals.followers },
-    { key: "engagements", label: "Engajamentos", value: totals.engagements },
-    { key: "conversations", label: "Conversas iniciadas", value: totals.conversations },
-    { key: "leads", label: "Leads", value: totals.leads },
-    { key: "purchases", label: "Compras", value: totals.conversions },
-    { key: "profile_visits", label: "Visitas ao perfil", value: totals.profileVisits },
-    { key: "landing_page_views", label: "Visualizações da página", value: totals.landingPageViews },
-    { key: "video_views", label: "Visualizações de vídeo", value: totals.videoViews }
-  ].filter((item) => item.value > 0);
-
   const trendMap = new Map<string, { spend: number }>();
   rollupSnapshots.forEach((item) => {
     const old = trendMap.get(item.period_start) || { spend: 0 };
@@ -399,19 +424,28 @@ export default function ClientPortalDashboard({
   });
   const trend = Array.from(trendMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-9);
   const maxSpend = Math.max(1, ...trend.map((item) => item[1].spend));
-  const sourceMap = new Map<string, { spend: number; impressions: number; reach: number }>();
+  const maxDailyReach = rollupSnapshots.reduce((max, item) => Math.max(max, Number(item.reach || 0)), 0);
+  const sourceMap = new Map<string, { spend: number; impressions: number; maxDailyReach: number }>();
   rollupSnapshots.forEach((item) => {
-    const old = sourceMap.get(item.source) || { spend: 0, impressions: 0, reach: 0 };
+    const old = sourceMap.get(item.source) || { spend: 0, impressions: 0, maxDailyReach: 0 };
     sourceMap.set(item.source, {
       spend: old.spend + Number(item.spend || 0),
       impressions: old.impressions + Number(item.impressions || 0),
-      reach: old.reach + Number(item.reach || 0)
+      maxDailyReach: Math.max(old.maxDailyReach, Number(item.reach || 0))
     });
   });
   const sources = Array.from(sourceMap.entries()).sort((a, b) => b[1].spend - a[1].spend);
   const goalsWithProgress = initialGoals.filter((goal) => goal.is_active).map((goal) => {
-    const related = accountRollupSnapshots(snapshots.filter((item) => item.period_start >= goal.period_start && item.period_end <= goal.period_end));
-    const actual = related.reduce((sum, item) => sum + metricValue(item, goal.metric_key), 0);
+    const expectedProfile = metricKeyProfile(goal.metric_key);
+    const matchingPeriod = snapshots.filter((item) =>
+      item.period_start >= goal.period_start &&
+      item.period_end <= goal.period_end &&
+      (!expectedProfile || snapshotMetricProfile(item, campaigns) === expectedProfile)
+    );
+    const related = accountRollupSnapshots(matchingPeriod);
+    const actual = goal.metric_key === "reach"
+      ? related.reduce((max, item) => Math.max(max, Number(item.reach || 0)), 0)
+      : related.reduce((sum, item) => sum + metricValue(item, goal.metric_key), 0);
     const target = Number(goal.target_value);
     return { ...goal, actual, progress: target > 0 ? actual / target * 100 : 0 };
   });
@@ -420,21 +454,82 @@ export default function ClientPortalDashboard({
     const total = aggregate(related);
     const profile = campaignMetricProfile(campaign, related);
     const result = profileResult(related, profile);
-    const costPerResult = result.value > 0 ? total.spend / result.value : null;
+    const costPerResult = profile === "awareness"
+      ? (total.impressions > 0 ? total.spend / total.impressions * 1000 : null)
+      : (result.value > 0 ? total.spend / result.value : null);
     return { campaign, total, hasData: related.length > 0, profile, result, costPerResult };
   });
+
+  const profileGroupsForCards = new Map<string, {
+    label: string; value: number; spend: number; profileVisits: number; impressions: number;
+  }>();
+  campaignStats.filter((item) => item.hasData && item.profile !== "other").forEach((item) => {
+    const current = profileGroupsForCards.get(item.profile) || {
+      label: item.profile === "awareness" ? "Impressões de reconhecimento" : item.result.label,
+      value: 0, spend: 0, profileVisits: 0, impressions: 0
+    };
+    if (item.profile === "awareness") {
+      // Reach is unique only within the provider's reporting interval; never sum daily reach as a period total.
+      current.value += item.total.impressions;
+    } else {
+      current.value += item.result.value;
+    }
+    current.spend += item.total.spend;
+    current.profileVisits += item.profile === "followers" ? item.total.profileVisits : 0;
+    current.impressions += item.total.impressions;
+    profileGroupsForCards.set(item.profile, current);
+  });
+
+  // Manual account-level entries (without a linked campaign) still respect their selected metric profile.
+  currentSnapshots.filter((item) => !item.campaign_id && item.metric_profile && item.metric_profile !== "other").forEach((item) => {
+    const profile = String(item.metric_profile);
+    const result = profileResult([item], profile);
+    const current = profileGroupsForCards.get(profile) || {
+      label: profile === "awareness" ? "Impressões de reconhecimento" : result.label,
+      value: 0, spend: 0, profileVisits: 0, impressions: 0
+    };
+    current.value += profile === "awareness" ? Number(item.impressions || 0) : result.value;
+    current.spend += Number(item.spend || 0);
+    current.profileVisits += profile === "followers" ? Number(item.instagram_profile_visits || 0) : 0;
+    current.impressions += Number(item.impressions || 0);
+    profileGroupsForCards.set(profile, current);
+  });
+
+  const profileCards = Array.from(profileGroupsForCards.entries())
+    .filter(([key, group]) => group.value > 0 || (key === "followers" && group.profileVisits > 0))
+    .flatMap(([key, group]) => {
+      const cost = key === "awareness"
+        ? (group.impressions > 0 ? group.spend / group.impressions * 1000 : null)
+        : (group.value > 0 ? group.spend / group.value : null);
+      const description = "Investimento: " + money(group.spend) +
+        (cost == null ? "" : (key === "awareness" ? " · CPM: " : " · Custo por resultado: ") + money(cost));
+      const cards = group.value > 0
+        ? [{ key, label: group.label, value: group.value, description }]
+        : [];
+      if (key === "followers" && group.profileVisits > 0) {
+        cards.push({
+          key: "profile_visits",
+          label: "Visitas ao perfil",
+          value: group.profileVisits,
+          description: "Indicador complementar das campanhas orientadas a crescimento de seguidores; não representa novos seguidores."
+        });
+      }
+      return cards;
+    });
+
   const leadSpend = campaignStats.filter((item) => item.profile === "leads").reduce((sum, item) => sum + item.total.spend, 0);
   const leadResults = campaignStats.filter((item) => item.profile === "leads").reduce((sum, item) => sum + item.result.value, 0);
   const cpl = leadResults > 0 ? leadSpend / leadResults : null;
   const salesSpend = campaignStats.filter((item) => item.profile === "sales").reduce((sum, item) => sum + item.total.spend, 0);
-  const roas = salesSpend > 0 && totals.revenue > 0 ? totals.revenue / salesSpend : null;
+  const salesRevenue = campaignStats.filter((item) => item.profile === "sales").reduce((sum, item) => sum + item.total.revenue, 0);
+  const roas = salesSpend > 0 && salesRevenue > 0 ? salesRevenue / salesSpend : null;
 
   const insights: string[] = [];
   if (!hasCurrentData) {
     insights.push("Ainda não há registros de desempenho para este período. A equipe poderá publicar resultados pelo workspace da agência.");
   } else {
     const profileGroups = new Map<string, { spend: number; value: number; label: string }>();
-    campaignStats.filter((item) => item.hasData).forEach((item) => {
+    campaignStats.filter((item) => item.hasData && item.profile !== "awareness").forEach((item) => {
       const current = profileGroups.get(item.profile) || { spend: 0, value: 0, label: item.result.label };
       current.spend += item.total.spend;
       current.value += item.result.value;
@@ -451,6 +546,15 @@ export default function ClientPortalDashboard({
           ", mas ainda sem resultado atribuído no período.");
       }
     });
+    const awarenessRows = campaignStats.filter((item) => item.hasData && item.profile === "awareness");
+    if (awarenessRows.length > 0) {
+      const awarenessSpend = awarenessRows.reduce((sum, item) => sum + item.total.spend, 0);
+      const awarenessImpressions = awarenessRows.reduce((sum, item) => sum + item.total.impressions, 0);
+      const awarenessCpm = awarenessImpressions > 0 ? awarenessSpend / awarenessImpressions * 1000 : null;
+      const peakReach = awarenessRows.reduce((max, item) => Math.max(max, item.result.value), 0);
+      insights.push("Reconhecimento: " + numberLabel(awarenessImpressions) + " impressões, pico diário de alcance de " +
+        numberLabel(peakReach) + (awarenessCpm == null ? "" : " e CPM de " + money(awarenessCpm)) + ".");
+    }
     if (hasPreviousData && totals.impressions > 0 && previousTotals.impressions > 0) {
       const delta = comparison(totals.impressions, previousTotals.impressions);
       if (delta != null) insights.push("As impressões " + (delta >= 0 ? "cresceram " : "recuaram ") +
@@ -675,7 +779,7 @@ export default function ClientPortalDashboard({
               <section className="cp-metrics-grid">
                 {metricCard("Investimento", money(totals.spend), "Investimento em todos os objetivos", null, "R$")}
                 {metricCard("Impressões", numberLabel(totals.impressions), "Exibições registradas", null, "◌")}
-                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), "Resultado das campanhas com este objetivo", null, "↗"))}
+                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), item.description, null, "↗"))}
               </section>
             ) : (
               <section className="cp-data-empty">
@@ -755,7 +859,7 @@ export default function ClientPortalDashboard({
               <section className="cp-metrics-grid cp-performance-metrics">
                 {metricCard("Investimento", money(totals.spend), "Consolidado entre todos os objetivos", null, "R$")}
                 {metricCard("Impressões", numberLabel(totals.impressions), "Exibições dos anúncios", null, "◌")}
-                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), "Resultado das campanhas com este objetivo", null, "↗"))}
+                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), item.description, null, "↗"))}
               </section>
             ) : (
               <section className="cp-data-empty">
@@ -778,8 +882,8 @@ export default function ClientPortalDashboard({
 
             <section className="cp-panel cp-performance-campaigns">
               <div className="cp-panel-heading"><div><h3>Desempenho por campanha</h3><p>Cada campanha é apresentada conforme seu objetivo e resultado principal.</p></div></div>
-              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha encontrada para esta empresa.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Objetivo</th><th>Investimento</th><th>Resultado principal</th><th>Custo por resultado</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData, profile, result, costPerResult }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className="cp-chip">{profileLabel(profile)}</span><small>{campaign.optimization_goal && campaign.optimization_goal !== "MULTIPLE" ? campaign.optimization_goal.replace(/_/g, " ") : objectiveLabel(campaign.objective)}</small></td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(result.value) + " " + result.label.toLocaleLowerCase("pt-BR") : "—"}</td><td>{hasCampaignData && costPerResult != null ? money(costPerResult) : "—"}</td></tr>)}</tbody></table></div>}
-              <p className="cp-footnote">Leads, conversas, seguidores, engajamentos, visitas ao perfil e compras são apresentados separadamente por objetivo. Não somamos resultados de naturezas diferentes.</p>
+              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha encontrada para esta empresa.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Objetivo</th><th>Investimento</th><th>Resultado principal</th><th>Custo por resultado / CPM</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData, profile, result, costPerResult }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className="cp-chip">{profileLabel(profile)}</span><small>{campaign.optimization_goal && campaign.optimization_goal !== "MULTIPLE" ? campaign.optimization_goal.replace(/_/g, " ") : objectiveLabel(campaign.objective)}</small></td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(result.value) + " " + result.label.toLocaleLowerCase("pt-BR") : "—"}</td><td>{hasCampaignData && costPerResult != null ? (profile === "awareness" ? "CPM " : "") + money(costPerResult) : "—"}</td></tr>)}</tbody></table></div>}
+              <p className="cp-footnote">Leads, conversas, seguidores, engajamentos, visitas ao perfil e compras são apresentados separadamente por objetivo. O CPM é usado em reconhecimento; o alcance é exibido como pico diário, sem somar pessoas únicas de dias diferentes.</p>
             </section>
 
             <section className="cp-panel cp-performance-goals">

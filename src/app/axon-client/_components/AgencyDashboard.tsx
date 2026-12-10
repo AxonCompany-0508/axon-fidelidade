@@ -463,6 +463,19 @@ export default function AgencyDashboard({
     }
   }
 
+  function inferCampaignProfile(objective: string | null | undefined) {
+    const value = String(objective || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+    if (/(MENSAG|CONVERSA|WHATSAPP)/.test(value)) return "messages";
+    if (/(SEGUIDOR|FOLLOWER|VISITA.*PERFIL|PROFILE.*VISIT)/.test(value)) return "followers";
+    if (/(ENGAJ|POST.*ENGAGEMENT)/.test(value)) return "engagement";
+    if (/(LEAD|CADASTRO|FORMULARIO)/.test(value)) return "leads";
+    if (/(VENDA|COMPRA|PURCHASE|SALES)/.test(value)) return "sales";
+    if (/(TRAFEGO|TRAFFIC|CLIQUE.*LINK)/.test(value)) return "traffic";
+    if (/(RECONHEC|AWARENESS|ALCANCE|REACH)/.test(value)) return "awareness";
+    if (/(VIDEO|THRUPLAY)/.test(value)) return "video";
+    return "";
+  }
+
   function metricProfileName(profile: string) {
     return ({
       followers: "Seguidores",
@@ -828,7 +841,7 @@ export default function AgencyDashboard({
                     <span className="record-symbol">◈</span>
                     <div className="record-main"><b>{campaign.name}</b><small>{clientName(campaign.client_id)} · {campaign.channel || "Canal não informado"}</small></div>
                     <label style={{ display: "grid", gap: 4, minWidth: 145, color: "#BBAA9A", fontSize: 9, fontWeight: 750 }}>
-                      MÉTRICA PRINCIPAL
+                      MÉTRICA DO RELATÓRIO
                       <select
                         aria-label={"Métrica principal de " + campaign.name}
                         value={campaign.metric_profile_override || ""}
@@ -847,6 +860,15 @@ export default function AgencyDashboard({
                         <option value="video">Visualizações de vídeo</option>
                         <option value="other">Objetivo geral</option>
                       </select>
+                      <small style={{ color: "#8F8174", fontSize: 9, lineHeight: 1.35 }}>
+                        {campaign.metric_profile_override
+                          ? "Ajuste manual: " + metricProfileName(campaign.metric_profile_override)
+                          : campaign.metric_profile && campaign.metric_profile !== "other"
+                            ? "Detectado pela plataforma: " + metricProfileName(campaign.metric_profile)
+                            : inferCampaignProfile(campaign.objective)
+                              ? "Inferido pelo objetivo informado: " + metricProfileName(inferCampaignProfile(campaign.objective))
+                              : "Objetivo não identificado automaticamente; selecione uma métrica."}
+                      </small>
                     </label>
                     <span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span>
                     <strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong>
