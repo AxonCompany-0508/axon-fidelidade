@@ -53,10 +53,19 @@ export default function OwnerLeadResearch({ agencyId, userId, onImported }: { ag
         setMessage("Resultados recuperados do cache local (válidos por até 6 horas).");
       } else {
         const response = await fetch("/api/axon-client/prospect-search", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify({ term, city, state, limit: Number(limit), agencyId })
         });
-        const data = await response.json();
+        const responseText = await response.text();
+        let data: {error?:string;results?:Prospect[]};
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          if (responseText.trimStart().startsWith("<")) {
+            throw new Error("O servidor retornou uma página HTML em vez dos dados da pesquisa. Atualize a página e tente novamente; se persistir, avise o suporte Axon.");
+          }
+          throw new Error("O servidor retornou uma resposta inválida. Tente novamente em instantes.");
+        }
         if (!response.ok) throw new Error(data.error || "Não foi possível pesquisar agora.");
         found = data.results || [];
         try { window.localStorage.setItem(cacheKey, JSON.stringify({ savedAt:Date.now(), results:found })); } catch { /* Cache é opcional. */ }
