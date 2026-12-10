@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
+import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 import "./client-portal-dashboard.css";
 
@@ -944,10 +945,13 @@ export default function ClientPortalDashboard({
 
 function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapshots: Snapshot[] }) {
   const [filter, setFilter] = useState<"ongoing" | "paused" | "closed" | "all">("all");
-  const ongoing = campaigns.filter((campaign) => campaign.status === "active" || campaign.status === "planning" || campaign.status === "draft");
-  const paused = campaigns.filter((campaign) => campaign.status === "paused");
-  const closed = campaigns.filter((campaign) => campaign.status === "completed" || campaign.status === "cancelled");
-  const visible = filter === "ongoing" ? ongoing : filter === "paused" ? paused : filter === "closed" ? closed : campaigns;
+  const [expandedCampaignId, setExpandedCampaignId] = useState("");
+  const priority: Record<string, number> = { active: 0, planning: 1, draft: 1, paused: 2, completed: 3, cancelled: 4 };
+  const sortCampaigns = (items: Campaign[]) => [...items].sort((a, b) => (priority[a.status] ?? 5) - (priority[b.status] ?? 5) || campaignDisplayName(a).localeCompare(campaignDisplayName(b), "pt-BR"));
+  const ongoing = sortCampaigns(campaigns.filter((campaign) => campaign.status === "active" || campaign.status === "planning" || campaign.status === "draft"));
+  const paused = sortCampaigns(campaigns.filter((campaign) => campaign.status === "paused"));
+  const closed = sortCampaigns(campaigns.filter((campaign) => campaign.status === "completed" || campaign.status === "cancelled"));
+  const visible = sortCampaigns(filter === "ongoing" ? ongoing : filter === "paused" ? paused : filter === "closed" ? closed : campaigns);
 
   if (!campaigns.length) return <div className="cp-empty"><b>Sem campanhas cadastradas.</b><span>Quando uma campanha for registrada para sua empresa, ela aparecerá aqui.</span></div>;
   return (
@@ -982,6 +986,8 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
                 <div className="cp-campaign-stat"><span>Custo por resultado</span><b>{related.length && result.value > 0 ? money(total.spend / result.value) : "—"}</b></div>
               </div>
               <div className="cp-campaign-dates">{period}</div>
+              <button type="button" aria-expanded={expandedCampaignId === campaign.id} onClick={() => setExpandedCampaignId((current) => current === campaign.id ? "" : campaign.id)} style={{ width: "100%", minHeight: 38, marginTop: 12, border: "1px solid #59412E", borderRadius: 9, background: "#24180F", color: "#FFB16F", fontSize: 11, fontWeight: 750, cursor: "pointer" }}>{expandedCampaignId === campaign.id ? "Ocultar detalhes ↑" : "Ver desempenho da campanha →"}</button>
+              {expandedCampaignId === campaign.id && <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #3A2D24" }}><CampaignPerformanceDetail campaign={campaign} snapshots={related} mode="client" /></div>}
             </article>
           );
         })}</div>
