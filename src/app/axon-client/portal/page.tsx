@@ -105,14 +105,14 @@ export default async function AxonClientPortalPage() {
 
   const [agencyResult, campaignResult, deliveryResult, messageResult, performanceResult, goalsResult] = await Promise.all([
     supabase.from("axon_client_agencies").select("name").eq("id", profile.agency_id).maybeSingle(),
-    supabase.from("axon_client_campaigns").select("id,name,channel,objective,status,budget,start_date,end_date")
+    supabase.from("axon_client_campaigns").select("id,name,channel,objective,metric_profile,metric_profile_override,optimization_goal,status,budget,start_date,end_date")
       .eq("client_id", profile.id).order("created_at", { ascending: false }),
     supabase.from("axon_client_deliveries").select("id,title,description,file_url,file_name,approval_status,client_comment,created_at")
       .eq("client_id", profile.id).order("created_at", { ascending: false }),
     supabase.from("axon_client_messages").select("id,body,sender_user_id,sender_type,created_at")
       .eq("client_id", profile.id).order("created_at", { ascending: true }),
     supabase.from("axon_client_performance_snapshots")
-      .select("id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,currency,notes,created_at")
+      .select("id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,currency,notes,created_at,metric_profile,objective,optimization_goal,primary_result_type,primary_result_value,cost_per_result,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,frequency,result_breakdown")
       .eq("client_id", profile.id).gte("period_end", historyStart)
       .order("period_start", { ascending: true }).limit(500),
     supabase.from("axon_client_goals")

@@ -9,10 +9,19 @@ const APP_ORIGIN = "https://axon-clientes.vercel.app";
 const CALLBACK_PATH = "/functions/v1/axon-client-ads/callback";
 const LEAD_ACTION_TYPES = new Set([
   "lead", "leadgen.other", "onsite_conversion.lead_grouped",
-  "offsite_conversion.fb_pixel_lead", "onsite_conversion.lead",
-  "onsite_conversion.messaging_conversation_started_7d",
-  "messaging_conversation_started_7d", "onsite_conversion.total_messaging_connection"
+  "offsite_conversion.fb_pixel_lead", "onsite_conversion.lead"
 ]);
+const MESSAGE_ACTION_TYPES = [
+  "onsite_conversion.messaging_conversation_started_7d",
+  "messaging_conversation_started_7d",
+  "onsite_conversion.total_messaging_connection",
+  "onsite_conversion.messaging_first_reply"
+];
+const ENGAGEMENT_ACTION_TYPES = ["post_engagement", "page_engagement"];
+const LANDING_ACTION_TYPES = [
+  "landing_page_view", "omni_landing_page_view",
+  "offsite_conversion.fb_pixel_view_content"
+];
 const PURCHASE_ACTION_TYPES = new Set([
   "purchase", "offsite_conversion.fb_pixel_purchase",
   "omni_purchase", "onsite_conversion.purchase"
@@ -131,6 +140,80 @@ function actionValueTotal(actions: unknown, allowed: Set<string>) {
     const value = Number(item.value ?? 0);
     return sum + (allowed.has(type) && Number.isFinite(value) ? value : 0);
   }, 0);
+}
+
+function firstActionTotal(actions: unknown, actionTypes: string[]) {
+  for (const actionType of actionTypes) {
+    const value = actionTotal(actions, new Set([actionType]));
+    if (value > 0) return value;
+  }
+  return 0;
+}
+
+function actionListTotal(value: unknown) {
+  if (!Array.isArray(value)) return 0;
+  return value.reduce((sum: number, item: Json) => {
+    const amount = Number(item.value ?? 0);
+    return sum + (Number.isFinite(amount) ? Math.max(0, amount) : 0);
+  }, 0);
+}
+
+function numericStat(value: unknown) {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) ? Math.max(0, amount) : 0;
+}
+
+function inferMetricProfile(
+  objective: unknown,
+  optimizationGoals: string[],
+  destinationTypes: string[],
+  override?: string | null
+) {
+  const allowed = new Set(["followers","engagement","messages","leads","traffic","sales","awareness","video","other"]);
+  if (override && allowed.has(override)) return override;
+  const goals = optimizationGoals.map((item) => String(item).toUpperCase());
+  const destinations = destinationTypes.map((item) => String(item).toUpperCase());
+  if (goals.some((goal) => [
+    "CONVERSATIONS","MESSAGING_DEEP_CONVERSATION_AND_FOLLOW",
+    "MESSAGING_PURCHASE_CONVERSION","MESSAGING_APPOINTMENT_CONVERSION"
+  ].includes(goal)) || destinations.some((item) => item.includes("MESSAGING"))) return "messages";
+  if (goals.some((goal) => ["VISIT_INSTAGRAM_PROFILE","PROFILE_VISIT","SUBSCRIBERS"].includes(goal)) ||
+      destinations.some((item) => item.includes("INSTAGRAM_PROFILE"))) return "followers";
+  if (goals.some((goal) => ["LEAD_GENERATION","QUALITY_LEAD"].includes(goal))) return "leads";
+  if (goals.some((goal) => ["OFFSITE_CONVERSIONS","VALUE","IN_APP_VALUE"].includes(goal))) return "sales";
+  if (goals.some((goal) => ["LINK_CLICKS","LANDING_PAGE_VIEWS"].includes(goal))) return "traffic";
+  if (goals.some((goal) => ["AD_RECALL_LIFT","REACH","IMPRESSIONS"].includes(goal))) return "awareness";
+  if (goals.some((goal) => ["THRUPLAY"].includes(goal))) return "video";
+  if (goals.some((goal) => ["POST_ENGAGEMENT","ENGAGED_USERS","ENGAGED_PAGE_VIEWS","PROFILE_AND_PAGE_ENGAGEMENT"].includes(goal))) return "engagement";
+
+  const key = String(objective || "").toUpperCase();
+  if (["OUTCOME_LEADS","LEAD_GENERATION","LEADS"].includes(key)) return "leads";
+  if (["OUTCOME_SALES","CONVERSIONS","SALES","PRODUCT_CATALOG_SALES"].includes(key)) return "sales";
+  if (["OUTCOME_TRAFFIC","LINK_CLICKS","TRAFFIC"].includes(key)) return "traffic";
+  if (["OUTCOME_AWARENESS","BRAND_AWARENESS","REACH","AWARENESS","LOCAL_AWARENESS"].includes(key)) return "awareness";
+  if (["VIDEO_VIEWS","VIDEO"].includes(key)) return "video";
+  if (["MESSAGES"].includes(key)) return "messages";
+  if (["OUTCOME_ENGAGEMENT","POST_ENGAGEMENT","ENGAGEMENT"].includes(key)) return "engagement";
+  return "other";
+}
+
+function primaryResult(profile: string, metrics: Record<string, number>) {
+  switch (profile) {
+    case "followers":
+      return metrics.instagram_profile_follows > 0
+        ? { type: "followers", value: metrics.instagram_profile_follows }
+        : { type: "profile_visits", value: metrics.instagram_profile_visits };
+    case "engagement": return { type: "engagements", value: metrics.post_engagements };
+    case "messages": return { type: "conversations", value: metrics.messaging_conversations };
+    case "leads": return { type: "leads", value: metrics.website_leads };
+    case "sales": return { type: "purchases", value: metrics.purchases };
+    case "traffic": return metrics.landing_page_views > 0
+      ? { type: "landing_page_views", value: metrics.landing_page_views }
+      : { type: "link_clicks", value: metrics.link_clicks };
+    case "awareness": return { type: "reach", value: metrics.reach };
+    case "video": return { type: "thruplays", value: metrics.thruplays };
+    default: return { type: "clicks", value: metrics.clicks };
+  }
 }
 
 function campaignStatus(status: unknown, effective: unknown) {
@@ -600,7 +683,7 @@ async function syncMetaAccount(
 
   try {
     const campaigns = await graphAll("act_" + externalAccountId + "/campaigns", graphToken, {
-      fields: "id,name,objective,status,effective_status,start_time,stop_time",
+      fields: "id,name,objective,status,effective_status,start_time,stop_time,adsets.limit(100){id,optimization_goal,destination_type,promoted_object}",
       limit: "200"
     });
     const linkByExternalId = new Map<string, Json>();
@@ -616,12 +699,40 @@ async function syncMetaAccount(
         .maybeSingle();
 
       let internalCampaignId = existingLink?.campaign_id ? String(existingLink.campaign_id) : "";
+      const adsetsEnvelope = externalCampaign.adsets as Json | undefined;
+      const adsets = Array.isArray(adsetsEnvelope?.data) ? adsetsEnvelope.data as Json[] : [];
+      const optimizationGoals = Array.from(new Set(adsets.map((adset) =>
+        typeof adset.optimization_goal === "string" ? adset.optimization_goal : ""
+      ).filter(Boolean)));
+      const destinationTypes = Array.from(new Set(adsets.map((adset) =>
+        typeof adset.destination_type === "string" ? adset.destination_type : ""
+      ).filter(Boolean)));
+      let profileOverride: string | null = null;
+      if (internalCampaignId) {
+        const { data: currentCampaign } = await admin.from("axon_client_campaigns")
+          .select("metric_profile_override")
+          .eq("id", internalCampaignId)
+          .eq("agency_id", agencyId)
+          .eq("client_id", clientId)
+          .maybeSingle();
+        profileOverride = typeof currentCampaign?.metric_profile_override === "string"
+          ? currentCampaign.metric_profile_override : null;
+      }
+      const objective = String(externalCampaign.objective || "");
+      const metricProfile = inferMetricProfile(objective, optimizationGoals, destinationTypes, profileOverride);
+      const mainOptimizationGoal = optimizationGoals.length === 1 ? optimizationGoals[0]
+        : optimizationGoals.length > 1 ? "MULTIPLE" : null;
+      const mainDestinationType = destinationTypes.length === 1 ? destinationTypes[0]
+        : destinationTypes.length > 1 ? "MULTIPLE" : null;
       const campaignPayload = {
         agency_id: agencyId,
         client_id: clientId,
         name: String(externalCampaign.name || ("Campanha " + externalCampaignId)).slice(0, 160),
         channel: "Meta Ads",
-        objective: String(externalCampaign.objective || "Meta Ads"),
+        objective: objective || "Meta Ads",
+        optimization_goal: mainOptimizationGoal,
+        destination_type: mainDestinationType,
+        metric_profile: metricProfile,
         status,
         start_date: typeof externalCampaign.start_time === "string" ? externalCampaign.start_time.slice(0, 10) : null,
         end_date: typeof externalCampaign.stop_time === "string" ? externalCampaign.stop_time.slice(0, 10) : null,
@@ -653,20 +764,24 @@ async function syncMetaAccount(
         external_campaign_id: externalCampaignId,
         external_campaign_name: String(externalCampaign.name || externalCampaignId).slice(0, 160),
         external_status: String(externalCampaign.effective_status || externalCampaign.status || ""),
+        objective,
+        optimization_goals: optimizationGoals,
+        destination_types: destinationTypes,
+        metric_profile: metricProfile,
         last_seen_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       }, { onConflict: "ad_account_id,external_campaign_id" })
         .select("id,campaign_id")
         .single();
       if (linkError || !link) throw new Error("Não foi possível associar a campanha importada.");
-      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id });
+      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id, objective, optimization_goal: mainOptimizationGoal, metric_profile: metricProfile });
     }
 
     const insights = await graphAll("act_" + externalAccountId + "/insights", graphToken, {
       level: "campaign",
       time_increment: "1",
       time_range: JSON.stringify({ since: startDate, until: endDate }),
-      fields: "account_id,account_currency,campaign_id,campaign_name,date_start,date_stop,spend,impressions,reach,clicks,actions,action_values",
+      fields: "account_id,account_currency,campaign_id,campaign_name,date_start,date_stop,spend,impressions,reach,clicks,actions,action_values,frequency,inline_link_clicks,inline_post_engagement,instagram_profile_follow,instagram_profile_visits,video_thruplay_watched_actions",
       limit: "500"
     });
 
@@ -685,7 +800,51 @@ async function syncMetaAccount(
       const leads = actionTotal(actions, LEAD_ACTION_TYPES);
       const conversions = actionTotal(actions, PURCHASE_ACTION_TYPES);
       const conversionValue = actionValueTotal(actionValues, PURCHASE_ACTION_TYPES);
+      const instagramProfileFollows = numericStat(item.instagram_profile_follow) ||
+        firstActionTotal(actions, ["instagram_profile_follow","onsite_conversion.instagram_profile_follow"]);
+      const instagramProfileVisits = numericStat(item.instagram_profile_visits) ||
+        firstActionTotal(actions, ["instagram_profile_visit","instagram_profile_visits"]);
+      const postEngagements = numericStat(item.inline_post_engagement) ||
+        firstActionTotal(actions, ENGAGEMENT_ACTION_TYPES);
+      const messagingConversations = firstActionTotal(actions, MESSAGE_ACTION_TYPES);
+      const landingPageViews = firstActionTotal(actions, LANDING_ACTION_TYPES);
+      const linkClicks = numericStat(item.inline_link_clicks) ||
+        firstActionTotal(actions, ["link_click","outbound_click"]);
+      const thruplays = actionListTotal(item.video_thruplay_watched_actions);
+      const videoViews = firstActionTotal(actions, ["video_view"]);
+      const frequency = item.frequency == null ? null : numericStat(item.frequency);
       const currency = String(item.account_currency || account.account_currency || "BRL").slice(0, 3);
+      const metricProfile = String(link.metric_profile || "other");
+      const metricSet = {
+        spend, impressions, reach, clicks,
+        instagram_profile_follows: instagramProfileFollows,
+        instagram_profile_visits: instagramProfileVisits,
+        post_engagements: postEngagements,
+        messaging_conversations: messagingConversations,
+        website_leads: leads,
+        landing_page_views: landingPageViews,
+        video_views: videoViews,
+        link_clicks: linkClicks,
+        purchases: conversions,
+        thruplays
+      };
+      const primary = primaryResult(metricProfile, metricSet);
+      const costPerResult = primary.value > 0 ? spend / primary.value : null;
+      const optimizationGoal = typeof link.optimization_goal === "string" ? link.optimization_goal : null;
+      const resultBreakdown = {
+        instagram_profile_follows: instagramProfileFollows,
+        instagram_profile_visits: instagramProfileVisits,
+        post_engagements: postEngagements,
+        messaging_conversations: messagingConversations,
+        website_leads: leads,
+        purchases: conversions,
+        landing_page_views: landingPageViews,
+        link_clicks: linkClicks,
+        video_views: videoViews,
+        thruplays,
+        actions,
+        action_values: actionValues
+      };
 
       const dailyMetric = {
         ad_account_id: accountIdDb,
@@ -696,6 +855,22 @@ async function syncMetaAccount(
         metric_date: String(item.date_start),
         spend, impressions, reach, clicks, leads, conversions,
         conversion_value: conversionValue,
+        objective: String(link.objective || ""),
+        optimization_goal: optimizationGoal,
+        metric_profile: metricProfile,
+        primary_result_type: primary.type,
+        primary_result_value: primary.value,
+        cost_per_result: costPerResult,
+        instagram_profile_follows: instagramProfileFollows,
+        instagram_profile_visits: instagramProfileVisits,
+        post_engagements: postEngagements,
+        messaging_conversations: messagingConversations,
+        website_leads: leads,
+        landing_page_views: landingPageViews,
+        video_views: videoViews,
+        link_clicks: linkClicks,
+        frequency,
+        result_breakdown: resultBreakdown,
         ctr: impressions > 0 ? clicks / impressions * 100 : null,
         cpc: clicks > 0 ? spend / clicks : null,
         cpm: impressions > 0 ? spend / impressions * 1000 : null,
@@ -717,8 +892,24 @@ async function syncMetaAccount(
         period_end: String(item.date_start),
         spend, impressions, reach, clicks, leads, conversions,
         conversion_value: conversionValue,
+        metric_profile: metricProfile,
+        objective: String(link.objective || ""),
+        optimization_goal: optimizationGoal,
+        primary_result_type: primary.type,
+        primary_result_value: primary.value,
+        cost_per_result: costPerResult,
+        instagram_profile_follows: instagramProfileFollows,
+        instagram_profile_visits: instagramProfileVisits,
+        post_engagements: postEngagements,
+        messaging_conversations: messagingConversations,
+        website_leads: leads,
+        landing_page_views: landingPageViews,
+        video_views: videoViews,
+        link_clicks: linkClicks,
+        frequency,
+        result_breakdown: resultBreakdown,
         currency,
-        notes: "Sincronizado automaticamente pela Meta Marketing API."
+        notes: "Sincronizado automaticamente pela Meta Marketing API. Métricas específicas conforme o objetivo da campanha."
       };
       const { error: snapshotError } = await admin.from("axon_client_performance_snapshots")
         .upsert(snapshot, {
@@ -832,6 +1023,9 @@ async function syncGoogleAccount(
         name,
         channel: "Google Ads",
         objective: String(campaign.advertisingChannelType || "Google Ads"),
+        metric_profile: inferMetricProfile(campaign.advertisingChannelType, [], []),
+        optimization_goal: null,
+        destination_type: null,
         status,
         created_by: null,
         updated_at: new Date().toISOString()
@@ -861,6 +1055,10 @@ async function syncGoogleAccount(
         external_campaign_id: externalCampaignId,
         external_campaign_name: name,
         external_status: String(campaign.status || ""),
+        objective: String(campaign.advertisingChannelType || "Google Ads"),
+        optimization_goals: [],
+        destination_types: [],
+        metric_profile: inferMetricProfile(campaign.advertisingChannelType, [], []),
         last_seen_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       }, { onConflict: "ad_account_id,external_campaign_id" })
@@ -890,7 +1088,7 @@ async function syncGoogleAccount(
         categories.map((category) => "'" + category + "'").join(", ") + ")",
       loginCustomerId
     );
-    const conversionByKey = new Map<string, { leads: number; purchases: number; purchaseValue: number; breakdown: Json[] }>();
+    const conversionByKey = new Map<string, { leads: number; conversations: number; purchases: number; purchaseValue: number; breakdown: Json[] }>();
     for (const row of conversionRows) {
       const campaign = row.campaign as Json | undefined;
       const segments = row.segments as Json | undefined;
@@ -900,10 +1098,12 @@ async function syncGoogleAccount(
       const category = String(segments?.conversionActionCategory || "").toUpperCase();
       if (!id || !validDate(date)) continue;
       const key = id + ":" + date;
-      const aggregate = conversionByKey.get(key) || { leads: 0, purchases: 0, purchaseValue: 0, breakdown: [] };
+      const aggregate = conversionByKey.get(key) || { leads: 0, conversations: 0, purchases: 0, purchaseValue: 0, breakdown: [] };
       const count = Number(metrics?.conversions || 0);
       const value = Number(metrics?.conversionsValue || 0);
-      if (["CONTACT", "CONVERTED_LEAD", "IMPORTED_LEAD", "MESSAGE_LEAD", "QUALIFIED_LEAD", "PHONE_CALL_LEAD", "REQUEST_QUOTE", "SUBMIT_LEAD_FORM"].includes(category)) {
+      if (category === "MESSAGE_LEAD") {
+        aggregate.conversations += Number.isFinite(count) ? count : 0;
+      } else if (["CONTACT", "CONVERTED_LEAD", "IMPORTED_LEAD", "QUALIFIED_LEAD", "PHONE_CALL_LEAD", "REQUEST_QUOTE", "SUBMIT_LEAD_FORM"].includes(category)) {
         aggregate.leads += Number.isFinite(count) ? count : 0;
       } else if (category === "PURCHASE") {
         aggregate.purchases += Number.isFinite(count) ? count : 0;
@@ -923,16 +1123,31 @@ async function syncGoogleAccount(
       const link = linkByExternalId.get(externalCampaignId);
       if (!link || !validDate(metricDate)) continue;
       const aggregate = conversionByKey.get(externalCampaignId + ":" + metricDate) || {
-        leads: 0, purchases: 0, purchaseValue: 0, breakdown: []
+        leads: 0, conversations: 0, purchases: 0, purchaseValue: 0, breakdown: []
       };
       const spend = Number(metrics?.costMicros || 0) / 1000000;
       const impressions = Number(metrics?.impressions || 0);
       const reach = Number(metrics?.uniqueUsers || 0);
       const clicks = Number(metrics?.clicks || 0);
       const leads = Math.max(0, Math.round(aggregate.leads));
+      const conversations = Math.max(0, Math.round(aggregate.conversations));
       const conversions = Math.max(0, Math.round(aggregate.purchases));
       const conversionValue = Math.max(0, aggregate.purchaseValue);
       const currency = String(account.account_currency || "BRL").slice(0, 3);
+      const inferredProfile = inferMetricProfile(link.objective, [], []);
+      const metricProfile = conversions > 0 ? "sales"
+        : conversations > 0 ? "messages"
+        : leads > 0 ? "leads" : inferredProfile;
+      const metricSet = {
+        spend, impressions, reach, clicks,
+        instagram_profile_follows: 0, instagram_profile_visits: 0,
+        post_engagements: 0, messaging_conversations: conversations,
+        website_leads: leads, landing_page_views: 0,
+        video_views: 0, link_clicks: clicks, purchases: conversions, thruplays: 0
+      };
+      const primary = primaryResult(metricProfile, metricSet);
+      const costPerResult = primary.value > 0 ? spend / primary.value : null;
+      const resultBreakdown = { conversion_categories: aggregate.breakdown };
       const dailyMetric = {
         ad_account_id: accountIdDb,
         agency_id: agencyId,
@@ -947,11 +1162,27 @@ async function syncGoogleAccount(
         leads,
         conversions,
         conversion_value: conversionValue,
+        objective: String(link.objective || ""),
+        optimization_goal: null,
+        metric_profile: metricProfile,
+        primary_result_type: primary.type,
+        primary_result_value: primary.value,
+        cost_per_result: costPerResult,
+        instagram_profile_follows: 0,
+        instagram_profile_visits: 0,
+        post_engagements: 0,
+        messaging_conversations: conversations,
+        website_leads: leads,
+        landing_page_views: 0,
+        video_views: 0,
+        link_clicks: clicks,
+        frequency: null,
+        result_breakdown: resultBreakdown,
         ctr: impressions > 0 ? clicks / impressions * 100 : null,
         cpc: clicks > 0 ? spend / clicks : null,
         cpm: impressions > 0 ? spend / impressions * 1000 : null,
         currency,
-        action_breakdown: { conversion_categories: aggregate.breakdown },
+        action_breakdown: resultBreakdown,
         synced_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
@@ -973,8 +1204,24 @@ async function syncGoogleAccount(
         leads,
         conversions,
         conversion_value: conversionValue,
+        metric_profile: metricProfile,
+        objective: String(link.objective || ""),
+        optimization_goal: null,
+        primary_result_type: primary.type,
+        primary_result_value: primary.value,
+        cost_per_result: costPerResult,
+        instagram_profile_follows: 0,
+        instagram_profile_visits: 0,
+        post_engagements: 0,
+        messaging_conversations: conversations,
+        website_leads: leads,
+        landing_page_views: 0,
+        video_views: 0,
+        link_clicks: clicks,
+        frequency: null,
+        result_breakdown: resultBreakdown,
         currency,
-        notes: "Sincronizado automaticamente pela Google Ads API."
+        notes: "Sincronizado automaticamente pela Google Ads API, com resultados classificados por objetivo."
       };
       const { error: snapshotError } = await admin.from("axon_client_performance_snapshots")
         .upsert(snapshot, { onConflict: "agency_id,client_id,campaign_id,source,period_start,period_end" });
@@ -1033,7 +1280,7 @@ function constantTimeSecretMatch(received: string, expected: string) {
   return difference === 0;
 }
 
-async function runScheduledAdsSync(req: Request, origin: string | null) {
+async function runScheduledAdsSync(req: Request, origin: string | null, payload: Json = {}) {
   const supabaseUrl = requireEnv("SUPABASE_URL");
   const serviceRoleKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
   const admin = createClient(supabaseUrl, serviceRoleKey, {
@@ -1047,7 +1294,7 @@ async function runScheduledAdsSync(req: Request, origin: string | null) {
     return json({ error: "Execução agendada não autorizada." }, 401, origin);
   }
 
-  const { data: accounts, error: accountsError } = await admin
+  let accountsQuery = admin
     .from("axon_client_ad_accounts")
     .select("*")
     .not("connection_id", "is", null)
@@ -1055,6 +1302,11 @@ async function runScheduledAdsSync(req: Request, origin: string | null) {
     .in("status", ["active", "paused", "error"])
     .order("last_synced_at", { ascending: true, nullsFirst: true })
     .limit(25);
+  const requestedAccountIds = Array.isArray(payload.account_ids)
+    ? payload.account_ids.map((value) => String(value)).filter((value) => /^[0-9a-f-]{36}$/i.test(value)).slice(0, 10)
+    : [];
+  if (requestedAccountIds.length) accountsQuery = accountsQuery.in("id", requestedAccountIds);
+  const { data: accounts, error: accountsError } = await accountsQuery;
 
   if (accountsError) {
     console.error("Axon Ads scheduled sync: failed to load linked accounts.");
@@ -1085,7 +1337,9 @@ async function runScheduledAdsSync(req: Request, origin: string | null) {
         ? await refreshMetaToken(admin, connection)
         : await refreshGoogleToken(admin, connection);
       const initialImport = !account.last_synced_at;
-      const periodDays = initialImport ? 90 : 7;
+      const requestedDays = Number(payload.period_days);
+      const periodDays = Number.isInteger(requestedDays) && requestedDays >= 1 && requestedDays <= 180
+        ? requestedDays : initialImport ? 90 : 7;
       const startDate = dateOffset(periodDays - 1);
       const endDate = dateOffset(0);
       const syncKind = initialImport ? "initial_backfill" : "incremental";
@@ -1140,7 +1394,7 @@ async function handle(req: Request) {
   try {
     const payload = await req.json().catch(() => ({})) as Json;
     const action = String(payload.action || "");
-    if (action === "scheduled_sync") return await runScheduledAdsSync(req, origin);
+    if (action === "scheduled_sync") return await runScheduledAdsSync(req, origin, payload);
 
     const { admin, userDb, userId, supabaseUrl } = await createClients(req);
     if (!userDb || !userId) throw new Error("Sessão não autenticada.");

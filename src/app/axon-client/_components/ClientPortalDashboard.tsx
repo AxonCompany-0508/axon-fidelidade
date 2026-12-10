@@ -9,10 +9,10 @@ import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications"
 import "./client-portal-dashboard.css";
 
 type ClientProfile = { id: string; agency_id: string; name: string; company_name: string | null; email: string | null; phone: string | null; company_logo_url: string | null };
-type Campaign = { id: string; name: string; description?: string | null; channel: string | null; objective: string | null; status: string; budget: number | null; start_date: string | null; end_date: string | null };
+type Campaign = { id: string; name: string; description?: string | null; channel: string | null; objective: string | null; metric_profile?: string | null; metric_profile_override?: string | null; optimization_goal?: string | null; status: string; budget: number | null; start_date: string | null; end_date: string | null };
 type Delivery = { id: string; title: string; description: string | null; file_url: string | null; file_name: string | null; approval_status: string; client_comment: string | null; created_at: string };
 type Message = { id: string; body: string; sender_user_id: string | null; sender_type: string; created_at: string };
-type Snapshot = { id: string; campaign_id: string | null; source: string; period_start: string; period_end: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; conversion_value: number | null; currency: string; notes: string | null; created_at: string };
+type Snapshot = { id: string; campaign_id: string | null; source: string; period_start: string; period_end: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; conversion_value: number | null; currency: string; notes: string | null; created_at: string; metric_profile?: string | null; objective?: string | null; optimization_goal?: string | null; primary_result_type?: string | null; primary_result_value?: number | null; cost_per_result?: number | null; instagram_profile_follows?: number | null; instagram_profile_visits?: number | null; post_engagements?: number | null; messaging_conversations?: number | null; website_leads?: number | null; landing_page_views?: number | null; video_views?: number | null; link_clicks?: number | null; frequency?: number | null; result_breakdown?: Record<string, unknown> | null };
 type Goal = { id: string; name: string; metric_key: string; target_value: number; period_start: string; period_end: string; notes: string | null; is_active: boolean };
 type PerformanceSyncStatus = {
   status: "connected" | "attention" | "pending" | "not_connected";
@@ -94,12 +94,80 @@ function campaignDisplayName(campaign: Campaign) {
     : "Campanha sem título";
 }
 function metricLabel(value: string) {
-  const names: Record<string, string> = { leads: "Leads", conversions: "Conversões", spend: "Investimento", clicks: "Cliques", impressions: "Impressões", revenue: "Receita atribuída" };
+  const names: Record<string, string> = {
+    leads: "Leads", conversions: "Conversões", spend: "Investimento", clicks: "Cliques",
+    impressions: "Impressões", revenue: "Receita atribuída", followers: "Novos seguidores",
+    profile_visits: "Visitas ao perfil", engagements: "Engajamentos", conversations: "Conversas",
+    purchases: "Compras", video_views: "Visualizações de vídeo", landing_page_views: "Visualizações da página",
+    reach: "Alcance"
+  };
   return names[value] || value;
 }
 function metricValue(snapshot: Snapshot, key: string) {
   if (key === "revenue") return Number(snapshot.conversion_value || 0);
+  if (key === "followers") return Number(snapshot.instagram_profile_follows || 0);
+  if (key === "profile_visits") return Number(snapshot.instagram_profile_visits || 0);
+  if (key === "engagements") return Number(snapshot.post_engagements || 0);
+  if (key === "conversations") return Number(snapshot.messaging_conversations || 0);
+  if (key === "purchases") return Number(snapshot.conversions || 0);
   return Number((snapshot as unknown as Record<string, number>)[key] || 0);
+}
+function objectiveMetricProfile(objective: string | null | undefined) {
+  const key = String(objective || "").toUpperCase();
+  if (["OUTCOME_LEADS", "LEAD_GENERATION", "LEADS"].includes(key)) return "leads";
+  if (["OUTCOME_SALES", "CONVERSIONS", "SALES", "PRODUCT_CATALOG_SALES"].includes(key)) return "sales";
+  if (["OUTCOME_TRAFFIC", "LINK_CLICKS", "TRAFFIC"].includes(key)) return "traffic";
+  if (["OUTCOME_AWARENESS", "BRAND_AWARENESS", "REACH", "AWARENESS", "LOCAL_AWARENESS"].includes(key)) return "awareness";
+  if (["VIDEO_VIEWS"].includes(key)) return "video";
+  if (["MESSAGES"].includes(key)) return "messages";
+  if (["OUTCOME_ENGAGEMENT", "POST_ENGAGEMENT", "ENGAGEMENT"].includes(key)) return "engagement";
+  return "other";
+}
+function campaignMetricProfile(campaign: Campaign, related: Snapshot[] = []) {
+  if (campaign.metric_profile_override) return campaign.metric_profile_override;
+  const stored = related.find((item) => item.metric_profile && item.metric_profile !== "other")?.metric_profile;
+  if (stored) return stored;
+  if (campaign.metric_profile && campaign.metric_profile !== "other") return campaign.metric_profile;
+  const snapshotProfile = related.find((item) => item.metric_profile)?.metric_profile;
+  return snapshotProfile || objectiveMetricProfile(campaign.objective);
+}
+function profileLabel(profile: string) {
+  const names: Record<string, string> = {
+    followers: "Crescimento de seguidores",
+    engagement: "Engajamento",
+    messages: "Mensagens",
+    leads: "Geração de leads",
+    traffic: "Tráfego",
+    sales: "Vendas",
+    awareness: "Reconhecimento",
+    video: "Visualizações de vídeo",
+    other: "Objetivo geral"
+  };
+  return names[profile] || "Objetivo geral";
+}
+function profileResult(snapshots: Snapshot[], profile: string) {
+  const sum = (key: keyof Snapshot) => snapshots.reduce((total, item) => total + Number(item[key] || 0), 0);
+  switch (profile) {
+    case "followers": {
+      const follows = sum("instagram_profile_follows");
+      return follows > 0
+        ? { type: "followers", label: "Novos seguidores", value: follows }
+        : { type: "profile_visits", label: "Visitas ao perfil", value: sum("instagram_profile_visits") };
+    }
+    case "engagement": return { type: "engagements", label: "Engajamentos", value: sum("post_engagements") };
+    case "messages": return { type: "conversations", label: "Conversas iniciadas", value: sum("messaging_conversations") };
+    case "leads": return { type: "leads", label: "Leads gerados", value: sum("website_leads") || sum("leads") };
+    case "sales": return { type: "purchases", label: "Compras", value: sum("conversions") };
+    case "traffic": {
+      const views = sum("landing_page_views");
+      return views > 0
+        ? { type: "landing_page_views", label: "Visualizações da página", value: views }
+        : { type: "link_clicks", label: "Cliques no link", value: sum("link_clicks") || sum("clicks") };
+    }
+    case "awareness": return { type: "reach", label: "Alcance", value: sum("reach") };
+    case "video": return { type: "video_views", label: "Visualizações de vídeo", value: sum("video_views") };
+    default: return { type: "clicks", label: "Cliques", value: sum("clicks") };
+  }
 }
 function aggregate(snapshots: Snapshot[]) {
   return snapshots.reduce((total, item) => ({
@@ -109,8 +177,14 @@ function aggregate(snapshots: Snapshot[]) {
     clicks: total.clicks + Number(item.clicks || 0),
     leads: total.leads + Number(item.leads || 0),
     conversions: total.conversions + Number(item.conversions || 0),
-    revenue: total.revenue + Number(item.conversion_value || 0)
-  }), { spend: 0, impressions: 0, reach: 0, clicks: 0, leads: 0, conversions: 0, revenue: 0 });
+    revenue: total.revenue + Number(item.conversion_value || 0),
+    followers: total.followers + Number(item.instagram_profile_follows || 0),
+    profileVisits: total.profileVisits + Number(item.instagram_profile_visits || 0),
+    engagements: total.engagements + Number(item.post_engagements || 0),
+    conversations: total.conversations + Number(item.messaging_conversations || 0),
+    landingPageViews: total.landingPageViews + Number(item.landing_page_views || 0),
+    videoViews: total.videoViews + Number(item.video_views || 0)
+  }), { spend: 0, impressions: 0, reach: 0, clicks: 0, leads: 0, conversions: 0, revenue: 0, followers: 0, profileVisits: 0, engagements: 0, conversations: 0, landingPageViews: 0, videoViews: 0 });
 }
 function accountRollupSnapshots(snapshots: Snapshot[]) {
   const groups = new Map<string, Snapshot[]>();
@@ -181,13 +255,13 @@ export default function ClientPortalDashboard({
     const historyStart = historyFrom.toISOString().slice(0, 10);
     const [snapshotResult, campaignResult, statusResult] = await Promise.all([
       supabase.from("axon_client_performance_snapshots")
-        .select("id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,currency,notes,created_at")
+        .select("id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,currency,notes,created_at,metric_profile,objective,optimization_goal,primary_result_type,primary_result_value,cost_per_result,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,frequency,result_breakdown")
         .eq("client_id", profile.id)
         .gte("period_end", historyStart)
         .order("period_start", { ascending: true })
         .limit(500),
       supabase.from("axon_client_campaigns")
-        .select("id,name,description,channel,objective,status,budget,start_date,end_date")
+        .select("id,name,description,channel,objective,metric_profile,metric_profile_override,optimization_goal,status,budget,start_date,end_date")
         .eq("client_id", profile.id)
         .order("created_at", { ascending: false }),
       supabase.rpc("axon_client_get_performance_sync_status", {
@@ -304,23 +378,35 @@ export default function ClientPortalDashboard({
   const previousTotals = aggregate(previousRollupSnapshots);
   const hasCurrentData = currentSnapshots.length > 0;
   const hasPreviousData = previousSnapshots.length > 0;
-  const cpl = totals.leads > 0 ? totals.spend / totals.leads : null;
   const ctr = totals.impressions > 0 ? totals.clicks / totals.impressions * 100 : null;
   const cpc = totals.clicks > 0 ? totals.spend / totals.clicks : null;
   const cpm = totals.impressions > 0 ? totals.spend / totals.impressions * 1000 : null;
-  const roas = totals.spend > 0 && totals.revenue > 0 ? totals.revenue / totals.spend : null;
+  const profileCards = [
+    { key: "followers", label: "Novos seguidores", value: totals.followers },
+    { key: "engagements", label: "Engajamentos", value: totals.engagements },
+    { key: "conversations", label: "Conversas iniciadas", value: totals.conversations },
+    { key: "leads", label: "Leads", value: totals.leads },
+    { key: "purchases", label: "Compras", value: totals.conversions },
+    { key: "profile_visits", label: "Visitas ao perfil", value: totals.profileVisits },
+    { key: "landing_page_views", label: "Visualizações da página", value: totals.landingPageViews },
+    { key: "video_views", label: "Visualizações de vídeo", value: totals.videoViews }
+  ].filter((item) => item.value > 0);
 
-  const trendMap = new Map<string, { leads: number }>();
+  const trendMap = new Map<string, { spend: number }>();
   rollupSnapshots.forEach((item) => {
-    const old = trendMap.get(item.period_start) || { leads: 0 };
-    trendMap.set(item.period_start, { leads: old.leads + Number(item.leads || 0) });
+    const old = trendMap.get(item.period_start) || { spend: 0 };
+    trendMap.set(item.period_start, { spend: old.spend + Number(item.spend || 0) });
   });
   const trend = Array.from(trendMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-9);
-  const maxLeads = Math.max(1, ...trend.map((item) => item[1].leads));
-  const sourceMap = new Map<string, { spend: number; leads: number; impressions: number }>();
+  const maxSpend = Math.max(1, ...trend.map((item) => item[1].spend));
+  const sourceMap = new Map<string, { spend: number; impressions: number; reach: number }>();
   rollupSnapshots.forEach((item) => {
-    const old = sourceMap.get(item.source) || { spend: 0, leads: 0, impressions: 0 };
-    sourceMap.set(item.source, { spend: old.spend + Number(item.spend || 0), leads: old.leads + Number(item.leads || 0), impressions: old.impressions + Number(item.impressions || 0) });
+    const old = sourceMap.get(item.source) || { spend: 0, impressions: 0, reach: 0 };
+    sourceMap.set(item.source, {
+      spend: old.spend + Number(item.spend || 0),
+      impressions: old.impressions + Number(item.impressions || 0),
+      reach: old.reach + Number(item.reach || 0)
+    });
   });
   const sources = Array.from(sourceMap.entries()).sort((a, b) => b[1].spend - a[1].spend);
   const goalsWithProgress = initialGoals.filter((goal) => goal.is_active).map((goal) => {
@@ -331,39 +417,72 @@ export default function ClientPortalDashboard({
   });
   const campaignStats = campaigns.map((campaign) => {
     const related = currentSnapshots.filter((item) => item.campaign_id === campaign.id);
-    return { campaign, total: aggregate(related), hasData: related.length > 0 };
+    const total = aggregate(related);
+    const profile = campaignMetricProfile(campaign, related);
+    const result = profileResult(related, profile);
+    const costPerResult = result.value > 0 ? total.spend / result.value : null;
+    return { campaign, total, hasData: related.length > 0, profile, result, costPerResult };
   });
+  const leadSpend = campaignStats.filter((item) => item.profile === "leads").reduce((sum, item) => sum + item.total.spend, 0);
+  const leadResults = campaignStats.filter((item) => item.profile === "leads").reduce((sum, item) => sum + item.result.value, 0);
+  const cpl = leadResults > 0 ? leadSpend / leadResults : null;
+  const salesSpend = campaignStats.filter((item) => item.profile === "sales").reduce((sum, item) => sum + item.total.spend, 0);
+  const roas = salesSpend > 0 && totals.revenue > 0 ? totals.revenue / salesSpend : null;
 
   const insights: string[] = [];
   if (!hasCurrentData) {
     insights.push("Ainda não há registros de desempenho para este período. A equipe poderá publicar resultados pelo workspace da agência.");
   } else {
-    if (hasPreviousData && previousTotals.leads > 0) {
-      const delta = comparison(totals.leads, previousTotals.leads);
-      if (delta != null) insights.push("A geração de leads " + (delta >= 0 ? "cresceu " : "recuou ") + Math.abs(delta).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "% em relação ao período anterior.");
-    } else {
-      insights.push("Os resultados deste período já estão registrados. Ainda não há histórico suficiente para uma comparação equivalente.");
+    const profileGroups = new Map<string, { spend: number; value: number; label: string }>();
+    campaignStats.filter((item) => item.hasData).forEach((item) => {
+      const current = profileGroups.get(item.profile) || { spend: 0, value: 0, label: item.result.label };
+      current.spend += item.total.spend;
+      current.value += item.result.value;
+      profileGroups.set(item.profile, current);
+    });
+    profileGroups.forEach((group, profile) => {
+      if (group.value > 0) {
+        const cost = group.spend / group.value;
+        insights.push(profileLabel(profile) + ": " + numberLabel(group.value) + " " +
+          group.label.toLocaleLowerCase("pt-BR") + " registrados, com " + money(group.spend) +
+          " de investimento" + (cost > 0 ? " e custo médio de " + money(cost) + " por resultado." : "."));
+      } else if (group.spend > 0) {
+        insights.push(profileLabel(profile) + ": investimento de " + money(group.spend) +
+          ", mas ainda sem resultado atribuído no período.");
+      }
+    });
+    if (hasPreviousData && totals.impressions > 0 && previousTotals.impressions > 0) {
+      const delta = comparison(totals.impressions, previousTotals.impressions);
+      if (delta != null) insights.push("As impressões " + (delta >= 0 ? "cresceram " : "recuaram ") +
+        Math.abs(delta).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "% em relação ao período anterior.");
     }
-    if (totals.leads > 0 && cpl != null) insights.push("O custo médio por lead registrado no período foi de " + money(cpl) + ".");
-    else if (totals.spend > 0) insights.push("Há investimento registrado, mas ainda não existem leads contabilizados neste período.");
-    if (totals.impressions > 0 && ctr != null) insights.push("A taxa de cliques calculada sobre os registros disponíveis foi de " + percent(ctr) + ".");
+    if (totals.impressions > 0 && ctr != null) insights.push("A taxa de cliques consolidada foi de " + percent(ctr) + ".");
   }
 
 
   function exportPerformanceCsv() {
     const rows = [
-      ["Data", "Origem", "Campanha", "Investimento", "Impressões", "Alcance", "Cliques", "Leads", "Conversões", "Receita atribuída", "Moeda"],
+      ["Data", "Origem", "Campanha", "Objetivo", "Investimento", "Resultado principal", "Valor do resultado", "Custo por resultado", "Seguidores", "Visitas ao perfil", "Engajamentos", "Conversas", "Leads", "Visualizações da página", "Cliques no link", "Compras", "Receita atribuída", "Moeda"],
       ...currentSnapshots.map((item) => {
         const campaign = campaigns.find((entry) => entry.id === item.campaign_id);
+        const profile = campaign ? campaignMetricProfile(campaign, [item]) : item.metric_profile || "other";
+        const result = profileResult([item], profile);
         return [
           item.period_start,
           sourceLabel(item.source),
           campaign ? campaignDisplayName(campaign) : "Visão geral da conta",
+          profileLabel(profile),
           Number(item.spend || 0).toFixed(2),
-          Number(item.impressions || 0),
-          Number(item.reach || 0),
-          Number(item.clicks || 0),
-          Number(item.leads || 0),
+          result.label,
+          Number(result.value || 0),
+          item.cost_per_result == null ? "" : Number(item.cost_per_result).toFixed(2),
+          Number(item.instagram_profile_follows || 0),
+          Number(item.instagram_profile_visits || 0),
+          Number(item.post_engagements || 0),
+          Number(item.messaging_conversations || 0),
+          Number(item.website_leads ?? item.leads ?? 0),
+          Number(item.landing_page_views || 0),
+          Number(item.link_clicks || 0),
           Number(item.conversions || 0),
           item.conversion_value == null ? "" : Number(item.conversion_value).toFixed(2),
           item.currency || "BRL"
@@ -554,23 +673,21 @@ export default function ClientPortalDashboard({
             <div className="cp-toolbar"><div><span className="cp-eyebrow">PAINEL EXECUTIVO</span><h2>Indicadores da operação</h2><p>Resultados registrados e evolução no período selecionado.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
             {hasCurrentData ? (
               <section className="cp-metrics-grid">
-                {metricCard("Investimento registrado", money(totals.spend), "Soma dos registros no período", hasPreviousData ? comparison(totals.spend, previousTotals.spend) : null, "R$")}
-                {metricCard("Leads gerados", numberLabel(totals.leads), "Leads contabilizados", hasPreviousData ? comparison(totals.leads, previousTotals.leads) : null, "↗")}
-                {metricCard("Custo por lead", cpl == null ? "—" : money(cpl), cpl == null ? "Depende de investimento e leads" : "Investimento ÷ leads", null, "CPL")}
-                {metricCard("Conversões", numberLabel(totals.conversions), "Conversões registradas", hasPreviousData ? comparison(totals.conversions, previousTotals.conversions) : null, "◎")}
-                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições registradas", hasPreviousData ? comparison(totals.impressions, previousTotals.impressions) : null, "◌")}
-                {metricCard("ROAS", roas == null ? "—" : roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x", roas == null ? "Receita atribuída não informada" : "Receita atribuída ÷ investimento", null, "×")}
+                {metricCard("Investimento", money(totals.spend), "Investimento em todos os objetivos", null, "R$")}
+                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições registradas", null, "◌")}
+                {metricCard("Alcance", numberLabel(totals.reach), "Pessoas alcançadas", null, "◎")}
+                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), "Resultado das campanhas com este objetivo", null, "↗"))}
               </section>
             ) : (
               <section className="cp-data-empty">
                 <span className="cp-eyebrow">DADOS DO PERÍODO</span>
                 <h3>Os resultados ainda não foram publicados</h3>
-                <p>Quando a equipe Axon registrar os indicadores deste período, investimento, leads e conversões aparecerão aqui.</p>
+                <p>Quando a equipe Axon registrar os indicadores deste período, o investimento e os resultados específicos de cada objetivo aparecerão aqui.</p>
               </section>
             )}
             <div className="cp-main-grid">
-              <section className="cp-panel cp-chart-panel"><div className="cp-panel-heading"><div><h3>Evolução de leads</h3><p>Registros agrupados pelo início de cada período</p></div><span className="cp-chip">{dateLabel(dateRange.start)} — {dateLabel(dateRange.end)}</span></div>
-                {!hasCurrentData ? <div className="cp-empty"><b>Sem dados de performance</b><span>Quando a equipe registrar resultados, a evolução aparecerá aqui.</span></div> : <div className="cp-bars" role="img" aria-label="Gráfico de leads por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{numberLabel(value.leads)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.leads / maxLeads * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
+              <section className="cp-panel cp-chart-panel"><div className="cp-panel-heading"><div><h3>Evolução do investimento</h3><p>Investimento diário consolidado, independentemente do objetivo</p></div><span className="cp-chip">{dateLabel(dateRange.start)} — {dateLabel(dateRange.end)}</span></div>
+                {!hasCurrentData ? <div className="cp-empty"><b>Sem dados de performance</b><span>Quando a equipe registrar resultados, a evolução aparecerá aqui.</span></div> : <div className="cp-bars" role="img" aria-label="Gráfico de investimento por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{money(value.spend)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.spend / maxSpend * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
               </section>
               <section className="cp-panel cp-insights"><div className="cp-panel-heading"><div><h3>Leitura de performance</h3><p>Observações calculadas a partir dos registros</p></div><span className="cp-insight-icon">✦</span></div>
                 {insights.length === 0 ? <div className="cp-empty">Não há informações suficientes para gerar observações.</div> : insights.map((item, index) => <div className="cp-insight-row" key={index}><i>{index + 1}</i><p>{item}</p></div>)}<small className="cp-disclaimer">Análises descritivas, não recomendações automatizadas de investimento.</small>
@@ -593,40 +710,6 @@ export default function ClientPortalDashboard({
             </section>
           </>
         )}
-
-        {tab === "performance" && (
-          <>
-            <div className="cp-toolbar"><div><span className="cp-eyebrow">Análise detalhada</span><h2>Indicadores de desempenho</h2><p>Métricas, canais, indicadores de eficiência e metas.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
-            {hasCurrentData ? (
-              <section className="cp-metrics-grid cp-metrics-detailed">
-                {metricCard("Investimento", money(totals.spend), "Registros do período", null, "R$")}
-                {metricCard("Alcance", numberLabel(totals.reach), "Pessoas alcançadas, quando informado", null, "◎")}
-                {metricCard("Cliques", numberLabel(totals.clicks), "Cliques registrados", null, "↗")}
-                {metricCard("CTR", percent(ctr), "Cliques ÷ impressões", null, "%")}
-                {metricCard("CPC", cpc == null ? "—" : money(cpc), "Investimento ÷ cliques", null, "R$")}
-                {metricCard("CPM", cpm == null ? "—" : money(cpm), "Investimento por mil impressões", null, "R$")}
-              </section>
-            ) : (
-              <section className="cp-data-empty">
-                <span className="cp-eyebrow">DADOS DO PERÍODO</span>
-                <h3>Sem dados de desempenho neste intervalo</h3>
-                <p>Selecione outro período ou aguarde a publicação dos relatórios pela equipe Axon.</p>
-              </section>
-            )}
-            <div className="cp-main-grid">
-              <section className="cp-panel"><div className="cp-panel-heading"><div><h3>Resultado por origem</h3><p>Distribuição dos registros por plataforma ou origem informada</p></div></div>
-                {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando houver dados registrados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.leads)} leads · {numberLabel(value.impressions)} impressões</span></div><strong>{money(value.spend)}</strong></article>)}
-              </section>
-              <section className="cp-panel"><div className="cp-panel-heading"><div><h3>Metas e progresso</h3><p>Resultados no intervalo definido para cada objetivo</p></div></div>{renderGoals()}</section>
-            </div>
-            <section className="cp-panel"><div className="cp-panel-heading"><div><h3>Desempenho por campanha</h3><p>Investimento e resultados associados a cada campanha</p></div></div>
-              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha cadastrada.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Status</th><th>Orçamento previsto</th><th>Investimento registrado</th><th>Leads</th><th>CPL</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</span></td><td>{campaign.budget == null ? "—" : money(campaign.budget)}</td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(total.leads) : "—"}</td><td>{hasCampaignData && total.leads > 0 ? money(total.spend / total.leads) : "—"}</td></tr>)}</tbody></table></div>}
-              <p className="cp-footnote">Orçamento previsto é o valor cadastrado para a campanha; investimento registrado vem dos relatórios de performance.</p>
-            </section>
-            <section className="cp-panel cp-insights-panel"><div className="cp-panel-heading"><div><h3>Leitura de performance</h3><p>Resumo analítico calculado com os dados disponíveis</p></div></div>{insights.map((item, index) => <div className="cp-insight-row" key={index}><i>{index + 1}</i><p>{item}</p></div>)}{!hasCurrentData && <div className="cp-empty">Os indicadores serão calculados assim que a equipe registrar resultados para o período.</div>}</section>
-          </>
-        )}
-
 
         {tab === "performance" && (
           <section className="cp-performance-page cp-print-area">
@@ -671,12 +754,10 @@ export default function ClientPortalDashboard({
 
             {hasCurrentData ? (
               <section className="cp-metrics-grid cp-performance-metrics">
-                {metricCard("Investimento", money(totals.spend), "Investimento consolidado", hasPreviousData ? comparison(totals.spend, previousTotals.spend) : null, "R$")}
-                {metricCard("Leads gerados", numberLabel(totals.leads), "Ações de lead atribuídas", hasPreviousData ? comparison(totals.leads, previousTotals.leads) : null, "↗")}
-                {metricCard("Custo por lead", cpl == null ? "—" : money(cpl), cpl == null ? "Sem leads no intervalo" : "Investimento ÷ leads", null, "CPL")}
-                {metricCard("Conversões", numberLabel(totals.conversions), "Conversões atribuídas", hasPreviousData ? comparison(totals.conversions, previousTotals.conversions) : null, "◎")}
-                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições dos anúncios", hasPreviousData ? comparison(totals.impressions, previousTotals.impressions) : null, "◌")}
-                {metricCard("ROAS", roas == null ? "—" : roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x", roas == null ? "Receita atribuída não informada" : "Receita ÷ investimento", null, "×")}
+                {metricCard("Investimento", money(totals.spend), "Consolidado entre todos os objetivos", null, "R$")}
+                {metricCard("Alcance", numberLabel(totals.reach), "Pessoas alcançadas", null, "◎")}
+                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições dos anúncios", null, "◌")}
+                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), "Resultado das campanhas com este objetivo", null, "↗"))}
               </section>
             ) : (
               <section className="cp-data-empty">
@@ -688,18 +769,19 @@ export default function ClientPortalDashboard({
 
             <div className="cp-main-grid cp-performance-detail-grid">
               <section className="cp-panel cp-chart-panel">
-                <div className="cp-panel-heading"><div><h3>Evolução de leads</h3><p>Volume de leads por dia de veiculação registrado</p></div></div>
-                {!hasCurrentData ? <div className="cp-empty">A evolução aparecerá quando houver métricas disponíveis.</div> : <div className="cp-bars" role="img" aria-label="Gráfico de leads por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{numberLabel(value.leads)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.leads / maxLeads * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
+                <div className="cp-panel-heading"><div><h3>Evolução do investimento</h3><p>Investimento por dia, sem misturar resultados de objetivos diferentes</p></div></div>
+                {!hasCurrentData ? <div className="cp-empty">A evolução aparecerá quando houver métricas disponíveis.</div> : <div className="cp-bars" role="img" aria-label="Gráfico de investimento por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{money(value.spend)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.spend / maxSpend * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
               </section>
               <section className="cp-panel">
                 <div className="cp-panel-heading"><div><h3>Origem dos resultados</h3><p>Distribuição por plataforma e origem</p></div></div>
-                {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando existirem dados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.leads)} leads · {numberLabel(value.impressions)} impressões</span></div><strong>{money(value.spend)}</strong></article>)}
+                {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando existirem dados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.impressions)} impressões · {numberLabel(value.reach)} de alcance</span></div><strong>{money(value.spend)}</strong></article>)}
               </section>
             </div>
 
             <section className="cp-panel cp-performance-campaigns">
-              <div className="cp-panel-heading"><div><h3>Desempenho por campanha</h3><p>Métricas importadas e associadas às campanhas da empresa</p></div></div>
-              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha encontrada para esta empresa.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Status</th><th>Investimento</th><th>Leads</th><th>CPL</th><th>Conversões</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</span></td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(total.leads) : "—"}</td><td>{hasCampaignData && total.leads > 0 ? money(total.spend / total.leads) : "—"}</td><td>{hasCampaignData ? numberLabel(total.conversions) : "—"}</td></tr>)}</tbody></table></div>}
+              <div className="cp-panel-heading"><div><h3>Desempenho por campanha</h3><p>Cada campanha é apresentada conforme seu objetivo e resultado principal.</p></div></div>
+              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha encontrada para esta empresa.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Objetivo</th><th>Investimento</th><th>Resultado principal</th><th>Custo por resultado</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData, profile, result, costPerResult }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className="cp-chip">{profileLabel(profile)}</span><small>{campaign.optimization_goal && campaign.optimization_goal !== "MULTIPLE" ? campaign.optimization_goal.replace(/_/g, " ") : objectiveLabel(campaign.objective)}</small></td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(result.value) + " " + result.label.toLocaleLowerCase("pt-BR") : "—"}</td><td>{hasCampaignData && costPerResult != null ? money(costPerResult) : "—"}</td></tr>)}</tbody></table></div>}
+              <p className="cp-footnote">Leads, conversas, seguidores, engajamentos, visitas ao perfil e compras são apresentados separadamente por objetivo. Não somamos resultados de naturezas diferentes.</p>
             </section>
 
             <section className="cp-panel cp-performance-goals">
@@ -781,6 +863,8 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
         <div className="cp-campaign-grid-v2">{visible.map((campaign) => {
           const related = snapshots.filter((item) => item.campaign_id === campaign.id);
           const total = aggregate(related);
+          const profile = campaignMetricProfile(campaign, related);
+          const result = profileResult(related, profile);
           const period = campaign.start_date || campaign.end_date
             ? [campaign.start_date ? dateLabel(campaign.start_date) : "Início não informado", campaign.end_date ? dateLabel(campaign.end_date) : "Sem data final"].join(" · ")
             : "Período não informado";
@@ -788,12 +872,12 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
             <article className="cp-campaign-card-v2" key={campaign.id}>
               <div className="cp-campaign-top"><span className="cp-campaign-brand">◈ {campaign.channel || "Campanha"}</span><small className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</small></div>
               <h4>{campaignDisplayName(campaign)}</h4>
-              <p className="cp-campaign-objective">{objectiveLabel(campaign.objective)}{campaign.description ? " · " + campaign.description : ""}</p>
+              <p className="cp-campaign-objective">{profileLabel(profile)} · {objectiveLabel(campaign.objective)}{campaign.description ? " · " + campaign.description : ""}</p>
               <div className="cp-campaign-kpis">
                 <div className="cp-campaign-stat"><span>Orçamento previsto</span><b>{campaign.budget == null ? "—" : money(campaign.budget)}</b></div>
                 <div className="cp-campaign-stat"><span>Investimento registrado</span><b>{related.length ? money(total.spend) : "—"}</b></div>
-                <div className="cp-campaign-stat"><span>Leads registrados</span><b>{related.length ? numberLabel(total.leads) : "—"}</b></div>
-                <div className="cp-campaign-stat"><span>Conversões</span><b>{related.length ? numberLabel(total.conversions) : "—"}</b></div>
+                <div className="cp-campaign-stat"><span>{result.label}</span><b>{related.length ? numberLabel(result.value) : "—"}</b></div>
+                <div className="cp-campaign-stat"><span>Custo por resultado</span><b>{related.length && result.value > 0 ? money(total.spend / result.value) : "—"}</b></div>
               </div>
               <div className="cp-campaign-dates">{period}</div>
             </article>

@@ -5,9 +5,10 @@ import { criarCliente } from "@/lib/supabase/client";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 
 type ClientOption = { id: string; name: string; company_name: string | null };
-type CampaignOption = { id: string; client_id: string; name: string };
+type CampaignOption = { id: string; client_id: string; name: string; objective?: string | null; metric_profile?: string | null; metric_profile_override?: string | null };
 type Snapshot = {
-  id: string; client_id: string; campaign_id: string | null; source: string;
+  id: string; client_id: string; campaign_id: string | null; source: string; metric_profile?: string | null;
+  primary_result_type?: string | null; primary_result_value?: number | null;
   period_start: string; period_end: string; spend: number; impressions: number;
   reach: number; clicks: number; leads: number; conversions: number;
   conversion_value: number | null; created_at: string;
@@ -26,7 +27,7 @@ function localDate(date = new Date()) {
 function monthStart() { const date = new Date(); date.setDate(1); return localDate(date); }
 function money(value: number) { return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
 function metricLabel(key: string) {
-  return ({ leads: "Leads", conversions: "Conversões", spend: "Investimento", clicks: "Cliques", impressions: "Impressões", revenue: "Receita atribuída" } as Record<string, string>)[key] || key;
+  return ({ leads: "Leads", conversions: "Compras", spend: "Investimento", clicks: "Cliques", impressions: "Impressões", revenue: "Receita atribuída", followers: "Novos seguidores", profile_visits: "Visitas ao perfil", engagements: "Engajamentos", conversations: "Conversas iniciadas", purchases: "Compras", video_views: "Visualizações de vídeo", landing_page_views: "Visualizações da página", reach: "Alcance" } as Record<string, string>)[key] || key;
 }
 function sourceLabel(source: string) {
   return ({ meta_ads: "Meta Ads", google_ads: "Google Ads", manual: "Registro manual", other: "Outra origem" } as Record<string, string>)[source] || source;
@@ -60,6 +61,7 @@ export default function AgencyPerformanceManager({
   const [goalOpen, setGoalOpen] = useState(false);
   const [snapshotForm, setSnapshotForm] = useState({
     clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(),
+    metricProfile: "leads", primaryResultValue: "",
     spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "", notes: ""
   });
   const [goalForm, setGoalForm] = useState({
@@ -70,7 +72,7 @@ export default function AgencyPerformanceManager({
     setLoading(true);
     const [snapshotResult, goalResult] = await Promise.all([
       supabase.from("axon_client_performance_snapshots")
-        .select("id,client_id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,created_at")
+        .select("id,client_id,campaign_id,source,metric_profile,primary_result_type,primary_result_value,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,created_at")
         .eq("agency_id", agencyId).order("period_end", { ascending: false }).limit(100),
       supabase.from("axon_client_goals")
         .select("id,client_id,name,metric_key,target_value,period_start,period_end,is_active")
@@ -98,7 +100,7 @@ export default function AgencyPerformanceManager({
     if (snapshotForm.periodStart > snapshotForm.periodEnd) {
       setError("A data inicial não pode ser posterior à data final."); return;
     }
-    const numericFields = ["spend", "impressions", "reach", "clicks", "leads", "conversions", "revenue"] as const;
+    const numericFields = ["spend", "impressions", "reach", "clicks", "leads", "conversions", "revenue", "primaryResultValue"] as const;
     for (const key of numericFields) {
       const raw = snapshotForm[key].trim();
       const value = raw === "" ? 0 : Number(raw);
@@ -112,13 +114,34 @@ export default function AgencyPerformanceManager({
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!authData.user) throw new Error("Sua sessão expirou. Entre novamente.");
+      const primaryResultValue = Number(snapshotForm.primaryResultValue || 0);
+      const primaryFieldByProfile: Record<string, { type: string; column: string }> = {
+        followers: { type: "followers", column: "instagram_profile_follows" },
+        engagement: { type: "engagements", column: "post_engagements" },
+        messages: { type: "conversations", column: "messaging_conversations" },
+        leads: { type: "leads", column: "website_leads" },
+        traffic: { type: "link_clicks", column: "link_clicks" },
+        sales: { type: "purchases", column: "conversions" },
+        awareness: { type: "reach", column: "reach" },
+        video: { type: "video_views", column: "video_views" },
+        other: { type: "clicks", column: "clicks" }
+      };
+      const primary = primaryFieldByProfile[snapshotForm.metricProfile] || primaryFieldByProfile.other;
+      const metricValues: Record<string, number> = { [primary.column]: primaryResultValue };
       const { data: created, error: insertError } = await supabase.from("axon_client_performance_snapshots").insert({
         agency_id: agencyId, client_id: snapshotForm.clientId, campaign_id: snapshotForm.campaignId || null,
         source: snapshotForm.source, period_start: snapshotForm.periodStart, period_end: snapshotForm.periodEnd,
+        metric_profile: snapshotForm.metricProfile,
+        primary_result_type: primary.type,
+        primary_result_value: primaryResultValue,
+        cost_per_result: primaryResultValue > 0 ? Number(snapshotForm.spend || 0) / primaryResultValue : null,
         spend: Number(snapshotForm.spend || 0), impressions: Number(snapshotForm.impressions || 0),
-        reach: Number(snapshotForm.reach || 0), clicks: Number(snapshotForm.clicks || 0),
-        leads: Number(snapshotForm.leads || 0), conversions: Number(snapshotForm.conversions || 0),
+        reach: Number(snapshotForm.metricProfile === "awareness" ? primaryResultValue : snapshotForm.reach || 0),
+        clicks: Number(snapshotForm.metricProfile === "other" ? primaryResultValue : snapshotForm.clicks || 0),
+        leads: snapshotForm.metricProfile === "leads" ? primaryResultValue : 0,
+        conversions: snapshotForm.metricProfile === "sales" ? primaryResultValue : 0,
         conversion_value: snapshotForm.revenue.trim() ? Number(snapshotForm.revenue) : null,
+        ...metricValues,
         currency: "BRL", notes: snapshotForm.notes.trim() || null, created_by: authData.user.id
       }).select("id").single();
       if (insertError?.code === "23505") {
@@ -128,7 +151,7 @@ export default function AgencyPerformanceManager({
       if (created?.id) await dispatchAxonClientNotification(supabase, "report_published", created.id);
       setNotice("Resultados registrados e disponíveis no portal da empresa.");
       setSnapshotOpen(false);
-      setSnapshotForm({ clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(), spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "", notes: "" });
+      setSnapshotForm({ clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(), metricProfile: "leads", primaryResultValue: "", spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "", notes: "" });
       await loadData();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível registrar os resultados.");
@@ -165,7 +188,7 @@ export default function AgencyPerformanceManager({
   const currentMonthSnapshots = snapshots.filter((item) => item.period_start >= monthStart() && item.period_end <= localDate());
   const monthRollupSnapshots = accountRollupSnapshots(currentMonthSnapshots);
   const totalSpend = monthRollupSnapshots.reduce((sum, item) => sum + Number(item.spend || 0), 0);
-  const totalLeads = monthRollupSnapshots.reduce((sum, item) => sum + Number(item.leads || 0), 0);
+  const activeMetricProfiles = new Set(monthRollupSnapshots.map((item) => item.metric_profile).filter((value): value is string => Boolean(value && value !== "other")));
 
   return (
     <section className="axon-performance-manager">
@@ -182,7 +205,7 @@ export default function AgencyPerformanceManager({
 
       <div className="pm-kpis">
         <article><span>Investimento no mês</span><b>{money(totalSpend)}</b><small>Registros de performance do período</small></article>
-        <article><span>Leads no mês</span><b>{totalLeads.toLocaleString("pt-BR")}</b><small>Somatório dos registros disponíveis</small></article>
+        <article><span>Objetivos mensurados</span><b>{activeMetricProfiles.size.toLocaleString("pt-BR")}</b><small>Tipos de resultado diferentes neste mês</small></article>
         <article><span>Registros armazenados</span><b>{snapshots.length}</b><small>Últimos 100 registros</small></article>
         <article><span>Metas ativas</span><b>{goals.length}</b><small>Metas publicadas aos clientes</small></article>
       </div>
@@ -209,14 +232,18 @@ export default function AgencyPerformanceManager({
             <span className="pm-eyebrow">NOVO REGISTRO</span><h3>Registrar resultados</h3><p>Informe os dados do período conforme a plataforma de anúncios ou o relatório validado.</p>
             <div className="pm-form-grid">
               <label className="wide">Empresa<select required value={snapshotForm.clientId} onChange={(event) => setSnapshotForm({ ...snapshotForm, clientId: event.target.value, campaignId: "" })}><option value="">Selecione</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
-              <label className="wide">Campanha (opcional)<select value={snapshotForm.campaignId} onChange={(event) => setSnapshotForm({ ...snapshotForm, campaignId: event.target.value })}><option value="">Visão geral da conta</option>{campaigns.filter((campaign) => campaign.client_id === snapshotForm.clientId).map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
+              <label className="wide">Campanha (opcional)<select value={snapshotForm.campaignId} onChange={(event) => {
+                const campaign = campaigns.find((item) => item.id === event.target.value);
+                const profile = campaign?.metric_profile_override || campaign?.metric_profile || "";
+                setSnapshotForm({ ...snapshotForm, campaignId: event.target.value, metricProfile: profile || snapshotForm.metricProfile });
+              }}><option value="">Visão geral da conta</option>{campaigns.filter((campaign) => campaign.client_id === snapshotForm.clientId).map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
               <label>Origem<select value={snapshotForm.source} onChange={(event) => setSnapshotForm({ ...snapshotForm, source: event.target.value })}><option value="meta_ads">Meta Ads</option><option value="google_ads">Google Ads</option><option value="manual">Registro manual</option><option value="other">Outra origem</option></select></label>
+              <label>Objetivo da mensuração<select value={snapshotForm.metricProfile} onChange={(event) => setSnapshotForm({ ...snapshotForm, metricProfile: event.target.value })}><option value="followers">Seguidores / visitas ao perfil</option><option value="engagement">Engajamento</option><option value="messages">Mensagens</option><option value="leads">Geração de leads</option><option value="traffic">Tráfego</option><option value="sales">Vendas</option><option value="awareness">Reconhecimento</option><option value="video">Visualizações de vídeo</option><option value="other">Objetivo geral</option></select></label>
+              <label>{({followers:"Novos seguidores",engagement:"Engajamentos",messages:"Conversas iniciadas",leads:"Leads",traffic:"Cliques no link",sales:"Compras",awareness:"Alcance",video:"Visualizações de vídeo",other:"Cliques"} as Record<string,string>)[snapshotForm.metricProfile] || "Resultado principal"}<input type="number" min="0" step="1" value={snapshotForm.primaryResultValue} onChange={(event) => setSnapshotForm({ ...snapshotForm, primaryResultValue: event.target.value })} placeholder="Quantidade atribuída ao objetivo"/></label>
               <label>Início do período<input type="date" required value={snapshotForm.periodStart} onChange={(event) => setSnapshotForm({ ...snapshotForm, periodStart: event.target.value })}/></label>
               <label>Fim do período<input type="date" required value={snapshotForm.periodEnd} onChange={(event) => setSnapshotForm({ ...snapshotForm, periodEnd: event.target.value })}/></label>
               <label>Investimento (R$)<input type="number" min="0" step="0.01" value={snapshotForm.spend} onChange={(event) => setSnapshotForm({ ...snapshotForm, spend: event.target.value })} placeholder="0,00"/></label>
-              <label>Leads<input type="number" min="0" step="1" value={snapshotForm.leads} onChange={(event) => setSnapshotForm({ ...snapshotForm, leads: event.target.value })} placeholder="0"/></label>
-              <label>Conversões<input type="number" min="0" step="1" value={snapshotForm.conversions} onChange={(event) => setSnapshotForm({ ...snapshotForm, conversions: event.target.value })} placeholder="0"/></label>
-              <label>Cliques<input type="number" min="0" step="1" value={snapshotForm.clicks} onChange={(event) => setSnapshotForm({ ...snapshotForm, clicks: event.target.value })} placeholder="0"/></label>
+                      <label>Cliques<input type="number" min="0" step="1" value={snapshotForm.clicks} onChange={(event) => setSnapshotForm({ ...snapshotForm, clicks: event.target.value })} placeholder="0"/></label>
               <label>Impressões<input type="number" min="0" step="1" value={snapshotForm.impressions} onChange={(event) => setSnapshotForm({ ...snapshotForm, impressions: event.target.value })} placeholder="0"/></label>
               <label>Alcance<input type="number" min="0" step="1" value={snapshotForm.reach} onChange={(event) => setSnapshotForm({ ...snapshotForm, reach: event.target.value })} placeholder="0"/></label>
               <label>Receita atribuída (R$)<input type="number" min="0" step="0.01" value={snapshotForm.revenue} onChange={(event) => setSnapshotForm({ ...snapshotForm, revenue: event.target.value })} placeholder="Opcional"/></label>
@@ -235,7 +262,7 @@ export default function AgencyPerformanceManager({
             <div className="pm-form-grid">
               <label className="wide">Empresa<select required value={goalForm.clientId} onChange={(event) => setGoalForm({ ...goalForm, clientId: event.target.value })}><option value="">Selecione</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
               <label className="wide">Nome da meta<input required minLength={2} maxLength={160} value={goalForm.name} onChange={(event) => setGoalForm({ ...goalForm, name: event.target.value })} placeholder="Ex.: Gerar 100 leads qualificados"/></label>
-              <label>Indicador<select value={goalForm.metricKey} onChange={(event) => setGoalForm({ ...goalForm, metricKey: event.target.value })}><option value="leads">Leads</option><option value="conversions">Conversões</option><option value="spend">Investimento (R$)</option><option value="clicks">Cliques</option><option value="impressions">Impressões</option><option value="revenue">Receita atribuída (R$)</option></select></label>
+              <label>Indicador<select value={goalForm.metricKey} onChange={(event) => setGoalForm({ ...goalForm, metricKey: event.target.value })}><option value="leads">Leads</option><option value="conversations">Conversas iniciadas</option><option value="followers">Novos seguidores</option><option value="profile_visits">Visitas ao perfil</option><option value="engagements">Engajamentos</option><option value="purchases">Compras</option><option value="video_views">Visualizações de vídeo</option><option value="landing_page_views">Visualizações da página</option><option value="reach">Alcance</option><option value="spend">Investimento (R$)</option><option value="clicks">Cliques</option><option value="impressions">Impressões</option><option value="revenue">Receita atribuída (R$)</option></select></label>
               <label>Alvo<input type="number" min="0.01" step="0.01" required value={goalForm.target} onChange={(event) => setGoalForm({ ...goalForm, target: event.target.value })} placeholder="Ex.: 100"/></label>
               <label>Início do período<input type="date" required value={goalForm.periodStart} onChange={(event) => setGoalForm({ ...goalForm, periodStart: event.target.value })}/></label>
               <label>Fim do período<input type="date" required value={goalForm.periodEnd} onChange={(event) => setGoalForm({ ...goalForm, periodEnd: event.target.value })}/></label>

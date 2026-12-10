@@ -24,6 +24,10 @@ type CampaignRow = {
   client_id: string;
   name: string;
   channel: string | null;
+  objective: string | null;
+  metric_profile: string | null;
+  metric_profile_override: string | null;
+  optimization_goal: string | null;
   status: string;
   budget: number | null;
   start_date: string | null;
@@ -126,7 +130,7 @@ export default function AgencyDashboard({
   const [deliveryFile, setDeliveryFile] = useState<File | null>(null);
   const [deliveryPreview, setDeliveryPreview] = useState("");
   const [deliverySignedUrls, setDeliverySignedUrls] = useState<Record<string, string>>({});
-  const [campaignForm, setCampaignForm] = useState({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", budget: "" });
+  const [campaignForm, setCampaignForm] = useState({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", metricProfileOverride: "", budget: "" });
   const [deliveryForm, setDeliveryForm] = useState({ clientId: "", title: "", description: "", fileUrl: "" });
 
   const loadData = useCallback(async () => {
@@ -140,7 +144,7 @@ export default function AgencyDashboard({
         .order("created_at", { ascending: false }),
       supabase
         .from("axon_client_campaigns")
-        .select("id,client_id,name,channel,status,budget,start_date,end_date")
+        .select("id,client_id,name,channel,objective,metric_profile,metric_profile_override,optimization_goal,status,budget,start_date,end_date")
         .eq("agency_id", agencyId)
         .order("created_at", { ascending: false }),
       supabase
@@ -436,6 +440,43 @@ export default function AgencyDashboard({
     }
   }
 
+  async function updateCampaignMetricProfile(campaign: CampaignRow, profile: string) {
+    setCampaignBusyId(campaign.id);
+    setError("");
+    setNotice("");
+    try {
+      const { error: updateError } = await supabase.from("axon_client_campaigns")
+        .update({ metric_profile_override: profile || null, updated_at: new Date().toISOString() })
+        .eq("id", campaign.id)
+        .eq("agency_id", agencyId);
+      if (updateError) throw updateError;
+      setCampaigns((current) => current.map((item) => item.id === campaign.id
+        ? { ...item, metric_profile_override: profile || null }
+        : item));
+      setNotice(profile
+        ? "Mensuração de " + campaign.name + " ajustada para " + metricProfileName(profile) + ". A próxima sincronização aplicará o novo padrão."
+        : "Mensuração de " + campaign.name + " voltou para classificação automática pela plataforma.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar a mensuração da campanha.");
+    } finally {
+      setCampaignBusyId("");
+    }
+  }
+
+  function metricProfileName(profile: string) {
+    return ({
+      followers: "Seguidores",
+      engagement: "Engajamento",
+      messages: "Mensagens",
+      leads: "Geração de leads",
+      traffic: "Tráfego",
+      sales: "Vendas",
+      awareness: "Reconhecimento",
+      video: "Visualizações de vídeo",
+      other: "Objetivo geral"
+    } as Record<string, string>)[profile] || profile;
+  }
+
   async function createCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -457,13 +498,14 @@ export default function AgencyDashboard({
         name: campaignForm.name.trim(),
         channel: campaignForm.channel,
         objective: campaignForm.objective,
+        metric_profile_override: campaignForm.metricProfileOverride || null,
         budget,
         status: "active",
         created_by: authData.user.id
       });
       if (insertError) throw insertError;
       setCampaignModalOpen(false);
-      setCampaignForm({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", budget: "" });
+      setCampaignForm({ clientId: "", name: "", channel: "Meta Ads", objective: "Geração de leads", metricProfileOverride: "", budget: "" });
       setNotice("Campanha cadastrada com sucesso.");
       await loadData();
     } catch (cause) {
@@ -785,6 +827,27 @@ export default function AgencyDashboard({
                   <article className="axon-record axon-campaign-row" key={campaign.id}>
                     <span className="record-symbol">◈</span>
                     <div className="record-main"><b>{campaign.name}</b><small>{clientName(campaign.client_id)} · {campaign.channel || "Canal não informado"}</small></div>
+                    <label style={{ display: "grid", gap: 4, minWidth: 145, color: "#BBAA9A", fontSize: 9, fontWeight: 750 }}>
+                      MÉTRICA PRINCIPAL
+                      <select
+                        aria-label={"Métrica principal de " + campaign.name}
+                        value={campaign.metric_profile_override || ""}
+                        disabled={campaignBusyId === campaign.id}
+                        onChange={(event) => void updateCampaignMetricProfile(campaign, event.target.value)}
+                        style={{ width: "100%", minHeight: 34, border: "1px solid #49382B", borderRadius: 8, padding: "0 8px", background: "#120E0B", color: "#FFF6ED", fontSize: 10 }}
+                      >
+                        <option value="">Automático (Meta/Google)</option>
+                        <option value="followers">Seguidores / visitas ao perfil</option>
+                        <option value="engagement">Engajamento</option>
+                        <option value="messages">Mensagens</option>
+                        <option value="leads">Geração de leads</option>
+                        <option value="traffic">Tráfego</option>
+                        <option value="sales">Vendas</option>
+                        <option value="awareness">Reconhecimento</option>
+                        <option value="video">Visualizações de vídeo</option>
+                        <option value="other">Objetivo geral</option>
+                      </select>
+                    </label>
                     <span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span>
                     <strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong>
                     <div className="axon-campaign-actions">
@@ -913,7 +976,8 @@ export default function AgencyDashboard({
               <label>Empresa<select required value={campaignForm.clientId} onChange={(event) => setCampaignForm({ ...campaignForm, clientId: event.target.value })}><option value="">Selecione a empresa</option>{activeClients.map((client) => <option key={client.id} value={client.id}>{client.company_name || client.name}</option>)}</select></label>
               <label>Nome da campanha<input required maxLength={160} value={campaignForm.name} onChange={(event) => setCampaignForm({ ...campaignForm, name: event.target.value })} placeholder="Ex.: Campanha de geração de leads" /></label>
               <label>Canal<select value={campaignForm.channel} onChange={(event) => setCampaignForm({ ...campaignForm, channel: event.target.value })}><option>Meta Ads</option><option>Google Ads</option><option>Instagram</option><option>Orgânico</option><option>Outros</option></select></label>
-              <label>Objetivo<input value={campaignForm.objective} onChange={(event) => setCampaignForm({ ...campaignForm, objective: event.target.value })} placeholder="Ex.: Geração de leads" /></label>
+              <label>Objetivo na plataforma<input value={campaignForm.objective} onChange={(event) => setCampaignForm({ ...campaignForm, objective: event.target.value })} placeholder="Ex.: OUTCOME_ENGAGEMENT ou Geração de leads" /></label>
+              <label>Métrica principal para o relatório<select value={campaignForm.metricProfileOverride} onChange={(event) => setCampaignForm({ ...campaignForm, metricProfileOverride: event.target.value })}><option value="">Automático (quando houver integração)</option><option value="followers">Seguidores / visitas ao perfil</option><option value="engagement">Engajamento</option><option value="messages">Mensagens</option><option value="leads">Geração de leads</option><option value="traffic">Tráfego</option><option value="sales">Vendas</option><option value="awareness">Reconhecimento</option><option value="video">Visualizações de vídeo</option><option value="other">Objetivo geral</option></select></label>
               <label>Orçamento mensal (R$)<input inputMode="decimal" value={campaignForm.budget} onChange={(event) => setCampaignForm({ ...campaignForm, budget: event.target.value })} placeholder="Ex.: 1500,00" /></label>
               <div className="axon-modal-actions"><button type="button" className="axon-secondary-button" onClick={() => setCampaignModalOpen(false)}>Cancelar</button><button disabled={saving} className="axon-primary-button">{saving ? "Salvando…" : "Cadastrar campanha"}</button></div>
             </form>
