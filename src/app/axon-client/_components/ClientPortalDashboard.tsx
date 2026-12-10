@@ -239,11 +239,12 @@ function comparison(current: number, previous: number) {
 }
 
 export default function ClientPortalDashboard({
-  profile, agencyName, userId, campaigns: initialCampaigns, deliveries: initialDeliveries,
+  profile, agencyName, userId, availableCompanies, campaigns: initialCampaigns, deliveries: initialDeliveries,
   messages: initialMessages, snapshots: initialSnapshots, goals: initialGoals
 }: {
-  profile: ClientProfile; agencyName: string; userId: string; campaigns: Campaign[];
-  deliveries: Delivery[]; messages: Message[]; snapshots: Snapshot[]; goals: Goal[];
+  profile: ClientProfile; agencyName: string; userId: string;
+  availableCompanies: Array<{ id: string; name: string; company_name: string | null }>;
+  campaigns: Campaign[]; deliveries: Delivery[]; messages: Message[]; snapshots: Snapshot[]; goals: Goal[];
 }) {
   const supabase = useMemo(() => criarCliente(), []);
   const router = useRouter();
@@ -745,7 +746,19 @@ export default function ClientPortalDashboard({
       <main className="agency-main">
         <header className="agency-topbar">
           <div className="agency-breadcrumb"><span>Axon Client</span><b>/</b><strong>{clientNav.find((item) => item.id === tab)?.label}</strong></div>
-          <div className="agency-topbar-right"><NotificationCenter userId={userId} /><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{companyName.slice(0, 2).toUpperCase()}</span><button type="button" className="client-mobile-signout" onClick={signOut}>Sair</button></div>
+          <div className="agency-topbar-right">
+            {availableCompanies.length > 1 && (
+              <select
+                aria-label="Alternar empresa"
+                value={profile.id}
+                onChange={(event) => router.push("/axon-client/portal?client=" + encodeURIComponent(event.target.value) + "&tab=" + tab)}
+                style={{ maxWidth: 170, minWidth: 0, height: 36, border: "1px solid #49382B", borderRadius: 9, background: "#1A1411", color: "#F8F5EF", padding: "0 8px", fontSize: 11 }}
+              >
+                {availableCompanies.map((company) => <option key={company.id} value={company.id}>{company.company_name || company.name}</option>)}
+              </select>
+            )}
+            <NotificationCenter userId={userId} /><span className="secure-indicator"><i /> Ambiente privado</span><span className="topbar-initials">{companyName.slice(0, 2).toUpperCase()}</span><button type="button" className="client-mobile-signout" onClick={signOut}>Sair</button>
+          </div>
         </header>
         <div className="agency-content">
           <div className="agency-heading">
