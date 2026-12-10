@@ -909,7 +909,7 @@ export default function AgencyDashboard({
                     </label>
                     <span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span>
                     <strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong>
-                    <button type="button" onClick={() => void openCampaignPerformance(campaign)} style={{ minHeight: 34, padding: "0 11px", border: "1px solid #8C552D", borderRadius: 8, background: "#2B1B11", color: "#FFB16F", fontSize: 10, fontWeight: 750, cursor: "pointer", whiteSpace: "nowrap" }}>Ver performance ↗</button>
+                    <button type="button" onClick={() => void openCampaignPerformance(campaign)} style={{ minHeight: 34, width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", padding: "6px 8px", border: "1px solid #8C552D", borderRadius: 8, background: "#2B1B11", color: "#FFB16F", fontSize: 10, lineHeight: 1.25, fontWeight: 750, cursor: "pointer", whiteSpace: "normal", overflowWrap: "anywhere" }}>Ver performance ↗</button>
                     <div className="axon-campaign-actions">
                       {campaign.status === "active" && <button disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "pause")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Pausar"}</button>}
                       {["paused", "planning", "draft"].includes(campaign.status) && <button disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "activate")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Ativar"}</button>}
