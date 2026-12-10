@@ -37,13 +37,31 @@ export default function OwnerLeadResearch({ agencyId, userId, onImported }: { ag
     e.preventDefault();
     setSearching(true); setError(""); setMessage(""); setResults([]); setSelected([]); setSearched(false);
     try {
-      const response = await fetch("/api/axon-client/prospect-search", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ term, city, state, limit: Number(limit), agencyId })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Não foi possível pesquisar agora.");
-      setResults(data.results || []); setSelected((data.results || []).map((item: Prospect) => item.osm_type + ":" + item.osm_id));
+      const cacheKey = "axon-prospect-v1:" + [term,city,state,limit].map(value => String(value).trim().toLocaleLowerCase("pt-BR")).join("|");
+      let cached: { savedAt:number; results:Prospect[] } | null = null;
+      try {
+        const raw = window.localStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Date.now() - parsed.savedAt < 6 * 60 * 60 * 1000 && Array.isArray(parsed.results)) cached = parsed;
+          else window.localStorage.removeItem(cacheKey);
+        }
+      } catch { /* Cache local indisponível: segue com a pesquisa normal. */ }
+      let found: Prospect[];
+      if (cached) {
+        found = cached.results;
+        setMessage("Resultados recuperados do cache local (válidos por até 6 horas).");
+      } else {
+        const response = await fetch("/api/axon-client/prospect-search", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ term, city, state, limit: Number(limit), agencyId })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível pesquisar agora.");
+        found = data.results || [];
+        try { window.localStorage.setItem(cacheKey, JSON.stringify({ savedAt:Date.now(), results:found })); } catch { /* Cache é opcional. */ }
+      }
+      setResults(found); setSelected(found.map((item: Prospect) => item.osm_type + ":" + item.osm_id));
       setSearched(true);
       await supabase.from("axon_internal_prospect_searches").insert({
         agency_id: agencyId, query: term + " em " + city, city, state, segment: term,
