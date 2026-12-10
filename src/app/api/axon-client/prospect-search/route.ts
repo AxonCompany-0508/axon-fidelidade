@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
     const locationQuery = [city,state,"Brazil"].filter(Boolean).join(", ");
     const geoResponse = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(locationQuery), {
-      headers: {"User-Agent":"AxonCentralComercial/1.0 (lead research)"}, cache:"no-store"
+      headers: {"User-Agent":"AxonCentralComercial/1.0 (lead research; https://axon-clientes.vercel.app)"}, next:{revalidate:86400}
     });
     if (!geoResponse.ok) throw new Error("O serviço de localização está indisponível. Tente novamente em instantes.");
     const geo = await geoResponse.json();
@@ -60,11 +60,35 @@ export async function POST(request: Request) {
     const [south,north,west,east] = geo[0].boundingbox.map(Number);
     const filter = categoryFilter(term);
     const query = '[out:json][timeout:20];(node'+filter+'('+south+','+west+','+north+','+east+');way'+filter+'('+south+','+west+','+north+','+east+');relation'+filter+'('+south+','+west+','+north+','+east+'););out center tags '+limit+';';
-    const overpassResponse = await fetch("https://overpass-api.de/api/interpreter", {
-      method:"POST", headers:{"Content-Type":"text/plain;charset=UTF-8","User-Agent":"AxonCentralComercial/1.0"}, body:query, cache:"no-store"
+    // Private.coffee é uma instância pública que declara permitir uso comercial.
+    // Mantemos uma única instância por consulta: não distribuímos carga entre servidores.
+    const overpassResponse = await fetch("https://overpass.private.coffee/api/interpreter", {
+      method:"POST",
+      headers:{
+        "Content-Type":"text/plain;charset=UTF-8",
+        "User-Agent":"AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
+      },
+      body:query,
+      cache:"no-store",
+      signal:AbortSignal.timeout(35000)
     });
-    if (!overpassResponse.ok) throw new Error("A base aberta está com muitas solicitações. Aguarde um minuto e tente novamente.");
+    if (!overpassResponse.ok) {
+      const status = overpassResponse.status;
+      const retryAfter = overpassResponse.headers.get("retry-after");
+      if (status === 429) {
+        throw new Error(retryAfter
+          ? `A base gratuita atingiu o limite temporário. Aguarde ${retryAfter} segundo(s) antes de pesquisar novamente.`
+          : "A base gratuita está temporariamente limitando as consultas. Aguarde alguns minutos antes de tentar novamente.");
+      }
+      if ([502,503,504].includes(status)) {
+        throw new Error("A base de empresas está temporariamente indisponível. Seus dados já cadastrados continuam salvos; tente novamente em alguns minutos.");
+      }
+      throw new Error(`A fonte de dados respondeu com erro (${status}). Tente novamente mais tarde.`);
+    }
     const payload = await overpassResponse.json();
+    if (payload.remark) {
+      throw new Error("A fonte de dados não conseguiu concluir esta pesquisa. Tente reduzir o limite ou pesquisar uma cidade menor.");
+    }
     const elements: OsmElement[] = Array.isArray(payload.elements) ? payload.elements : [];
     const results = elements.map((item) => {
       const tags = item.tags || {};
