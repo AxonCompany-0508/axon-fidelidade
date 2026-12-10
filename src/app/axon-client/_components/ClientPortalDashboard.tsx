@@ -164,7 +164,7 @@ function profileResult(snapshots: Snapshot[], profile: string) {
         ? { type: "landing_page_views", label: "Visualizações da página", value: views }
         : { type: "link_clicks", label: "Cliques no link", value: sum("link_clicks") || sum("clicks") };
     }
-    case "awareness": return { type: "reach", label: "Alcance", value: sum("reach") };
+    case "awareness": return { type: "reach", label: "Maior alcance diário", value: snapshots.reduce((max, item) => Math.max(max, Number(item.reach || 0)), 0) };
     case "video": return { type: "video_views", label: "Visualizações de vídeo", value: sum("video_views") };
     default: return { type: "clicks", label: "Cliques", value: sum("clicks") };
   }
@@ -675,7 +675,6 @@ export default function ClientPortalDashboard({
               <section className="cp-metrics-grid">
                 {metricCard("Investimento", money(totals.spend), "Investimento em todos os objetivos", null, "R$")}
                 {metricCard("Impressões", numberLabel(totals.impressions), "Exibições registradas", null, "◌")}
-                {metricCard("Alcance", numberLabel(totals.reach), "Pessoas alcançadas", null, "◎")}
                 {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), "Resultado das campanhas com este objetivo", null, "↗"))}
               </section>
             ) : (
@@ -755,7 +754,6 @@ export default function ClientPortalDashboard({
             {hasCurrentData ? (
               <section className="cp-metrics-grid cp-performance-metrics">
                 {metricCard("Investimento", money(totals.spend), "Consolidado entre todos os objetivos", null, "R$")}
-                {metricCard("Alcance", numberLabel(totals.reach), "Pessoas alcançadas", null, "◎")}
                 {metricCard("Impressões", numberLabel(totals.impressions), "Exibições dos anúncios", null, "◌")}
                 {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), "Resultado das campanhas com este objetivo", null, "↗"))}
               </section>
@@ -774,7 +772,7 @@ export default function ClientPortalDashboard({
               </section>
               <section className="cp-panel">
                 <div className="cp-panel-heading"><div><h3>Origem dos resultados</h3><p>Distribuição por plataforma e origem</p></div></div>
-                {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando existirem dados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.impressions)} impressões · {numberLabel(value.reach)} de alcance</span></div><strong>{money(value.spend)}</strong></article>)}
+                {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando existirem dados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.impressions)} impressões</span></div><strong>{money(value.spend)}</strong></article>)}
               </section>
             </div>
 
