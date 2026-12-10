@@ -199,6 +199,19 @@ export default function AxonClientLoginPage() {
       return;
     }
 
+    const { data: clientMemberships, error: clientMembershipError } = await supabase
+      .from("axon_client_client_memberships")
+      .select("client_id")
+      .eq("user_id", auth.user.id)
+      .limit(1);
+
+    if (clientMembershipError) throw clientMembershipError;
+
+    if (clientMemberships?.length) {
+      router.replace("/axon-client/portal");
+      return;
+    }
+
     const { data: claimedClient, error: claimError } =
       await supabase.rpc("axon_client_claim_my_invitation");
 
