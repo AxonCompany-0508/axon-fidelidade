@@ -120,6 +120,12 @@ export default function CampaignPerformanceDetail({
         {!rows.length ? <div className="cp-empty">Os resultados aparecerão aqui após a primeira sincronização ou publicação manual.</div> : <div className="cp-campaign-history-scroll"><table><thead><tr><th>Período</th><th>Origem</th><th>Investimento</th><th>{result.label}</th><th>Impressões</th><th>Cliques</th></tr></thead><tbody>{[...rows].reverse().map((row) => <tr key={row.id}><td>{day(row.period_start)} – {day(row.period_end)}</td><td>{row.source === "meta_ads" ? "Meta Ads" : row.source === "google_ads" ? "Google Ads" : row.source === "manual" ? "Manual" : row.source}</td><td>{money(Number(row.spend || 0))}</td><td>{num(primary(profile, [row]).value)}</td><td>{num(Number(row.impressions || 0))}</td><td>{num(Number(row.clicks || 0))}</td></tr>)}</tbody></table></div>}
       </div>
       <style jsx>{`
+        .cp-campaign-detail .cp-eyebrow{display:block;color:#FF9B55;font-size:9px;font-weight:800;letter-spacing:1.4px}
+        .cp-campaign-detail .cp-status{display:inline-flex;align-items:center;border:1px solid #59412E;border-radius:20px;padding:5px 9px;color:#E9D8C8;background:#21170F;font-size:9px;font-weight:750;white-space:nowrap}
+        .cp-campaign-detail .cp-status.active{color:#8DE1B5;border-color:#286447;background:#10251A}
+        .cp-campaign-detail .cp-status.paused{color:#F6CB80;border-color:#705329;background:#2A2112}
+        .cp-campaign-detail .cp-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+        .cp-campaign-detail .cp-empty{padding:16px 8px;color:#A79A8E;font-size:11px;line-height:1.6}
         .cp-campaign-detail{display:grid;gap:16px;color:#F8F5EF}
         .cp-campaign-detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
         .cp-campaign-detail-head h3{font-size:20px;margin:5px 0}.cp-campaign-detail-head p{margin:0;color:#A79A8E;font-size:11px}
