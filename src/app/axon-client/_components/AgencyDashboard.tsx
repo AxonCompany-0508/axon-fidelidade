@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import AgencyPerformanceManager from "./AgencyPerformanceManager";
+import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
 import AgencyAdsIntegrations from "./AgencyAdsIntegrations";
 import NotificationCenter from "./NotificationCenter";
 import OwnerProspectingCRM from "./OwnerProspectingCRM";
@@ -124,6 +125,10 @@ export default function AgencyDashboard({
   const [campaignClientFilter, setCampaignClientFilter] = useState("all");
   const [campaignStatusFilter, setCampaignStatusFilter] = useState<"all" | "active" | "paused" | "planning" | "cancelled">("all");
   const [campaignBusyId, setCampaignBusyId] = useState("");
+  const [selectedCampaign, setSelectedCampaign] = useState<CampaignRow | null>(null);
+  const [campaignPerformanceSnapshots, setCampaignPerformanceSnapshots] = useState<Array<Record<string, any>>>([]);
+  const [campaignPerformanceLoading, setCampaignPerformanceLoading] = useState(false);
+  const [campaignPerformanceError, setCampaignPerformanceError] = useState("");
   const [form, setForm] = useState({ company: "", contact: "", email: "", phone: "", logoUrl: "" });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
@@ -250,8 +255,14 @@ export default function AgencyDashboard({
     const matchesClient = campaignClientFilter === "all" || campaign.client_id === campaignClientFilter;
     const client = clients.find((item) => item.id === campaign.client_id);
     const query = campaignSearch.trim().toLowerCase();
-    const matchesQuery = !query || `${campaign.name} ${client?.company_name || client?.name || ""} ${campaign.channel || ""}`.toLowerCase().includes(query);
+    const matchesQuery = !query || (campaign.name + " " + (client?.company_name || client?.name || "") + " " + (campaign.channel || "")).toLowerCase().includes(query);
     return matchesStatus && matchesClient && matchesQuery;
+  }).sort((a, b) => {
+    const priority: Record<string, number> = { active: 0, paused: 1, planning: 2, draft: 2, completed: 3, cancelled: 4 };
+    const statusOrder = (priority[a.status] ?? 5) - (priority[b.status] ?? 5);
+    if (statusOrder !== 0) return statusOrder;
+    const clientOrder = clientName(a.client_id).localeCompare(clientName(b.client_id), "pt-BR");
+    return clientOrder || a.name.localeCompare(b.name, "pt-BR");
   });
   const selectedMessages = messages.filter((message) => message.client_id === selectedMessageClientId);
   const conversationClients = clients
@@ -405,6 +416,28 @@ export default function AgencyDashboard({
       setError(cause instanceof Error ? cause.message : "Não foi possível gerar o convite.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function openCampaignPerformance(campaign: CampaignRow) {
+    setSelectedCampaign(campaign);
+    setCampaignPerformanceSnapshots([]);
+    setCampaignPerformanceError("");
+    setCampaignPerformanceLoading(true);
+    try {
+      const { data, error: queryError } = await supabase
+        .from("axon_client_performance_snapshots")
+        .select("id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,metric_profile,primary_result_type,primary_result_value,cost_per_result,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,frequency")
+        .eq("agency_id", agencyId)
+        .eq("campaign_id", campaign.id)
+        .order("period_start", { ascending: false })
+        .limit(180);
+      if (queryError) throw queryError;
+      setCampaignPerformanceSnapshots((data || []) as Array<Record<string, any>>);
+    } catch (cause) {
+      setCampaignPerformanceError(cause instanceof Error ? cause.message : "Não foi possível carregar a performance desta campanha.");
+    } finally {
+      setCampaignPerformanceLoading(false);
     }
   }
 
@@ -872,6 +905,7 @@ export default function AgencyDashboard({
                     </label>
                     <span className={`axon-status ${campaign.status}`}>{statusLabel(campaign.status)}</span>
                     <strong className="record-budget">{campaign.budget == null ? "—" : campaign.budget.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</strong>
+                    <button type="button" onClick={() => void openCampaignPerformance(campaign)} style={{ minHeight: 34, padding: "0 11px", border: "1px solid #8C552D", borderRadius: 8, background: "#2B1B11", color: "#FFB16F", fontSize: 10, fontWeight: 750, cursor: "pointer", whiteSpace: "nowrap" }}>Ver performance ↗</button>
                     <div className="axon-campaign-actions">
                       {campaign.status === "active" && <button disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "pause")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Pausar"}</button>}
                       {["paused", "planning", "draft"].includes(campaign.status) && <button disabled={campaignBusyId === campaign.id} onClick={() => manageCampaign(campaign, "activate")}>{campaignBusyId === campaign.id ? "Aguarde…" : "Ativar"}</button>}
@@ -880,8 +914,24 @@ export default function AgencyDashboard({
                   </article>
                 ))}</div>
               )}
-              <p className="axon-campaign-footnote">Em campanhas vinculadas à Meta, as mudanças são enviadas à plataforma. No Axon, a exclusão arquiva o registro e preserva o histórico de performance.</p>
+              <p className="axon-campaign-footnote">As campanhas em veiculação aparecem primeiro. Em campanhas vinculadas à Meta, as mudanças são enviadas à plataforma. No Axon, a exclusão arquiva o registro e preserva o histórico de performance.</p>
             </section>
+          )}
+
+          {selectedCampaign && section === "campaigns" && (
+            <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedCampaign(null); }} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(5,4,3,.84)", display: "grid", placeItems: "center", padding: 16, overflowY: "auto" }}>
+              <section role="dialog" aria-modal="true" aria-label={"Performance da campanha " + selectedCampaign.name} style={{ width: "min(100%, 1080px)", maxHeight: "94vh", overflowY: "auto", padding: 20, border: "1px solid #49382B", borderRadius: 18, background: "#1A1411", boxShadow: "0 24px 90px #000B" }} onMouseDown={(event) => event.stopPropagation()}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14 }}>
+                  <span style={{ color: "#FFB16F", fontSize: 10, fontWeight: 800, letterSpacing: 1.4 }}>AXON · VISÃO ADMINISTRATIVA</span>
+                  <button type="button" onClick={() => setSelectedCampaign(null)} aria-label="Fechar performance" style={{ border: "1px solid #49382B", borderRadius: 8, background: "transparent", color: "#F8F5EF", padding: "7px 12px", cursor: "pointer" }}>Fechar ×</button>
+                </div>
+                {campaignPerformanceLoading ? <div className="axon-empty">Carregando indicadores da campanha…</div> : campaignPerformanceError ? <div className="axon-error" role="alert">{campaignPerformanceError}</div> : <CampaignPerformanceDetail campaign={selectedCampaign} snapshots={campaignPerformanceSnapshots as any} mode="agency" />}
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+                  {selectedCampaign.status === "active" && <button type="button" className="axon-secondary-button" disabled={campaignBusyId === selectedCampaign.id} onClick={() => { void manageCampaign(selectedCampaign, "pause"); setSelectedCampaign(null); }}>Pausar campanha</button>}
+                  <button type="button" className="axon-primary-button" onClick={() => { setSelectedCampaign(null); setSection("performance"); }}>Abrir central de performance →</button>
+                </div>
+              </section>
+            </div>
           )}
 
           {section === "performance" && <AgencyPerformanceManager agencyId={agencyId} clients={clients} campaigns={campaigns} />}
