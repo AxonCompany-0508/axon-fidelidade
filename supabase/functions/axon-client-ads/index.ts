@@ -1023,6 +1023,104 @@ async function syncGoogleAccount(
   }
 }
 
+
+function constantTimeSecretMatch(received: string, expected: string) {
+  const left = new TextEncoder().encode(received);
+  const right = new TextEncoder().encode(expected);
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) difference |= left[index] ^ right[index];
+  return difference === 0;
+}
+
+async function runScheduledAdsSync(req: Request, origin: string | null) {
+  const supabaseUrl = requireEnv("SUPABASE_URL");
+  const serviceRoleKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+
+  const receivedSecret = req.headers.get("x-axon-cron-secret") || "";
+  const { data: expectedSecret, error: secretError } = await admin.rpc("axon_client_ads_get_cron_secret");
+  if (secretError || typeof expectedSecret !== "string" ||
+      !constantTimeSecretMatch(receivedSecret, expectedSecret)) {
+    return json({ error: "Execução agendada não autorizada." }, 401, origin);
+  }
+
+  const { data: accounts, error: accountsError } = await admin
+    .from("axon_client_ad_accounts")
+    .select("*")
+    .not("connection_id", "is", null)
+    .in("platform", ["meta_ads", "google_ads"])
+    .in("status", ["active", "paused", "error"])
+    .order("last_synced_at", { ascending: true, nullsFirst: true })
+    .limit(25);
+
+  if (accountsError) {
+    console.error("Axon Ads scheduled sync: failed to load linked accounts.");
+    return json({ error: "Não foi possível carregar as contas vinculadas." }, 500, origin);
+  }
+
+  const results: Json[] = [];
+  for (const account of accounts || []) {
+    const accountId = String(account.id);
+    const agencyId = String(account.agency_id);
+    try {
+      const recentCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const { data: activeRuns, error: activeRunError } = await admin
+        .from("axon_client_ad_sync_runs")
+        .select("id")
+        .eq("ad_account_id", accountId)
+        .eq("status", "running")
+        .gte("created_at", recentCutoff)
+        .limit(1);
+      if (activeRunError) throw new Error("Não foi possível verificar uma sincronização em andamento.");
+      if (activeRuns?.length) {
+        results.push({ account_id: accountId, ok: true, skipped: "sync_already_running" });
+        continue;
+      }
+
+      const connection = await getConnection(admin, String(account.connection_id), agencyId);
+      const fresh = account.platform === "meta_ads"
+        ? await refreshMetaToken(admin, connection)
+        : await refreshGoogleToken(admin, connection);
+      const initialImport = !account.last_synced_at;
+      const periodDays = initialImport ? 90 : 7;
+      const startDate = dateOffset(periodDays - 1);
+      const endDate = dateOffset(0);
+      const syncKind = initialImport ? "initial_backfill" : "incremental";
+      const result = account.platform === "meta_ads"
+        ? await syncMetaAccount(admin, account as Json, fresh, startDate, endDate, syncKind)
+        : await syncGoogleAccount(admin, account as Json, fresh, startDate, endDate, syncKind);
+
+      results.push({ account_id: accountId, platform: account.platform, ok: true, ...result });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message.slice(0, 180) : "scheduled_sync_failed";
+      await admin.from("axon_client_ad_accounts").update({
+        status: "error",
+        last_sync_error_code: message,
+        last_sync_error_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }).eq("id", accountId).eq("agency_id", agencyId);
+      console.error("Axon Ads scheduled sync failed", { accountId, message });
+      results.push({ account_id: accountId, platform: account.platform, ok: false, error: message });
+    }
+  }
+
+  const succeeded = results.filter((item) => item.ok === true && !item.skipped).length;
+  const failed = results.filter((item) => item.ok === false).length;
+  const skipped = results.filter((item) => Boolean(item.skipped)).length;
+  return json({
+    ok: true,
+    scheduled: true,
+    total: results.length,
+    succeeded,
+    failed,
+    skipped,
+    results
+  }, 200, origin);
+}
+
 async function handle(req: Request) {
   const origin = req.headers.get("Origin");
   if (req.method === "OPTIONS") return json({ ok: true }, 200, origin);
@@ -1040,10 +1138,12 @@ async function handle(req: Request) {
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405, origin);
 
   try {
-    const { admin, userDb, userId, supabaseUrl } = await createClients(req);
-    if (!userDb || !userId) throw new Error("Sessão não autenticada.");
     const payload = await req.json().catch(() => ({})) as Json;
     const action = String(payload.action || "");
+    if (action === "scheduled_sync") return await runScheduledAdsSync(req, origin);
+
+    const { admin, userDb, userId, supabaseUrl } = await createClients(req);
+    if (!userDb || !userId) throw new Error("Sessão não autenticada.");
     const agencyId = String(payload.agency_id || "");
     if (!agencyId) throw new Error("Agência não informada.");
     await requireAgencyAdmin(userDb, agencyId);

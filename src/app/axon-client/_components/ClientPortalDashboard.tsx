@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
@@ -14,6 +14,16 @@ type Delivery = { id: string; title: string; description: string | null; file_ur
 type Message = { id: string; body: string; sender_user_id: string | null; sender_type: string; created_at: string };
 type Snapshot = { id: string; campaign_id: string | null; source: string; period_start: string; period_end: string; spend: number; impressions: number; reach: number; clicks: number; leads: number; conversions: number; conversion_value: number | null; currency: string; notes: string | null; created_at: string };
 type Goal = { id: string; name: string; metric_key: string; target_value: number; period_start: string; period_end: string; notes: string | null; is_active: boolean };
+type PerformanceSyncStatus = {
+  status: "connected" | "attention" | "pending" | "not_connected";
+  account_count: number;
+  pending_count: number;
+  error_count: number;
+  last_synced_at: string | null;
+  last_run_status: string | null;
+  last_run_at: string | null;
+  sync_interval_hours: number;
+};
 type Tab = "overview" | "performance" | "campaigns" | "deliveries" | "messages";
 type Period = "7" | "10" | "15" | "20" | "30" | "60" | "90" | "365" | "current_month" | "previous_month";
 const tabIcons: Record<Tab, string> = { overview: "⌂", performance: "↗", campaigns: "◈", deliveries: "▣", messages: "✉" };
@@ -133,6 +143,8 @@ export default function ClientPortalDashboard({
   const [deliveries, setDeliveries] = useState(initialDeliveries);
   const [deliverySignedUrls, setDeliverySignedUrls] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState(initialMessages);
+  const [snapshots, setSnapshots] = useState(initialSnapshots);
+  const [performanceSync, setPerformanceSync] = useState<PerformanceSyncStatus | null>(null);
   const [messageText, setMessageText] = useState("");
   const [reviewingId, setReviewingId] = useState("");
   const [reviewComment, setReviewComment] = useState("");
@@ -158,6 +170,64 @@ export default function ClientPortalDashboard({
   useEffect(() => {
     setMessages(initialMessages);
   }, [initialMessages]);
+
+  useEffect(() => {
+    setSnapshots(initialSnapshots);
+  }, [initialSnapshots]);
+
+  const refreshPerformance = useCallback(async () => {
+    const historyFrom = new Date();
+    historyFrom.setFullYear(historyFrom.getFullYear() - 1);
+    const historyStart = historyFrom.toISOString().slice(0, 10);
+    const [snapshotResult, campaignResult, statusResult] = await Promise.all([
+      supabase.from("axon_client_performance_snapshots")
+        .select("id,campaign_id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,currency,notes,created_at")
+        .eq("client_id", profile.id)
+        .gte("period_end", historyStart)
+        .order("period_start", { ascending: true })
+        .limit(500),
+      supabase.from("axon_client_campaigns")
+        .select("id,name,description,channel,objective,status,budget,start_date,end_date")
+        .eq("client_id", profile.id)
+        .order("created_at", { ascending: false }),
+      supabase.rpc("axon_client_get_performance_sync_status", {
+        p_client_id: profile.id,
+        p_agency_id: profile.agency_id
+      })
+    ]);
+
+    if (!snapshotResult.error && snapshotResult.data) setSnapshots(snapshotResult.data as Snapshot[]);
+    if (!campaignResult.error && campaignResult.data) setCampaigns(campaignResult.data as Campaign[]);
+    if (!statusResult.error && statusResult.data) setPerformanceSync(statusResult.data as PerformanceSyncStatus);
+  }, [profile.agency_id, profile.id, supabase]);
+
+  useEffect(() => {
+    void refreshPerformance();
+    const channel = supabase
+      .channel("axon-client-performance-" + profile.id)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "axon_client_performance_snapshots",
+        filter: "client_id=eq." + profile.id
+      }, () => { void refreshPerformance(); })
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "axon_client_campaigns",
+        filter: "client_id=eq." + profile.id
+      }, () => { void refreshPerformance(); })
+      .subscribe();
+
+    const fallbackRefresh = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshPerformance();
+    }, 5 * 60 * 1000);
+
+    return () => {
+      window.clearInterval(fallbackRefresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [profile.id, refreshPerformance, supabase]);
 
   useEffect(() => {
     if (tab !== "messages" || !messageListRef.current) return;
@@ -226,8 +296,8 @@ export default function ClientPortalDashboard({
     return { start: isoDate(start), end: isoDate(end), previousStart: isoDate(previousStart), previousEnd: isoDate(previousEnd) };
   }, [period]);
   // Só considera períodos inteiramente contidos na janela selecionada: evita atribuir o total de um mês a apenas sete dias.
-  const currentSnapshots = initialSnapshots.filter((item) => item.period_start >= dateRange.start && item.period_end <= dateRange.end);
-  const previousSnapshots = initialSnapshots.filter((item) => item.period_start >= dateRange.previousStart && item.period_end <= dateRange.previousEnd);
+  const currentSnapshots = snapshots.filter((item) => item.period_start >= dateRange.start && item.period_end <= dateRange.end);
+  const previousSnapshots = snapshots.filter((item) => item.period_start >= dateRange.previousStart && item.period_end <= dateRange.previousEnd);
   const rollupSnapshots = accountRollupSnapshots(currentSnapshots);
   const previousRollupSnapshots = accountRollupSnapshots(previousSnapshots);
   const totals = aggregate(rollupSnapshots);
@@ -254,7 +324,7 @@ export default function ClientPortalDashboard({
   });
   const sources = Array.from(sourceMap.entries()).sort((a, b) => b[1].spend - a[1].spend);
   const goalsWithProgress = initialGoals.filter((goal) => goal.is_active).map((goal) => {
-    const related = accountRollupSnapshots(initialSnapshots.filter((item) => item.period_start >= goal.period_start && item.period_end <= goal.period_end));
+    const related = accountRollupSnapshots(snapshots.filter((item) => item.period_start >= goal.period_start && item.period_end <= goal.period_end));
     const actual = related.reduce((sum, item) => sum + metricValue(item, goal.metric_key), 0);
     const target = Number(goal.target_value);
     return { ...goal, actual, progress: target > 0 ? actual / target * 100 : 0 };
@@ -277,6 +347,47 @@ export default function ClientPortalDashboard({
     if (totals.leads > 0 && cpl != null) insights.push("O custo médio por lead registrado no período foi de " + money(cpl) + ".");
     else if (totals.spend > 0) insights.push("Há investimento registrado, mas ainda não existem leads contabilizados neste período.");
     if (totals.impressions > 0 && ctr != null) insights.push("A taxa de cliques calculada sobre os registros disponíveis foi de " + percent(ctr) + ".");
+  }
+
+
+  function exportPerformanceCsv() {
+    const rows = [
+      ["Data", "Origem", "Campanha", "Investimento", "Impressões", "Alcance", "Cliques", "Leads", "Conversões", "Receita atribuída", "Moeda"],
+      ...currentSnapshots.map((item) => {
+        const campaign = campaigns.find((entry) => entry.id === item.campaign_id);
+        return [
+          item.period_start,
+          sourceLabel(item.source),
+          campaign ? campaignDisplayName(campaign) : "Visão geral da conta",
+          Number(item.spend || 0).toFixed(2),
+          Number(item.impressions || 0),
+          Number(item.reach || 0),
+          Number(item.clicks || 0),
+          Number(item.leads || 0),
+          Number(item.conversions || 0),
+          item.conversion_value == null ? "" : Number(item.conversion_value).toFixed(2),
+          item.currency || "BRL"
+        ];
+      })
+    ];
+    const csv = "\uFEFF" + rows.map((row) => row.map((value) => {
+      const text = String(value ?? "");
+      return '"' + text.replace(/"/g, '""') + '"';
+    }).join(";")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeCompany = companyName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    link.href = url;
+    link.download = "axon-performance-" + (safeCompany || "empresa") + "-" + dateRange.start + "-a-" + dateRange.end + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function printPerformanceReport() {
+    window.print();
   }
 
   async function reviewDelivery(event: FormEvent<HTMLFormElement>) {
@@ -514,6 +625,89 @@ export default function ClientPortalDashboard({
             </section>
             <section className="cp-panel cp-insights-panel"><div className="cp-panel-heading"><div><h3>Leitura de performance</h3><p>Resumo analítico calculado com os dados disponíveis</p></div></div>{insights.map((item, index) => <div className="cp-insight-row" key={index}><i>{index + 1}</i><p>{item}</p></div>)}{!hasCurrentData && <div className="cp-empty">Os indicadores serão calculados assim que a equipe registrar resultados para o período.</div>}</section>
           </>
+        )}
+
+
+        {tab === "performance" && (
+          <section className="cp-performance-page cp-print-area">
+            <header className="cp-performance-report-head">
+              <div>
+                <span className="cp-eyebrow">AXON CLIENT · RELATÓRIO EXECUTIVO</span>
+                <h2>Performance de campanhas</h2>
+                <p>{companyName} · {dateLabel(dateRange.start, true)} a {dateLabel(dateRange.end, true)}</p>
+              </div>
+              <div className="cp-performance-actions">
+                <button type="button" className="cp-button-secondary" onClick={exportPerformanceCsv}>Exportar CSV</button>
+                <button type="button" className="cp-button-primary" onClick={printPerformanceReport}>Salvar em PDF</button>
+              </div>
+            </header>
+
+            <section className={"cp-sync-status-card " + (performanceSync?.status || "pending")}>
+              <span className="cp-sync-status-indicator" />
+              <div className="cp-sync-status-copy">
+                <b>{performanceSync?.status === "connected"
+                  ? "Integração de anúncios sincronizada"
+                  : performanceSync?.status === "attention"
+                    ? "A integração precisa de atenção"
+                    : performanceSync?.status === "not_connected"
+                      ? "Conta de anúncios não vinculada"
+                      : "Aguardando a primeira sincronização"}</b>
+                <span>{performanceSync?.status === "connected" && performanceSync.last_synced_at
+                  ? "Última sincronização confirmada: " + dateTimeLabel(performanceSync.last_synced_at)
+                  : performanceSync?.status === "attention"
+                    ? "A agência foi sinalizada sobre uma conta que não concluiu a sincronização."
+                    : performanceSync?.status === "not_connected"
+                      ? "Os resultados publicados manualmente continuam disponíveis neste painel."
+                      : "Os dados aparecerão assim que a primeira importação terminar."}</span>
+                <small>Atualização automática programada a cada {performanceSync?.sync_interval_hours || 6} horas. Após a sincronização, os indicadores são atualizados no portal automaticamente.</small>
+              </div>
+              <span className="cp-sync-status-label">{performanceSync?.status === "connected" ? "OPERACIONAL" : performanceSync?.status === "attention" ? "ATENÇÃO" : performanceSync?.status === "not_connected" ? "SEM VÍNCULO" : "EM PREPARAÇÃO"}</span>
+            </section>
+
+            <div className="cp-toolbar cp-performance-period">
+              <div><span className="cp-eyebrow">INDICADORES CONSOLIDADOS</span><h3>Resultados do período</h3><p>Valores importados da plataforma e registros publicados pela equipe.</p></div>
+              <label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label>
+            </div>
+
+            {hasCurrentData ? (
+              <section className="cp-metrics-grid cp-performance-metrics">
+                {metricCard("Investimento", money(totals.spend), "Investimento consolidado", hasPreviousData ? comparison(totals.spend, previousTotals.spend) : null, "R$")}
+                {metricCard("Leads gerados", numberLabel(totals.leads), "Ações de lead atribuídas", hasPreviousData ? comparison(totals.leads, previousTotals.leads) : null, "↗")}
+                {metricCard("Custo por lead", cpl == null ? "—" : money(cpl), cpl == null ? "Sem leads no intervalo" : "Investimento ÷ leads", null, "CPL")}
+                {metricCard("Conversões", numberLabel(totals.conversions), "Conversões atribuídas", hasPreviousData ? comparison(totals.conversions, previousTotals.conversions) : null, "◎")}
+                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições dos anúncios", hasPreviousData ? comparison(totals.impressions, previousTotals.impressions) : null, "◌")}
+                {metricCard("ROAS", roas == null ? "—" : roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x", roas == null ? "Receita atribuída não informada" : "Receita ÷ investimento", null, "×")}
+              </section>
+            ) : (
+              <section className="cp-data-empty">
+                <span className="cp-eyebrow">DADOS DO PERÍODO</span>
+                <h3>Ainda não há resultados neste intervalo</h3>
+                <p>Assim que a Meta ou a equipe Axon publicar os dados, este painel será atualizado automaticamente.</p>
+              </section>
+            )}
+
+            <div className="cp-main-grid cp-performance-detail-grid">
+              <section className="cp-panel cp-chart-panel">
+                <div className="cp-panel-heading"><div><h3>Evolução de leads</h3><p>Volume de leads por dia de veiculação registrado</p></div></div>
+                {!hasCurrentData ? <div className="cp-empty">A evolução aparecerá quando houver métricas disponíveis.</div> : <div className="cp-bars" role="img" aria-label="Gráfico de leads por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{numberLabel(value.leads)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.leads / maxLeads * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
+              </section>
+              <section className="cp-panel">
+                <div className="cp-panel-heading"><div><h3>Origem dos resultados</h3><p>Distribuição por plataforma e origem</p></div></div>
+                {sources.length === 0 ? <div className="cp-empty">As origens aparecerão quando existirem dados.</div> : sources.map(([source, value]) => <article className="cp-source-row" key={source}><div><b>{sourceLabel(source)}</b><span>{numberLabel(value.leads)} leads · {numberLabel(value.impressions)} impressões</span></div><strong>{money(value.spend)}</strong></article>)}
+              </section>
+            </div>
+
+            <section className="cp-panel cp-performance-campaigns">
+              <div className="cp-panel-heading"><div><h3>Desempenho por campanha</h3><p>Métricas importadas e associadas às campanhas da empresa</p></div></div>
+              {campaignStats.length === 0 ? <div className="cp-empty">Nenhuma campanha encontrada para esta empresa.</div> : <div className="cp-table-wrap"><table className="cp-table"><thead><tr><th>Campanha</th><th>Status</th><th>Investimento</th><th>Leads</th><th>CPL</th><th>Conversões</th></tr></thead><tbody>{campaignStats.map(({ campaign, total, hasData: hasCampaignData }) => <tr key={campaign.id}><td><b>{campaignDisplayName(campaign)}</b><small>{campaign.channel || "Canal não informado"}</small></td><td><span className={"cp-status " + campaign.status}>{statusLabel(campaign.status)}</span></td><td>{hasCampaignData ? money(total.spend) : "—"}</td><td>{hasCampaignData ? numberLabel(total.leads) : "—"}</td><td>{hasCampaignData && total.leads > 0 ? money(total.spend / total.leads) : "—"}</td><td>{hasCampaignData ? numberLabel(total.conversions) : "—"}</td></tr>)}</tbody></table></div>}
+            </section>
+
+            <section className="cp-panel cp-performance-goals">
+              <div className="cp-panel-heading"><div><h3>Metas e evolução</h3><p>Acompanhamento dos objetivos definidos pela equipe Axon</p></div></div>
+              {renderGoals()}
+            </section>
+            <p className="cp-performance-footnote">Fonte dos dados: {sources.map(([source]) => sourceLabel(source)).join(", ") || "registros publicados pela equipe"}. Os indicadores refletem a atribuição disponibilizada pela plataforma de anúncios e podem sofrer ajustes posteriores do provedor.</p>
+          </section>
         )}
 
         {tab === "campaigns" && <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Mídia e aquisição</span><h3>Campanhas da sua empresa</h3><p>Status, objetivos, canais e orçamento cadastrado pela equipe.</p></div></div><CampaignList campaigns={campaigns} snapshots={currentSnapshots} /></section>}

@@ -320,7 +320,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     if (loading || busy || syncingId) return;
     const now = Date.now();
     const staleAccount = accounts.find((account) => {
-      if (account.platform !== "meta_ads" || account.status === "error" || account.status === "revoked") return false;
+      if (account.status === "revoked") return false;
       if (autoSyncAttemptedRef.current.has(account.id)) return false;
       if (!account.last_synced_at) return true;
       const lastSyncAt = Date.parse(account.last_synced_at);
@@ -386,6 +386,12 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
     <section className="axon-ads-integration">
       <style jsx global>{`
         .ads-sync-toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+        .ads-sync-automation-note{display:flex;align-items:center;gap:10px;padding:12px 14px;margin:14px 0;border:1px solid #3C493A;border-radius:11px;background:#17211B}
+        .ads-sync-automation-indicator{width:8px;height:8px;border-radius:50%;background:#51D4A6;box-shadow:0 0 0 4px #51D4A61C;flex:0 0 8px}
+        .ads-sync-automation-note div{display:grid;gap:3px}
+        .ads-sync-automation-note b{font-size:11px;color:#BCE8D0}
+        .ads-sync-automation-note small{font-size:10px;color:#A79A8E;line-height:1.5}
+
         .ads-sync-period-control{display:grid;gap:5px;color:#DCC9B7;font-size:10px;font-weight:800}
         .ads-sync-period-control select{min-height:38px;min-width:118px;border:1px solid #584331;border-radius:9px;padding:0 10px;background:#120E0B;color:#FFF6ED;font-size:12px}
         .ads-add-workflow-overlay{position:fixed;inset:0;z-index:100000;background:rgba(7,5,4,.82);backdrop-filter:blur(9px);display:flex;align-items:center;justify-content:center;padding:18px}
@@ -543,6 +549,11 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
           <h2>Integrações de anúncios</h2>
           <p>Conecte a conta central da Axon, descubra as contas de anúncios disponíveis e associe cada uma ao cliente correto.</p>
         </div>
+      <div className="ads-sync-automation-note">
+        <span className="ads-sync-automation-indicator" />
+        <div><b>Sincronização automática ativa</b><small>Meta Ads e Google Ads são atualizados em segundo plano a cada 6 horas. Use a atualização manual para antecipar uma consulta.</small></div>
+      </div>
+
         <div className="ads-page-actions">
           <button
             type="button"
@@ -765,7 +776,7 @@ export default function AgencyAdsIntegrations({ agencyId, clients, onOpenClients
               <span className={"ads-linked-icon " + account.platform}>{account.platform === "meta_ads" ? "M" : "G"}</span>
               <div className="ads-linked-main"><b>{account.external_account_name}</b><small>{clientLabel(clients.find((item) => item.id === account.client_id))} · {platformLabel(account.platform)} · {account.external_account_id}</small><em>{account.last_sync_error_code ? "Erro: " + account.last_sync_error_code : account.last_synced_at ? "Última sincronização: " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(account.last_synced_at)) : "Ainda não sincronizada"}</em></div>
               <span className={"ads-state-pill " + (account.status === "active" ? "ready" : "setup")}>{account.status === "active" ? "Ativa" : account.status === "error" ? "Com erro" : account.status === "revoked" ? "Revogada" : "Pausada"}</span>
-              <button type="button" className="ads-row-action" disabled={busy || syncingId === account.id || account.platform !== "meta_ads"} onClick={() => void syncAccount(account)}>{syncingId === account.id ? "Sincronizando…" : "Atualizar " + syncDays + " dias"}</button>
+              <button type="button" className="ads-row-action" disabled={busy || syncingId === account.id} onClick={() => void syncAccount(account)}>{syncingId === account.id ? "Sincronizando…" : "Atualizar " + syncDays + " dias"}</button>
             </article>
           ))}</div>
         )}

@@ -1987,3 +1987,59 @@
     justify-self: start;
   }
 }
+
+
+/* AXON CLIENT — live performance workspace */
+.cp-performance-page{display:grid;gap:16px;color:#F8F5EF}
+.cp-performance-report-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:4px 0 2px}
+.cp-performance-report-head h2{font-size:24px;line-height:1.15;letter-spacing:-.6px;margin:7px 0 6px;color:#FFF8F0}
+.cp-performance-report-head p{margin:0;color:#A79A8E;font-size:11px;line-height:1.5}
+.cp-performance-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cp-performance-actions button{min-height:39px;padding:0 13px;font-size:10px}
+.cp-sync-status-card{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #3C493A;border-radius:13px;background:linear-gradient(110deg,#17211B,#171511)}
+.cp-sync-status-card.attention{border-color:#75503A;background:linear-gradient(110deg,#261A13,#17110E)}
+.cp-sync-status-card.pending,.cp-sync-status-card.not_connected{border-color:#493B2E;background:#17120F}
+.cp-sync-status-indicator{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#51D4A6;box-shadow:0 0 0 4px #51D4A61C}
+.cp-sync-status-card.attention .cp-sync-status-indicator{background:#F1A05A;box-shadow:0 0 0 4px #F1A05A1C}
+.cp-sync-status-card.pending .cp-sync-status-indicator,.cp-sync-status-card.not_connected .cp-sync-status-indicator{background:#A79A8E;box-shadow:0 0 0 4px #A79A8E1C}
+.cp-sync-status-copy{display:grid;gap:4px;min-width:0;flex:1}
+.cp-sync-status-copy b{font-size:11px;color:#F8F5EF}
+.cp-sync-status-copy span{font-size:10px;color:#D5C8BB;line-height:1.5}
+.cp-sync-status-copy small{font-size:9px;color:#9B8E82;line-height:1.5}
+.cp-sync-status-label{flex:0 0 auto;border:1px solid #41614F;border-radius:30px;padding:5px 8px;color:#9BE8D2;font-size:8px;font-weight:850;letter-spacing:.8px}
+.cp-sync-status-card.attention .cp-sync-status-label{border-color:#815536;color:#FFC18B}
+.cp-sync-status-card.pending .cp-sync-status-label,.cp-sync-status-card.not_connected .cp-sync-status-label{border-color:#514438;color:#B8AA9D}
+.cp-performance-period{margin-top:2px}
+.cp-performance-period h3{font-size:17px;margin:5px 0 4px}
+.cp-performance-period p{font-size:10px;color:#A79A8E;margin:0}
+.cp-performance-period label{display:grid;gap:5px;color:#CBBBAA;font-size:10px;font-weight:750}
+.cp-performance-period select{min-height:38px;min-width:150px;border:1px solid #49382B;border-radius:9px;background:#120E0B;color:#FBF6EF;padding:0 10px}
+.cp-performance-metrics{margin-top:0}
+.cp-performance-detail-grid{align-items:stretch}
+.cp-performance-campaigns,.cp-performance-goals{min-width:0}
+.cp-performance-footnote{margin:0;color:#86796D;font-size:9px;line-height:1.6}
+@media(max-width:650px){
+ .cp-performance-report-head{align-items:stretch;flex-direction:column}
+ .cp-performance-actions{display:grid;grid-template-columns:1fr 1fr}
+ .cp-performance-actions button{width:100%}
+ .cp-sync-status-card{align-items:flex-start;flex-wrap:wrap;padding:12px}
+ .cp-sync-status-label{margin-left:21px}
+ .cp-performance-period{align-items:stretch}
+ .cp-performance-period label,.cp-performance-period select{width:100%}
+}
+@media print{
+ body *{visibility:hidden!important}
+ .cp-performance-page,.cp-performance-page *{visibility:visible!important}
+ .cp-performance-page{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;padding:22px!important;margin:0!important;background:#fff!important;color:#161616!important;gap:12px!important}
+ .cp-performance-page .cp-performance-actions,.cp-performance-page .cp-performance-period label{display:none!important}
+ .cp-performance-page h2,.cp-performance-page h3,.cp-performance-page b,.cp-performance-page strong,.cp-performance-page th,.cp-performance-page td{color:#161616!important}
+ .cp-performance-page p,.cp-performance-page small,.cp-performance-page span{color:#555!important}
+ .cp-performance-page .cp-panel,.cp-performance-page .cp-metrics-grid article,.cp-performance-page .cp-sync-status-card,.cp-performance-page .cp-data-empty{background:#fff!important;color:#161616!important;border:1px solid #ddd!important;box-shadow:none!important;break-inside:avoid}
+ .cp-performance-page .cp-table-wrap{overflow:visible!important}
+ .cp-performance-page .cp-table{min-width:0!important}
+ .cp-performance-page .cp-table th,.cp-performance-page .cp-table td{border-bottom:1px solid #ddd!important;color:#161616!important}
+ .cp-performance-page .cp-bar-track{background:#eee!important}
+ .cp-performance-page .cp-bar-track i{background:#444!important}
+ .cp-performance-page .cp-eyebrow{color:#9A581C!important}
+ .cp-performance-page .cp-sync-status-label{display:none!important}
+}
