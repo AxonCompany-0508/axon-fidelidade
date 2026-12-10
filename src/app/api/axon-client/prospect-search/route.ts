@@ -62,16 +62,23 @@ export async function POST(request: Request) {
     const query = '[out:json][timeout:20];(node'+filter+'('+south+','+west+','+north+','+east+');way'+filter+'('+south+','+west+','+north+','+east+');relation'+filter+'('+south+','+west+','+north+','+east+'););out center tags '+limit+';';
     // Private.coffee é uma instância pública que declara permitir uso comercial.
     // Mantemos uma única instância por consulta: não distribuímos carga entre servidores.
-    const overpassResponse = await fetch("https://overpass.private.coffee/api/interpreter", {
-      method:"POST",
-      headers:{
-        "Content-Type":"text/plain;charset=UTF-8",
-        "User-Agent":"AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
-      },
-      body:query,
-      cache:"no-store",
-      signal:AbortSignal.timeout(35000)
-    });
+    let overpassResponse: Response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      overpassResponse = await fetch("https://overpass.private.coffee/api/interpreter", {
+        method:"POST",
+        headers:{
+          "Content-Type":"text/plain;charset=UTF-8",
+          "User-Agent":"AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
+        },
+        body:query,
+        cache:"no-store",
+        signal:AbortSignal.timeout(35000)
+      });
+      // Apenas falhas transitórias do servidor recebem uma segunda tentativa.
+      // 429 nunca é repetido automaticamente para respeitar o limite do provedor.
+      if (![502,503,504].includes(overpassResponse.status) || attempt === 1) break;
+      await new Promise(resolve => setTimeout(resolve, 1800));
+    }
     if (!overpassResponse.ok) {
       const status = overpassResponse.status;
       const retryAfter = overpassResponse.headers.get("retry-after");
