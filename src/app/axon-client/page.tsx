@@ -39,13 +39,22 @@ export default async function AxonClientHome() {
     }
   }
 
-  const { data: client } = await supabase
+  const { data: clientAccess } = await supabase
+    .from("axon_client_client_memberships")
+    .select("client_id")
+    .eq("user_id", user.id)
+    .limit(1)
+    .maybeSingle();
+
+  if (clientAccess) redirect("/axon-client/portal");
+
+  const { data: legacyClient } = await supabase
     .from("axon_client_clients")
     .select("id")
     .eq("user_id", user.id)
     .limit(1)
     .maybeSingle();
 
-  if (client) redirect("/axon-client/portal");
+  if (legacyClient) redirect("/axon-client/portal");
   redirect("/axon-client/login");
 }
