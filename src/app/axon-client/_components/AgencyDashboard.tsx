@@ -261,7 +261,11 @@ export default function AgencyDashboard({
     const priority: Record<string, number> = { active: 0, paused: 1, planning: 2, draft: 2, completed: 3, cancelled: 4 };
     const statusOrder = (priority[a.status] ?? 5) - (priority[b.status] ?? 5);
     if (statusOrder !== 0) return statusOrder;
-    const clientOrder = clientName(a.client_id).localeCompare(clientName(b.client_id), "pt-BR");
+    const aClient = clients.find((item) => item.id === a.client_id);
+    const bClient = clients.find((item) => item.id === b.client_id);
+    const aName = aClient?.company_name || aClient?.name || "";
+    const bName = bClient?.company_name || bClient?.name || "";
+    const clientOrder = aName.localeCompare(bName, "pt-BR");
     return clientOrder || a.name.localeCompare(b.name, "pt-BR");
   });
   const selectedMessages = messages.filter((message) => message.client_id === selectedMessageClientId);
