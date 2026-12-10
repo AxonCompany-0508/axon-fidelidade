@@ -72,7 +72,7 @@ async function findInvite(tokenValue: unknown) {
     .eq("agency_id", invite.agency_id)
     .maybeSingle();
 
-  if (clientError || !client || !client.email || client.user_id) return null;
+  if (clientError || !client || !client.email) return null;
   if (client.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) return null;
   return { invite, client, tokenHash };
 }
@@ -123,7 +123,6 @@ Deno.serve(async (request: Request) => {
 
       const email = (client.email || "").trim().toLowerCase();
       if (!email) return respond({ ok: false, code: "missing_email" }, 400);
-      if (client.user_id) return respond({ ok: false, code: "already_linked" }, 409);
       if (client.status !== "active") return respond({ ok: false, code: "client_inactive" }, 400);
 
       const raw = crypto.getRandomValues(new Uint8Array(32));
