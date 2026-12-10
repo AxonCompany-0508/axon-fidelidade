@@ -401,7 +401,7 @@ export default function AgencyDashboard({
       if (!data?.ok || !data.link) {
         const messages: Record<string, string> = {
           missing_email: "Cadastre um e-mail para este cliente antes de gerar o convite.",
-          already_linked: "Este cliente já possui um acesso vinculado ao portal.",
+          already_linked: "Este cadastro está vinculado a outro e-mail. Confira o e-mail antes de gerar o convite.",
           client_inactive: "Ative o cadastro do cliente antes de enviar o convite.",
           not_authorized: "Sua conta não tem permissão para gerar este convite."
         };
@@ -1174,7 +1174,7 @@ export const agencyStyles = `
 .axon-campaign-controls .axon-search{flex:1;min-width:180px}
 .axon-campaign-controls .axon-filter-select{flex:0 1 210px;max-width:100%}
 .axon-campaign-list{gap:8px}
-.axon-campaign-row{display:grid;grid-template-columns:38px minmax(160px,1fr) auto minmax(90px,auto) auto;align-items:center;gap:13px;padding:13px 12px;border:1px solid #FFFFFF0A;border-radius:12px;background:#17110E}
+.axon-campaign-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto minmax(90px,auto) minmax(112px,132px) auto;align-items:center;gap:13px;padding:13px 12px;border:1px solid #FFFFFF0A;border-radius:12px;background:#17110E;min-width:0}
 .axon-campaign-row .record-main{min-width:0}
 .axon-campaign-row .record-main b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .axon-campaign-row .record-main small{display:block;margin-top:4px}
@@ -1188,9 +1188,9 @@ export const agencyStyles = `
 .axon-client-actions{display:flex;align-items:center;gap:8px}
 .axon-client-actions .axon-row-action{padding:5px 7px;border-radius:7px}
 .axon-client-actions .axon-row-action.danger{border:1px solid #E77A643D}
-@media(max-width:1050px){.axon-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:34px minmax(140px,1fr) auto auto}.axon-campaign-actions{grid-column:2/-1;justify-content:flex-start}}
-@media(max-width:720px){.axon-panel-heading-v2{align-items:stretch;flex-direction:column}.axon-list-controls{width:100%;justify-content:stretch}.axon-list-controls .axon-search,.axon-list-controls .axon-filter-select{width:100%;max-width:none;flex:1 1 100%}.axon-campaign-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:32px minmax(0,1fr) auto}.axon-campaign-row .record-budget{grid-column:2;text-align:left}.axon-campaign-actions{grid-column:2/-1}.axon-quick-actions{grid-template-columns:1fr 1fr}}
-@media(max-width:440px){.axon-quick-actions{grid-template-columns:1fr}.axon-quick-actions>button{min-height:96px}.axon-campaign-row{grid-template-columns:30px minmax(0,1fr)}.axon-campaign-row>.axon-status{grid-column:2;justify-self:start}.axon-campaign-row .record-budget{grid-column:2}.axon-client-actions{flex-wrap:wrap}}
+@media(max-width:1050px){.axon-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:34px minmax(0,1fr) auto minmax(90px,auto) minmax(112px,132px)}.axon-campaign-actions{grid-column:2/-1;justify-content:flex-start}}
+@media(max-width:720px){.axon-panel-heading-v2{align-items:stretch;flex-direction:column}.axon-list-controls{width:100%;justify-content:stretch}.axon-list-controls .axon-search,.axon-list-controls .axon-filter-select{width:100%;max-width:none;flex:1 1 100%}.axon-campaign-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-campaign-row{grid-template-columns:32px minmax(0,1fr) auto}.axon-campaign-row .record-budget{grid-column:2;text-align:left}.axon-campaign-row>button{grid-column:2/-1;justify-self:stretch}.axon-campaign-actions{grid-column:2/-1}.axon-quick-actions{grid-template-columns:1fr 1fr}}
+@media(max-width:440px){.axon-quick-actions{grid-template-columns:1fr}.axon-quick-actions>button{min-height:96px}.axon-campaign-row{grid-template-columns:30px minmax(0,1fr)}.axon-campaign-row>.axon-status{grid-column:2;justify-self:start}.axon-campaign-row .record-budget{grid-column:2}.axon-campaign-row>button{grid-column:2;justify-self:stretch}.axon-campaign-actions{grid-column:2}.axon-client-actions{flex-wrap:wrap}}
 
 /* Ajuste compacto do cabeçalho e do cartão de workspace */
 .agency-switcher{padding:10px 12px;margin:22px 0 22px;min-height:62px}
