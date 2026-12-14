@@ -96,14 +96,17 @@ function mapOpenCnpj(raw: JsonRecord, queriedCnpj: string) {
   const establishment = raw.estabelecimento || {};
   const activity = establishment.atividade_principal || {};
   const partners = Array.isArray(raw.socios) ? raw.socios : [];
-  const contacts: RegistryContact[] = partners
-    .map((partner: JsonRecord) => ({
-      name: clean(partner.nome, 180),
+  const contacts: RegistryContact[] = [];
+  for (const partner of partners as JsonRecord[]) {
+    const name = clean(partner.nome, 180);
+    if (!name) continue;
+    contacts.push({
+      name,
       qualification: clean(partner.qualificacao_socio?.descricao || partner.qualificacao_socio, 180),
       memberType: clean(partner.tipo, 80),
       entryDate: clean(partner.data_entrada, 10)
-    }))
-    .filter((partner: RegistryContact) => !!partner.name);
+    });
+  }
   return {
     cnpj: normalizeCnpj(establishment.cnpj || raw.cnpj || queriedCnpj),
     legalName: clean(raw.razao_social, 240),
@@ -126,14 +129,23 @@ function mapOpenCnpj(raw: JsonRecord, queriedCnpj: string) {
 }
 
 function mapMinhaReceita(raw: JsonRecord, queriedCnpj: string) {
-  const contacts: RegistryContact[] = (Array.isArray(raw.qsa) ? raw.qsa : [])
-    .map((partner: JsonRecord) => ({
-      name: clean(partner.nome_socio, 180),
+  const contacts: RegistryContact[] = [];
+  for (const partner of (Array.isArray(raw.qsa) ? raw.qsa : []) as JsonRecord[]) {
+    const name = clean(partner.nome_socio, 180);
+    if (!name) continue;
+    contacts.push({
+      name,
       qualification: clean(partner.qualificacao_socio, 180),
-      memberType: partner.identificador_de_socio === 1 ? "Pessoa jurídica" : "Pessoa física",
+      memberType: partner.identificador_de_socio === 1
+        ? "Pessoa jurídica"
+        : partner.identificador_de_socio === 2
+          ? "Pessoa física"
+          : partner.identificador_de_socio === 3
+            ? "Estrangeiro"
+            : null,
       entryDate: clean(partner.data_entrada_sociedade, 10)
-    }))
-    .filter((partner: RegistryContact) => !!partner.name);
+    });
+  }
   return {
     cnpj: normalizeCnpj(raw.cnpj || queriedCnpj),
     legalName: clean(raw.razao_social, 240),
