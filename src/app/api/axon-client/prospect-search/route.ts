@@ -24,9 +24,10 @@ const CATEGORY_FILTERS: Record<string,string> = {
   salao: '["shop"~"hairdresser|beauty"]'
 };
 
-// Instâncias globais independentes. A segunda é fallback caso a primeira esteja indisponível.
+// Prioriza a base regional da América do Sul; mantém provedores globais como contingência.
 const OVERPASS_ENDPOINTS = [
-  { name: "VK Maps", url: "https://maps.vk.com/osm/tools/overpass/api/" },
+  { name: "Dresel South America", url: "https://ovp.dresel.systems/api-sa/interpreter" },
+  { name: "VK Maps", url: "https://maps.mail.ru/osm/tools/overpass/api/interpreter" },
   { name: "Private.coffee", url: "https://overpass.private.coffee/api/interpreter" }
 ] as const;
 
@@ -47,11 +48,12 @@ async function searchOverpass(query: string): Promise<{ payload: OverpassPayload
         headers: {
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
           "Accept": "application/json",
-          "User-Agent": "AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
+          "User-Agent": "AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)",
+          "Referer": "https://axon-clientes.vercel.app/"
         },
         body: new URLSearchParams({ data: query }).toString(),
         cache: "no-store",
-        signal: AbortSignal.timeout(28000)
+        signal: AbortSignal.timeout(18000)
       });
 
       const responseText = await response.text();
@@ -119,7 +121,7 @@ export async function POST(request: Request) {
 
     const [south,north,west,east] = geo[0].boundingbox.map(Number);
     const filter = categoryFilter(term);
-    const query = `[out:json][timeout:25];nwr${filter}(${south},${west},${north},${east});out center ${limit};`;
+    const query = `[out:json][timeout:15];nwr${filter}(${south},${west},${north},${east});out center ${limit};`;
     const { payload } = await searchOverpass(query);
 
     const elements: OsmElement[] = Array.isArray(payload.elements) ? payload.elements : [];
