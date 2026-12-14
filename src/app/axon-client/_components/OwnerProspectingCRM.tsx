@@ -11,6 +11,14 @@ type Lead = {
   source: string; status: string; temperature: string; service_interest: string | null;
   estimated_value: number | null; notes: string | null; next_follow_up_at: string | null;
   last_contact_at: string | null; created_at: string; updated_at: string;
+  cnpj: string | null; legal_name: string | null; registration_status: string | null;
+  legal_nature: string | null; company_size: string | null; main_cnae: string | null;
+  main_cnae_description: string | null; capital_social: number | null; opened_at: string | null;
+  registry_source: string | null; registry_checked_at: string | null;
+};
+type CompanyContact = {
+  id: string; lead_id: string; full_name: string; qualification: string | null;
+  member_type: string | null; entry_date: string | null; is_primary: boolean; source: string;
 };
 type Activity = { id: string; lead_id: string; activity_type: string; channel: string | null; outcome: string | null; notes: string | null; occurred_at: string };
 type Task = { id: string; lead_id: string | null; title: string; due_at: string; priority: string; completed_at: string | null };
@@ -23,13 +31,28 @@ const normalizeStage = (v: string) => v === "awaiting_reply" ? "follow_up" : v =
 const stageName = (v: string) => stages.find(([key]) => key === normalizeStage(v))?.[1] || terminalStages.find(([key]) => key === v)?.[1] || v;
 const money = (v: number | null) => v == null ? "—" : v.toLocaleString("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:0});
 const dateTime = (v: string) => new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
-const emptyLead = { company_name:"",contact_name:"",phone:"",whatsapp:"",email:"",website:"",instagram:"",city:"",state:"SP",segment:"",source:"manual",status:"new",temperature:"warm",service_interest:"",estimated_value:"",notes:"",next_follow_up_at:"" };
+const dateOnly = (v: string) => new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(v+"T12:00:00"));
+function normalizeCnpj(value: string) { return value.replace(/[^a-z0-9]/gi,"").toUpperCase(); }
+function isValidCnpj(value: string) {
+  const cnpj = normalizeCnpj(value);
+  if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj) || new Set(cnpj).size === 1) return false;
+  const digit = (base: string, weights: number[]) => {
+    const sum = [...base].reduce((total, char, index) => total + (char.charCodeAt(0) - 48) * weights[index], 0);
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  const first = digit(cnpj.slice(0,12),[5,4,3,2,9,8,7,6,5,4,3,2]);
+  const second = digit(cnpj.slice(0,12) + first,[6,5,4,3,2,9,8,7,6,5,4,3,2]);
+  return cnpj.endsWith(String(first) + String(second));
+}
+const emptyLead = { company_name:"",cnpj:"",contact_name:"",phone:"",whatsapp:"",email:"",website:"",instagram:"",city:"",state:"SP",segment:"",source:"manual",status:"new",temperature:"warm",service_interest:"",estimated_value:"",notes:"",next_follow_up_at:"" };
 
 export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: string; userId: string }) {
   const supabase = useMemo(() => criarCliente(), []);
   const [leads,setLeads] = useState<Lead[]>([]);
   const [activities,setActivities] = useState<Activity[]>([]);
   const [tasks,setTasks] = useState<Task[]>([]);
+  const [companyContacts,setCompanyContacts] = useState<CompanyContact[]>([]);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -47,20 +70,27 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    const [l,a,t] = await Promise.all([
+    const [l,a,t,contacts] = await Promise.all([
       supabase.from("axon_internal_prospect_leads").select("*").eq("agency_id",agencyId).order("updated_at",{ascending:false}).limit(500),
       supabase.from("axon_internal_prospect_activities").select("id,lead_id,activity_type,channel,outcome,notes,occurred_at").eq("agency_id",agencyId).order("occurred_at",{ascending:false}).limit(500),
-      supabase.from("axon_internal_prospect_tasks").select("id,lead_id,title,due_at,priority,completed_at").eq("agency_id",agencyId).order("due_at",{ascending:true}).limit(300)
+      supabase.from("axon_internal_prospect_tasks").select("id,lead_id,title,due_at,priority,completed_at").eq("agency_id",agencyId).order("due_at",{ascending:true}).limit(300),
+      supabase.from("axon_internal_prospect_company_contacts").select("id,lead_id,full_name,qualification,member_type,entry_date,is_primary,source").eq("agency_id",agencyId).order("created_at",{ascending:true}).limit(1500)
     ]);
-    const issue = l.error || a.error || t.error;
+    const issue = l.error || a.error || t.error || contacts.error;
     if(issue) setError(issue.message);
-    else { setLeads((l.data||[]) as Lead[]); setActivities((a.data||[]) as Activity[]); setTasks((t.data||[]) as Task[]); }
+    else {
+      setLeads((l.data||[]) as Lead[]);
+      setActivities((a.data||[]) as Activity[]);
+      setTasks((t.data||[]) as Task[]);
+      setCompanyContacts((contacts.data||[]) as CompanyContact[]);
+    }
     setLoading(false);
   },[agencyId,supabase]);
   useEffect(()=>{ void load(); },[load]);
 
   const filtered = leads.filter(x => {
-    const hay = [x.company_name,x.contact_name,x.phone,x.whatsapp,x.email,x.instagram,x.city,x.segment].filter(Boolean).join(" ").toLowerCase();
+    const relatedNames = companyContacts.filter(contact => contact.lead_id===x.id).map(contact => contact.full_name);
+    const hay = [x.company_name,x.legal_name,x.cnpj,x.contact_name,...relatedNames,x.phone,x.whatsapp,x.email,x.instagram,x.city,x.segment].filter(Boolean).join(" ").toLowerCase();
     return (stageFilter==="all" || normalizeStage(x.status)===stageFilter || x.status===stageFilter) && (sourceFilter==="all" || x.source===sourceFilter) && hay.includes(query.toLowerCase());
   });
   const openTasks = tasks.filter(t=>!t.completed_at);
@@ -74,14 +104,20 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
 
   function startCreate(){ setSelected(null); setForm(emptyLead); setModal(true); setError(""); }
   function editLead(lead:Lead){ setSelected(lead); setForm({
-    company_name:lead.company_name||"",contact_name:lead.contact_name||"",phone:lead.phone||"",whatsapp:lead.whatsapp||"",
+    company_name:lead.company_name||"",cnpj:lead.cnpj||"",contact_name:lead.contact_name||"",phone:lead.phone||"",whatsapp:lead.whatsapp||"",
     email:lead.email||"",website:lead.website||"",instagram:lead.instagram||"",city:lead.city||"",state:lead.state||"SP",
     segment:lead.segment||"",source:lead.source||"manual",status:lead.status||"new",temperature:lead.temperature||"warm",
     service_interest:lead.service_interest||"",estimated_value:lead.estimated_value==null?"":String(lead.estimated_value),
     notes:lead.notes||"",next_follow_up_at:lead.next_follow_up_at?new Date(lead.next_follow_up_at).toISOString().slice(0,16):""
   }); setModal(true); setError(""); }
   async function saveLead(e:FormEvent){ e.preventDefault(); setBusy(true); setError(""); setNotice("");
-    const payload = {...form,agency_id:agencyId,created_by:userId,company_name:form.company_name.trim(),estimated_value:form.estimated_value?Number(form.estimated_value):null,next_follow_up_at:form.next_follow_up_at?new Date(form.next_follow_up_at).toISOString():null,updated_at:new Date().toISOString()};
+    const normalizedCnpj = normalizeCnpj(form.cnpj);
+    if (normalizedCnpj && !isValidCnpj(normalizedCnpj)) {
+      setError("O CNPJ informado não passou na validação dos dígitos verificadores.");
+      setBusy(false);
+      return;
+    }
+    const payload = {...form,cnpj:normalizedCnpj || null,agency_id:agencyId,created_by:userId,company_name:form.company_name.trim(),estimated_value:form.estimated_value?Number(form.estimated_value):null,next_follow_up_at:form.next_follow_up_at?new Date(form.next_follow_up_at).toISOString():null,updated_at:new Date().toISOString()};
     const result = selected ? await supabase.from("axon_internal_prospect_leads").update(payload).eq("id",selected.id).eq("agency_id",agencyId).select("*").single() : await supabase.from("axon_internal_prospect_leads").insert(payload).select("*").single();
     if(result.error){setError(result.error.message);setBusy(false);return;}
     setModal(false);setSelected(result.data as Lead);setNotice(selected?"Lead atualizado.":"Lead cadastrado na sua base comercial.");await load();setBusy(false);
@@ -144,13 +180,14 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
     {view==="research"?<OwnerLeadResearch agencyId={agencyId} userId={userId} onImported={load}/>:loading?<div className="op-empty">Carregando sua base comercial com segurança…</div>:view==="pipeline"?(
       <div className="op-board">{stages.map(([stage,label])=>{const items=filtered.filter(l=>normalizeStage(l.status)===stage && !["won","lost"].includes(l.status));return <section className="op-column" key={stage}><div className="op-column-head"><b>{label}</b><span>{items.length}</span></div><div className="op-column-body">{items.length===0?<div className="op-empty">Nenhum lead</div>:items.map(lead=><div className="op-lead-card" key={lead.id}><button style={{all:"unset",display:"block",width:"100%",cursor:"pointer"}} onClick={()=>{setSelected(lead);setDetailTab("overview");}}><div className="op-lead-top"><b>{lead.company_name}</b><span className={"op-temp "+lead.temperature}>{lead.temperature==="hot"?"Quente":lead.temperature==="warm"?"Morno":"Frio"}</span></div><small>{[lead.segment,lead.city,lead.state].filter(Boolean).join(" · ")||"Segmento não informado"}</small><div className="op-lead-meta"><span>{lead.contact_name||"Sem contato"}</span><b>{money(lead.estimated_value)}</b></div></button><div className="op-card-actions"><select aria-label={"Mover "+lead.company_name+" de etapa"} value={lead.status} onChange={e=>void changeStage(lead,e.target.value)}>{stages.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div></div>)}</div></section>})}</div>
     ):view==="leads"?(
-      <div className="op-table-wrap"><table className="op-table"><thead><tr><th>EMPRESA</th><th>CONTATO</th><th>SEGMENTO / CIDADE</th><th>ETAPA</th><th>TEMPERATURA</th><th>PRÓXIMA AÇÃO</th></tr></thead><tbody>{filtered.map(l=><tr key={l.id}><td><button onClick={()=>{setSelected(l);setDetailTab("overview");}}>{l.company_name}</button></td><td>{l.contact_name||l.phone||"—"}</td><td>{[l.segment,l.city].filter(Boolean).join(" · ")||"—"}</td><td>{stageName(l.status)}</td><td>{l.temperature}</td><td>{l.next_follow_up_at?dateTime(l.next_follow_up_at):"Definir"}</td></tr>)}</tbody></table>{filtered.length===0&&<div className="op-empty">Nenhum lead encontrado. Ajuste os filtros ou cadastre um novo.</div>}</div>
+      <div className="op-table-wrap"><table className="op-table"><thead><tr><th>EMPRESA</th><th>CNPJ</th><th>CONTATO</th><th>SEGMENTO / CIDADE</th><th>ETAPA</th><th>TEMPERATURA</th><th>PRÓXIMA AÇÃO</th></tr></thead><tbody>{filtered.map(l=><tr key={l.id}><td><button onClick={()=>{setSelected(l);setDetailTab("overview");}}>{l.company_name}</button></td><td>{l.cnpj||"—"}</td><td>{l.contact_name||l.phone||"—"}</td><td>{[l.segment,l.city].filter(Boolean).join(" · ")||"—"}</td><td>{stageName(l.status)}</td><td>{l.temperature}</td><td>{l.next_follow_up_at?dateTime(l.next_follow_up_at):"Definir"}</td></tr>)}</tbody></table>{filtered.length===0&&<div className="op-empty">Nenhum lead encontrado. Ajuste os filtros ou cadastre um novo.</div>}</div>
     ):(
       <div className="op-agenda">{openTasks.length===0?<div className="op-empty">Sua agenda está em dia. Cadastre follow-ups dentro do lead para organizar os próximos contatos.</div>:openTasks.map(task=>{const lead=leads.find(l=>l.id===task.lead_id);return <div className="op-task" key={task.id}><div className="op-task-copy"><b>{task.title}</b><small>{lead?.company_name||"Tarefa geral"} · {dateTime(task.due_at)} · {task.priority==="high"?"Prioridade alta":task.priority==="low"?"Prioridade baixa":"Prioridade normal"}</small></div><button onClick={()=>void completeTask(task)}>Concluir</button>{lead&&<button onClick={()=>setSelected(lead)}>Abrir lead</button>}</div>})}</div>
     )}
 
     {modal&&<div className="op-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false)}}><section className="op-modal" role="dialog" aria-modal="true"><div className="op-modal-head"><div><span className="op-kicker">{selected?"ATUALIZAÇÃO COMERCIAL":"NOVO REGISTRO"}</span><h3>{selected?"Editar lead":"Cadastrar novo lead"}</h3><p>Informações internas da prospecção da Axon.</p></div><button className="op-icon-button" onClick={()=>setModal(false)}>×</button></div><form onSubmit={saveLead}><div className="op-form-grid">
       <div className="op-field full"><label>Nome da empresa *</label><input required maxLength={180} value={form.company_name} onChange={e=>setForm({...form,company_name:e.target.value})}/></div>
+      <div className="op-field"><label>CNPJ</label><input maxLength={18} placeholder="00.000.000/0000-00" value={form.cnpj} onChange={e=>setForm({...form,cnpj:e.target.value.toUpperCase()})}/></div>
       <div className="op-field"><label>Nome do contato</label><input value={form.contact_name} onChange={e=>setForm({...form,contact_name:e.target.value})}/></div><div className="op-field"><label>Segmento</label><input value={form.segment} onChange={e=>setForm({...form,segment:e.target.value})} placeholder="Clínica, restaurante..."/></div>
       <div className="op-field"><label>Telefone</label><input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></div><div className="op-field"><label>WhatsApp</label><input value={form.whatsapp} onChange={e=>setForm({...form,whatsapp:e.target.value})}/></div>
       <div className="op-field"><label>E-mail</label><input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></div><div className="op-field"><label>Instagram</label><input value={form.instagram} onChange={e=>setForm({...form,instagram:e.target.value})} placeholder="@empresa"/></div>
@@ -167,6 +204,10 @@ export default function OwnerProspectingCRM({ agencyId, userId }: { agencyId: st
 
     {selected&&!modal&&<div className="op-detail" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><aside className="op-detail-panel"><div className="op-detail-head"><div><span className="op-kicker">FICHA COMERCIAL</span><h3>{selected.company_name}</h3><p>{[selected.segment,selected.city,selected.state].filter(Boolean).join(" · ")}</p></div><button className="op-icon-button" onClick={()=>setSelected(null)}>×</button></div><div className="op-detail-tabs"><button className={detailTab==="overview"?"active":""} onClick={()=>setDetailTab("overview")}>Dados e ações</button><button className={detailTab==="history"?"active":""} onClick={()=>setDetailTab("history")}>Histórico ({selectedActivities.length})</button></div>
       {detailTab==="overview"?<><div className="op-detail-grid">{[["Contato",selected.contact_name],["Telefone",selected.phone],["WhatsApp",selected.whatsapp],["E-mail",selected.email],["Instagram",selected.instagram],["Site",selected.website],["Etapa",stageName(selected.status)],["Temperatura",selected.temperature],["Potencial",money(selected.estimated_value)],["Último contato",selected.last_contact_at?dateTime(selected.last_contact_at):"Ainda não contatado"]].map(([k,v])=><div className="op-detail-item" key={k}><small>{k}</small><b>{v||"—"}</b></div>)}</div>
+      <div className="op-inline-form"><h4>Dados cadastrais e quadro societário</h4>
+        <div className="op-detail-grid">{[["CNPJ",selected.cnpj],["Razão social",selected.legal_name],["Situação cadastral",selected.registration_status],["Natureza jurídica",selected.legal_nature],["Porte",selected.company_size],["Abertura",selected.opened_at?dateOnly(selected.opened_at):null],["CNAE principal",selected.main_cnae],["Atividade principal",selected.main_cnae_description],["Capital social",selected.capital_social==null?null:money(selected.capital_social)],["Fonte cadastral",selected.registry_source],["Consulta realizada",selected.registry_checked_at?dateTime(selected.registry_checked_at):null]].map(([k,v])=><div className="op-detail-item" key={k}><small>{k}</small><b>{v||"—"}</b></div>)}</div>
+        <div className="op-history">{companyContacts.filter(contact=>contact.lead_id===selected.id).length===0?<div className="op-empty">Nenhum sócio ou administrador vinculado. A empresa pode ser enriquecida pela aba Buscar leads.</div>:companyContacts.filter(contact=>contact.lead_id===selected.id).map(contact=><article className="op-history-item" key={contact.id}><b>{contact.full_name}{contact.is_primary?" · Contato principal":""}</b><small>{[contact.qualification,contact.member_type,contact.entry_date? "Entrada: "+dateOnly(contact.entry_date):null].filter(Boolean).join(" · ")||"Qualificação não informada"}</small></article>)}</div>
+      </div>
       <div className="op-inline-form"><h4>Registrar interação</h4><form onSubmit={addActivity}><select value={activityForm.activity_type} onChange={e=>setActivityForm({...activityForm,activity_type:e.target.value})}><option value="whatsapp">WhatsApp</option><option value="call">Ligação</option><option value="email">E-mail</option><option value="instagram">Instagram</option><option value="meeting">Reunião</option><option value="note">Anotação</option><option value="other">Outro</option></select><input placeholder="Resultado (ex.: respondeu, sem retorno...)" value={activityForm.outcome} onChange={e=>setActivityForm({...activityForm,outcome:e.target.value})}/><textarea placeholder="Detalhes da interação" value={activityForm.notes} onChange={e=>setActivityForm({...activityForm,notes:e.target.value})}/><button className="op-primary" disabled={busy}>Salvar interação</button></form></div>
       <div className="op-inline-form"><h4>Agendar follow-up</h4><form onSubmit={addTask}><input required placeholder="O que precisa ser feito?" value={taskForm.title} onChange={e=>setTaskForm({...taskForm,title:e.target.value})}/><input required type="datetime-local" value={taskForm.due_at} onChange={e=>setTaskForm({...taskForm,due_at:e.target.value})}/><select value={taskForm.priority} onChange={e=>setTaskForm({...taskForm,priority:e.target.value})}><option value="normal">Prioridade normal</option><option value="high">Prioridade alta</option><option value="low">Prioridade baixa</option></select><button className="op-primary" disabled={busy}>Adicionar à agenda</button></form></div>
       <div className="op-inline-form"><h4>Resultado comercial</h4><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="op-secondary" onClick={()=>void changeStage(selected,"won")}>Marcar como fechado</button><button className="op-secondary" onClick={()=>void changeStage(selected,"lost")}>Marcar como perdido</button></div></div>
