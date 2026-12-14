@@ -5,6 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type OsmElement = { type: string; id: number; lat?: number; lon?: number; center?: {lat:number;lon:number}; tags?: Record<string,string> };
+type OverpassPayload = { remark?: string; elements?: OsmElement[] };
 
 const CATEGORY_FILTERS: Record<string,string> = {
   burger: '["amenity"~"restaurant|fast_food"]',
@@ -23,12 +24,72 @@ const CATEGORY_FILTERS: Record<string,string> = {
   salao: '["shop"~"hairdresser|beauty"]'
 };
 
+// Instâncias globais independentes. A segunda é fallback caso a primeira esteja indisponível.
+const OVERPASS_ENDPOINTS = [
+  { name: "VK Maps", url: "https://maps.vk.com/osm/tools/overpass/api/" },
+  { name: "Private.coffee", url: "https://overpass.private.coffee/api/interpreter" }
+] as const;
+
 function categoryFilter(term: string) {
   const normalized = term.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const key = Object.keys(CATEGORY_FILTERS).find(item => normalized.includes(item.normalize("NFD").replace(/[\u0300-\u036f]/g,"")));
   return key ? CATEGORY_FILTERS[key] : '["name"]';
 }
 function clean(value?: string) { return value?.trim() || null; }
+
+async function searchOverpass(query: string): Promise<{ payload: OverpassPayload; source: string }> {
+  const failures: string[] = [];
+
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const response = await fetch(endpoint.url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "Accept": "application/json",
+          "User-Agent": "AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
+        },
+        body: new URLSearchParams({ data: query }).toString(),
+        cache: "no-store",
+        signal: AbortSignal.timeout(28000)
+      });
+
+      const responseText = await response.text();
+      if (!response.ok) {
+        failures.push(`${endpoint.name}: HTTP ${response.status}`);
+        continue;
+      }
+
+      let payload: OverpassPayload;
+      try {
+        payload = JSON.parse(responseText) as OverpassPayload;
+      } catch {
+        // Algumas instâncias devolvem XML/HTML com erro interno e status HTTP 200.
+        const detail = responseText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+        failures.push(`${endpoint.name}: resposta inválida${detail ? ` (${detail})` : ""}`);
+        continue;
+      }
+
+      if (payload.remark) {
+        failures.push(`${endpoint.name}: ${payload.remark.slice(0, 140)}`);
+        continue;
+      }
+      if (!Array.isArray(payload.elements)) {
+        failures.push(`${endpoint.name}: estrutura JSON inesperada`);
+        continue;
+      }
+
+      return { payload, source: endpoint.name };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "falha de conexão";
+      failures.push(`${endpoint.name}: ${message.slice(0, 120)}`);
+    }
+  }
+
+  // Não expõe detalhes internos dos provedores ao usuário final.
+  console.error("[Axon prospect-search] Todas as instâncias Overpass falharam:", failures);
+  throw new Error("As fontes públicas de mapas estão temporariamente indisponíveis. Nenhum lead foi importado. Tente novamente em alguns minutos.");
+}
 
 export async function POST(request: Request) {
   try {
@@ -58,49 +119,9 @@ export async function POST(request: Request) {
 
     const [south,north,west,east] = geo[0].boundingbox.map(Number);
     const filter = categoryFilter(term);
-    // Uma única consulta nwr reduz a complexidade e mantém nodes, ways e relations.
     const query = `[out:json][timeout:25];nwr${filter}(${south},${west},${north},${east});out center ${limit};`;
-    const endpoint = "https://overpass.private.coffee/api/interpreter";
-    let overpassResponse: Response | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      // Envio como formulário é o formato de interoperabilidade mais amplamente aceito pelo Overpass.
-      overpassResponse = await fetch(endpoint, {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/x-www-form-urlencoded;charset=UTF-8",
-          "Accept":"application/json",
-          "User-Agent":"AxonCentralComercial/1.0 (https://axon-clientes.vercel.app)"
-        },
-        body:new URLSearchParams({data:query}).toString(),
-        cache:"no-store",
-        signal:AbortSignal.timeout(35000)
-      });
-      if (![502,503,504].includes(overpassResponse.status) || attempt === 1) break;
-      await new Promise(resolve => setTimeout(resolve, 1800));
-    }
-    if (!overpassResponse) throw new Error("Não foi possível conectar à base de empresas. Tente novamente em instantes.");
-    if (!overpassResponse.ok) {
-      const status = overpassResponse.status;
-      const retryAfter = overpassResponse.headers.get("retry-after");
-      if (status === 429) throw new Error(retryAfter
-        ? `A base gratuita atingiu o limite temporário. Aguarde ${retryAfter} segundo(s) antes de pesquisar novamente.`
-        : "A base gratuita está temporariamente limitando as consultas. Aguarde alguns minutos antes de tentar novamente.");
-      if ([502,503,504].includes(status)) throw new Error("A base de empresas está temporariamente indisponível. Seus dados já cadastrados continuam salvos; tente novamente em alguns minutos.");
-      throw new Error(`A fonte de dados respondeu com erro (${status}). Tente novamente mais tarde.`);
-    }
+    const { payload } = await searchOverpass(query);
 
-    const responseText = await overpassResponse.text();
-    let payload: {remark?:string;elements?:OsmElement[]};
-    try {
-      payload = JSON.parse(responseText);
-    } catch {
-      // O Overpass usa XML para erros de sintaxe; guardamos um trecho curto para diagnóstico sem expor a resposta inteira.
-      const detail = responseText.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,220);
-      throw new Error(detail
-        ? `A instância de mapas recusou a consulta: ${detail}. Nenhum lead foi importado.`
-        : "A instância de mapas retornou um formato inesperado. Nenhum lead foi importado; tente novamente.");
-    }
-    if (payload.remark) throw new Error("A fonte de dados não conseguiu concluir esta pesquisa. Tente reduzir o limite ou pesquisar uma cidade menor.");
     const elements: OsmElement[] = Array.isArray(payload.elements) ? payload.elements : [];
     const results = elements.map((item) => {
       const tags = item.tags || {};
