@@ -35,9 +35,20 @@ const dateOnly = (v: string) => new Intl.DateTimeFormat("pt-BR",{day:"2-digit",m
 function normalizeCnpj(value: string) { return value.replace(/[^a-z0-9]/gi,"").toUpperCase(); }
 function isValidCnpj(value: string) {
   const cnpj = normalizeCnpj(value);
-  if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj) || new Set(cnpj).size === 1) return false;
+  if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj)) return false;
+  let allCharactersEqual = true;
+  for (let index = 1; index < cnpj.length; index++) {
+    if (cnpj[index] !== cnpj[0]) {
+      allCharactersEqual = false;
+      break;
+    }
+  }
+  if (allCharactersEqual) return false;
   const digit = (base: string, weights: number[]) => {
-    const sum = [...base].reduce((total, char, index) => total + (char.charCodeAt(0) - 48) * weights[index], 0);
+    let sum = 0;
+    for (let index = 0; index < base.length; index++) {
+      sum += (base.charCodeAt(index) - 48) * weights[index];
+    }
     const remainder = sum % 11;
     return remainder < 2 ? 0 : 11 - remainder;
   };
