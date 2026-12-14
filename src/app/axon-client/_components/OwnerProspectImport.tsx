@@ -194,7 +194,7 @@ function cnpjValid(value: string) {
   if (!valueClean) return true;
   if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(valueClean) || /^([A-Z0-9])\1{13}$/.test(valueClean)) return false;
   const calculate = (part: string, weights: number[]) => {
-    const sum = [...part].reduce((total,char,index) => total + (char.charCodeAt(0)-48)*weights[index],0);
+    const sum = part.split("").reduce((total,char,index) => total + (char.charCodeAt(0)-48)*weights[index],0);
     const rest = sum % 11;
     return rest < 2 ? 0 : 11-rest;
   };
@@ -271,7 +271,8 @@ export default function OwnerProspectImport({
         if (data.cnpj && !cnpjValid(data.cnpj)) errors.push("CNPJ inválido ou com dígitos verificadores incorretos.");
         if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) errors.push("E-mail inválido.");
         if (data.researched_at && Number.isNaN(Date.parse(data.researched_at))) errors.push("Data da pesquisa inválida.");
-        if (data.opened_at && !/^\d{4}-\d{2}-\d{2}$/.test(data.opened_at)) errors.push("Data de abertura deve usar AAAA-MM-DD.");
+        if (data.opened_at && (!/^\d{4}-\d{2}-\d{2}$/.test(data.opened_at) || Number.isNaN(Date.parse(data.opened_at + "T00:00:00Z")))) errors.push("Data de abertura deve usar AAAA-MM-DD válido.");
+        if (data.registry_checked_at && Number.isNaN(Date.parse(data.registry_checked_at))) errors.push("Data da consulta cadastral inválida.");
         let duplicateText = "";
         if (!errors.length) {
           duplicateText = duplicate(data,leads);
