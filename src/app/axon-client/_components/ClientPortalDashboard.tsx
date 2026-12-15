@@ -6,6 +6,7 @@ import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
 import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
+import CampaignResultsOverview from "./CampaignResultsOverview";
 import { calculateCampaignMetrics, resolveMetricProfile } from "@/lib/axon-campaign-intelligence";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 import "./client-portal-dashboard.css";
@@ -463,70 +464,6 @@ export default function ClientPortalDashboard({
     return { campaign, total, hasData: related.length > 0, profile, result, costPerResult };
   });
 
-  const profileGroupsForCards = new Map<string, {
-    label: string; value: number; spend: number; profileVisits: number; impressions: number;
-  }>();
-  campaignStats.filter((item) => item.hasData && item.profile !== "other").forEach((item) => {
-    const current = profileGroupsForCards.get(item.profile) || {
-      label: item.profile === "awareness" ? "Impressões de reconhecimento" : item.result.label,
-      value: 0, spend: 0, profileVisits: 0, impressions: 0
-    };
-    if (item.profile === "awareness") {
-      // Reach is unique only within the provider's reporting interval; never sum daily reach as a period total.
-      current.value += item.total.impressions;
-    } else {
-      current.value += item.result.value;
-    }
-    current.spend += item.total.spend;
-    current.profileVisits += item.profile === "followers" ? item.total.profileVisits : 0;
-    current.impressions += item.total.impressions;
-    profileGroupsForCards.set(item.profile, current);
-  });
-
-  // Manual account-level entries (without a linked campaign) still respect their selected metric profile.
-  currentSnapshots.filter((item) => !item.campaign_id && item.metric_profile && item.metric_profile !== "other").forEach((item) => {
-    const profile = String(item.metric_profile);
-    const result = profileResult([item], profile);
-    const current = profileGroupsForCards.get(profile) || {
-      label: profile === "awareness" ? "Impressões de reconhecimento" : result.label,
-      value: 0, spend: 0, profileVisits: 0, impressions: 0
-    };
-    current.value += profile === "awareness" ? Number(item.impressions || 0) : result.value;
-    current.spend += Number(item.spend || 0);
-    current.profileVisits += profile === "followers" ? Number(item.instagram_profile_visits || 0) : 0;
-    current.impressions += Number(item.impressions || 0);
-    profileGroupsForCards.set(profile, current);
-  });
-
-  const profileCards = Array.from(profileGroupsForCards.entries())
-    .filter(([key, group]) => group.value > 0 || (key === "followers" && group.profileVisits > 0))
-    .flatMap(([key, group]) => {
-      const cost = key === "awareness"
-        ? (group.impressions > 0 ? group.spend / group.impressions * 1000 : null)
-        : (group.value > 0 ? group.spend / group.value : null);
-      const description = "Investimento: " + money(group.spend) +
-        (cost == null ? "" : (key === "awareness" ? " · CPM: " : " · Custo por resultado: ") + money(cost));
-      const cards = group.value > 0
-        ? [{ key, label: group.label, value: group.value, description }]
-        : [];
-      if (key === "followers" && group.profileVisits > 0) {
-        cards.push({
-          key: "profile_visits",
-          label: "Visitas ao perfil",
-          value: group.profileVisits,
-          description: "Indicador complementar das campanhas orientadas a crescimento de seguidores; não representa novos seguidores."
-        });
-      }
-      return cards;
-    });
-
-  const leadSpend = campaignStats.filter((item) => item.profile === "leads").reduce((sum, item) => sum + item.total.spend, 0);
-  const leadResults = campaignStats.filter((item) => item.profile === "leads").reduce((sum, item) => sum + item.result.value, 0);
-  const cpl = leadResults > 0 ? leadSpend / leadResults : null;
-  const salesSpend = campaignStats.filter((item) => item.profile === "sales").reduce((sum, item) => sum + item.total.spend, 0);
-  const salesRevenue = campaignStats.filter((item) => item.profile === "sales").reduce((sum, item) => sum + item.total.revenue, 0);
-  const roas = salesSpend > 0 && salesRevenue > 0 ? salesRevenue / salesSpend : null;
-
   const insights: string[] = [];
   if (!hasCurrentData) {
     insights.push("Ainda não há registros de desempenho para este período. A equipe poderá publicar resultados pelo workspace da agência.");
@@ -790,19 +727,7 @@ export default function ClientPortalDashboard({
               </div>
             </section>
             <div className="cp-toolbar"><div><span className="cp-eyebrow">PAINEL EXECUTIVO</span><h2>Indicadores da operação</h2><p>Resultados registrados e evolução no período selecionado.</p></div><label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label></div>
-            {hasCurrentData ? (
-              <section className="cp-metrics-grid">
-                {metricCard("Investimento", money(totals.spend), "Investimento em todos os objetivos", null, "R$")}
-                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições registradas", null, "◌")}
-                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), item.description, null, "↗"))}
-              </section>
-            ) : (
-              <section className="cp-data-empty">
-                <span className="cp-eyebrow">DADOS DO PERÍODO</span>
-                <h3>Os resultados ainda não foram publicados</h3>
-                <p>Quando a equipe Axon registrar os indicadores deste período, o investimento e os resultados específicos de cada objetivo aparecerão aqui.</p>
-              </section>
-            )}
+            <CampaignResultsOverview snapshots={currentSnapshots} campaigns={campaigns} variant="compact" />
             <div className="cp-main-grid">
               <section className="cp-panel cp-chart-panel"><div className="cp-panel-heading"><div><h3>Evolução do investimento</h3><p>Investimento diário consolidado, independentemente do objetivo</p></div><span className="cp-chip">{dateLabel(dateRange.start)} — {dateLabel(dateRange.end)}</span></div>
                 {!hasCurrentData ? <div className="cp-empty"><b>Sem dados de performance</b><span>Quando a equipe registrar resultados, a evolução aparecerá aqui.</span></div> : <div className="cp-bars" role="img" aria-label="Gráfico de investimento por período">{trend.map(([date, value]) => <div className="cp-bar-column" key={date}><strong>{money(value.spend)}</strong><span className="cp-bar-track"><i style={{ height: Math.max(5, value.spend / maxSpend * 100) + "%" }} /></span><small>{dateLabel(date)}</small></div>)}</div>}
@@ -870,19 +795,7 @@ export default function ClientPortalDashboard({
               <label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}><option value="current_month">Mês atual</option><option value="previous_month">Mês anterior</option><option value="7">Últimos 7 dias</option><option value="10">Últimos 10 dias</option><option value="15">Últimos 15 dias</option><option value="20">Últimos 20 dias</option><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select></label>
             </div>
 
-            {hasCurrentData ? (
-              <section className="cp-metrics-grid cp-performance-metrics">
-                {metricCard("Investimento", money(totals.spend), "Consolidado entre todos os objetivos", null, "R$")}
-                {metricCard("Impressões", numberLabel(totals.impressions), "Exibições dos anúncios", null, "◌")}
-                {profileCards.map((item) => metricCard(item.label, numberLabel(item.value), item.description, null, "↗"))}
-              </section>
-            ) : (
-              <section className="cp-data-empty">
-                <span className="cp-eyebrow">DADOS DO PERÍODO</span>
-                <h3>Ainda não há resultados neste intervalo</h3>
-                <p>Assim que a Meta ou a equipe Axon publicar os dados, este painel será atualizado automaticamente.</p>
-              </section>
-            )}
+            <CampaignResultsOverview snapshots={currentSnapshots} campaigns={campaigns} variant="full" />
 
             <div className="cp-main-grid cp-performance-detail-grid">
               <section className="cp-panel cp-chart-panel">
