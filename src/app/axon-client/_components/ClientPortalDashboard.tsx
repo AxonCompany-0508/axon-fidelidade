@@ -6,7 +6,7 @@ import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
 import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
-import { calculateCampaignMetrics, resolveMetricProfile, sourceLabel } from "@/lib/axon-campaign-intelligence";
+import { calculateCampaignMetrics, resolveMetricProfile } from "@/lib/axon-campaign-intelligence";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 import "./client-portal-dashboard.css";
 
