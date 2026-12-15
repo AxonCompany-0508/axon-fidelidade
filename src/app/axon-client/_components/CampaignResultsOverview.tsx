@@ -129,9 +129,9 @@ function resultForProfile(row: Snapshot, profile: MetricProfile): { label: strin
 function MetricCard({ metric, prominent = false }: { metric: MetricCardData; prominent?: boolean }) {
   return (
     <article className={"axon-results-metric" + (prominent ? " prominent" : "")}>
-      <span>{metric.label}</span>
-      <strong>{numberLabel(metric.value)}</strong>
-      <small>{metric.hint}</small>
+      <span className="axon-results-metric-label">{metric.label}</span>
+      <strong className="axon-results-metric-value">{numberLabel(metric.value)}</strong>
+      <small className="axon-results-metric-hint">{metric.hint}</small>
     </article>
   );
 }
@@ -249,14 +249,14 @@ export default function CampaignResultsOverview({
     .filter((group): group is ObjectiveGroup => Boolean(group && (group.result > 0 || group.spend > 0)));
 
   const primaryMetrics: MetricCardData[] = [
-    { key: "followers", label: "Novos seguidores", value: followers, hint: "Seguidores atribuídos pela plataforma" },
-    { key: "messages", label: "Conversas iniciadas", value: conversations, hint: "Mensagens atribuídas aos anúncios" },
-    { key: "engagement", label: "Engajamentos", value: engagements, hint: "Interações registradas nos anúncios" },
-    { key: "leads", label: "Leads", value: leads, hint: "Cadastros e contatos registrados" },
-    { key: "purchases", label: "Compras", value: purchases, hint: "Compras atribuídas pela plataforma" },
-    { key: "profileVisits", label: "Visitas ao perfil", value: profileVisits, hint: "Visitas registradas ao perfil" },
-    { key: "linkClicks", label: "Cliques no link", value: linkClicks, hint: "Cliques direcionados ao destino" },
-    { key: "landingViews", label: "Visualizações da página", value: landingViews, hint: "Aberturas registradas da página" }
+    { key: "followers", label: "Novos seguidores", value: followers, hint: "Vindos dos anúncios" },
+    { key: "messages", label: "Conversas iniciadas", value: conversations, hint: "Conversas iniciadas pelos anúncios" },
+    { key: "engagement", label: "Engajamentos", value: engagements, hint: "Interações com os anúncios" },
+    { key: "leads", label: "Leads gerados", value: leads, hint: "Cadastros e contatos" },
+    { key: "purchases", label: "Compras atribuídas", value: purchases, hint: "Compras informadas pela plataforma" },
+    { key: "profileVisits", label: "Visitas ao perfil", value: profileVisits, hint: "Acessos ao perfil" },
+    { key: "linkClicks", label: "Cliques no link", value: linkClicks, hint: "Cliques para abrir o destino" },
+    { key: "landingViews", label: "Visualizações da página", value: landingViews, hint: "Páginas efetivamente abertas" }
   ];
   const deliveryMetrics: MetricCardData[] = [
     { key: "impressions", label: "Impressões", value: impressions, hint: "Quantidade de exibições dos anúncios" },
@@ -310,7 +310,7 @@ export default function CampaignResultsOverview({
       )}
 
       <div className="axon-results-section-head">
-        <div><b>Resultados que você quer acompanhar</b><span>Seguidores, mensagens, engajamento, leads e vendas aparecem sempre que houver dados.</span></div>
+        <div><b>Indicadores principais</b><span>Veja separadamente o que as campanhas geraram no período.</span></div>
       </div>
       <div className="axon-results-metrics-grid">
         {primaryMetrics.map((metric) => <MetricCard key={metric.key} metric={metric} prominent />)}
@@ -360,47 +360,52 @@ export default function CampaignResultsOverview({
       <p className="axon-results-footnote">Seguidores, conversas, engajamentos e compras são eventos atribuídos pela plataforma. Indicadores complementares não significam que todas as campanhas tenham sido otimizadas para esses resultados.</p>
 
       <style jsx>{`
-        .axon-results-overview{display:grid;gap:16px;min-width:0;color:#F8F5EF}
+        .axon-results-overview{display:grid;gap:20px;min-width:0;max-width:100%;color:#F8F5EF}
         .axon-results-empty{padding:22px;border:1px dashed #59412E;border-radius:14px;background:#18120E}
-        .axon-results-eyebrow{font-size:9px;font-weight:850;letter-spacing:1.5px;color:#F3A56B}
-        .axon-results-empty h3,.axon-results-heading h3{margin:5px 0 4px;font-size:18px;letter-spacing:-.3px}
-        .axon-results-empty p,.axon-results-heading p{margin:0;color:#A99B8E;font-size:11px;line-height:1.6}
-        .axon-results-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
-        .axon-results-source-control{display:grid;gap:5px;min-width:180px;text-align:right}
-        .axon-results-source-control label{display:grid;gap:5px;color:#C7B8A9;font-size:10px;text-align:left}
-        .axon-results-source-control select{min-height:36px;padding:0 10px;border:1px solid #5B4330;border-radius:9px;background:#1B1511;color:#F8F5EF;font-size:11px}
-        .axon-results-source-control>span{justify-self:end;padding:7px 10px;border:1px solid #59412E;border-radius:8px;color:#F5B77F;font-size:10px;font-weight:750}
-        .axon-results-source-control small{color:#8F8176;font-size:9px}
-        .axon-results-investment{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:13px 16px;border:1px solid #5B4330;border-radius:12px;background:linear-gradient(110deg,#25180F,#19120E)}
-        .axon-results-investment span{color:#D7C4B3;font-size:11px}
-        .axon-results-investment strong{color:#FFF6ED;font-size:21px;font-weight:850}
-        .axon-results-investment small{margin-left:auto;color:#A99B8E;font-size:10px}
-        .axon-results-section-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-end}
-        .axon-results-section-head>div{display:grid;gap:4px}
-        .axon-results-section-head b{font-size:12px;color:#F8EFE5}
-        .axon-results-section-head span{font-size:10px;line-height:1.5;color:#96887C}
-        .axon-results-metrics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-        .axon-results-metric,.axon-results-delivery-stat{display:grid;gap:5px;min-width:0;padding:13px;border:1px solid #44352B;border-radius:12px;background:#1A1411}
-        .axon-results-metric.prominent{background:linear-gradient(145deg,#211810,#17110D)}
-        .axon-results-metric>span,.axon-results-delivery-stat>span{color:#B9AA9B;font-size:10px;line-height:1.4}
-        .axon-results-metric>strong,.axon-results-delivery-stat>strong{color:#FFF8F0;font-size:22px;font-weight:850;overflow-wrap:anywhere}
-        .axon-results-metric>small,.axon-results-delivery-stat>small{color:#8F8176;font-size:9px;line-height:1.45}
-        .axon-results-objectives{display:grid;gap:10px}
-        .axon-results-objectives-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-        .axon-results-objective-card{display:grid;gap:5px;min-width:0;padding:14px;border:1px solid #47382D;border-radius:12px;background:#1A1411}
-        .axon-results-objective-card>span{color:#D3A37E;font-size:9px;font-weight:800;letter-spacing:.3px;text-transform:uppercase}
-        .axon-results-objective-card>strong{font-size:23px;color:#FFF6ED;overflow-wrap:anywhere}
-        .axon-results-objective-card>b{font-size:10px;color:#D1C2B4;font-weight:650}
-        .axon-results-objective-card>small{color:#A99B8E;font-size:9px;line-height:1.5}
-        .axon-results-objective-card>em{color:#82766C;font-size:9px;font-style:normal}
-        .axon-results-delivery{display:grid;gap:10px}
-        .axon-results-delivery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-        .axon-results-warning{padding:11px 13px;border:1px solid #79512E;border-radius:10px;background:#241A12;color:#F0C48F;font-size:10px;line-height:1.6}
-        .axon-results-footnote{margin:0;color:#82766C;font-size:9px;line-height:1.6}
+        .axon-results-eyebrow{display:block;font-size:9px;font-weight:850;letter-spacing:1.5px;color:#F3A56B}
+        .axon-results-empty h3,.axon-results-heading h3{margin:7px 0 5px;font-size:20px;letter-spacing:-.35px;line-height:1.25}
+        .axon-results-empty p,.axon-results-heading p{margin:0;color:#A99B8E;font-size:12px;line-height:1.6;max-width:680px}
+        .axon-results-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+        .axon-results-source-control{display:grid;gap:6px;min-width:180px;text-align:right}
+        .axon-results-source-control label{display:grid;gap:6px;color:#C7B8A9;font-size:10px;text-align:left}
+        .axon-results-source-control select{min-height:38px;padding:0 11px;border:1px solid #5B4330;border-radius:9px;background:#1B1511;color:#F8F5EF;font-size:12px}
+        .axon-results-source-control>span{justify-self:end;padding:8px 11px;border:1px solid #59412E;border-radius:8px;color:#F5B77F;font-size:11px;font-weight:750}
+        .axon-results-source-control small{color:#8F8176;font-size:10px}
+        .axon-results-investment{display:grid;grid-template-columns:minmax(150px,1fr) auto minmax(190px,1fr);align-items:center;gap:8px 18px;padding:16px 18px;border:1px solid #654A35;border-radius:14px;background:linear-gradient(110deg,#2A1D13,#19120E)}
+        .axon-results-investment span{color:#D7C4B3;font-size:12px}
+        .axon-results-investment strong{color:#FFF6ED;font-size:25px;font-weight:850;white-space:nowrap}
+        .axon-results-investment small{justify-self:end;color:#A99B8E;font-size:10px;text-align:right;line-height:1.5}
+        .axon-results-section-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-end;margin-bottom:2px}
+        .axon-results-section-head>div{display:grid;gap:5px}
+        .axon-results-section-head b{font-size:14px;color:#F8EFE5;font-weight:800}
+        .axon-results-section-head span{font-size:11px;line-height:1.5;color:#A99B8E}
+        .axon-results-metrics-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important;align-items:stretch}
+        .axon-results-metric{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:0!important;min-width:0;min-height:142px;padding:17px 18px;border:1px solid #5A4434;border-radius:14px;background:#211912;box-shadow:0 5px 16px rgba(0,0,0,.16)}
+        .axon-results-metric.prominent{background:linear-gradient(145deg,#2A1E15,#1B140F);border-color:#72543B}
+        .axon-results-metric-label{display:block!important;width:100%;min-height:30px;margin:0 0 12px!important;color:#D7C7B8;font-size:11px;font-weight:700;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+        .axon-results-metric-value{display:block!important;width:100%;margin:0 0 9px!important;color:#FFF8F0;font-size:30px;font-weight:850;line-height:1.05;letter-spacing:-.6px;overflow-wrap:anywhere}
+        .axon-results-metric-hint{display:block!important;width:100%;margin:0!important;color:#A99B8E;font-size:10px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+        .axon-results-delivery-stat{display:grid;gap:7px;min-width:0;padding:15px;border:1px solid #44352B;border-radius:12px;background:#1A1411}
+        .axon-results-delivery-stat>span{display:block;color:#B9AA9B;font-size:11px;line-height:1.4}
+        .axon-results-delivery-stat>strong{display:block;color:#FFF8F0;font-size:22px;font-weight:850;overflow-wrap:anywhere}
+        .axon-results-delivery-stat>small{display:block;color:#A99B8E;font-size:10px;line-height:1.5}
+        .axon-results-objectives{display:grid;gap:12px;padding:16px;border:1px solid #3E3026;border-radius:15px;background:rgba(25,18,13,.55)}
+        .axon-results-objectives-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+        .axon-results-objective-card{display:grid;gap:8px;min-width:0;min-height:155px;padding:16px;border:1px solid #5A4434;border-radius:13px;background:#211912}
+        .axon-results-objective-card>span{display:block;color:#D3A37E;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;line-height:1.4}
+        .axon-results-objective-card>strong{display:block;margin:2px 0;color:#FFF6ED;font-size:27px;line-height:1.1;overflow-wrap:anywhere}
+        .axon-results-objective-card>b{display:block;color:#E0D2C5;font-size:11px;font-weight:700;line-height:1.4}
+        .axon-results-objective-card>small{display:block;color:#B5A598;font-size:10px;line-height:1.55;overflow-wrap:anywhere}
+        .axon-results-objective-card>em{display:block;color:#918174;font-size:10px;font-style:normal}
+        .axon-results-delivery{display:grid;gap:12px}
+        .axon-results-delivery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+        .axon-results-warning{padding:12px 14px;border:1px solid #79512E;border-radius:10px;background:#241A12;color:#F0C48F;font-size:11px;line-height:1.6}
+        .axon-results-footnote{margin:0;color:#918579;font-size:10px;line-height:1.6}
         .compact .axon-results-metrics-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
         .compact .axon-results-objectives-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-        @media(max-width:860px){.axon-results-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-results-objectives-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-results-delivery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.compact .axon-results-objectives-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media(max-width:520px){.axon-results-investment small{width:100%;margin-left:0}.axon-results-source-control{width:100%;text-align:left}.axon-results-source-control>span{justify-self:start}.axon-results-objectives-grid{grid-template-columns:1fr}.axon-results-heading h3{font-size:16px}}
+        @media(max-width:1100px){.axon-results-metrics-grid,.compact .axon-results-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.axon-results-objectives-grid,.compact .axon-results-objectives-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-results-delivery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:650px){.axon-results-investment{grid-template-columns:1fr;gap:7px}.axon-results-investment strong{font-size:23px}.axon-results-investment small{justify-self:start;text-align:left}.axon-results-source-control{width:100%;text-align:left}.axon-results-source-control>span{justify-self:start}.axon-results-heading h3{font-size:18px}.axon-results-objectives{padding:12px}.axon-results-objectives-grid,.compact .axon-results-objectives-grid{grid-template-columns:1fr}.axon-results-delivery-grid{grid-template-columns:1fr}.axon-results-metric{min-height:130px;padding:15px}}
+        @media(max-width:380px){.axon-results-metrics-grid,.compact .axon-results-metrics-grid{grid-template-columns:1fr!important}}
       `}</style>
     </section>
   );
