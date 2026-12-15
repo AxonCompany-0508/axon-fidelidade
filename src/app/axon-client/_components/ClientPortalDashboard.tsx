@@ -6,6 +6,7 @@ import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
 import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
+import { calculateCampaignMetrics, resolveMetricProfile, sourceLabel } from "@/lib/axon-campaign-intelligence";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 import "./client-portal-dashboard.css";
 
@@ -981,9 +982,18 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
       {visible.length === 0 ? <div className="cp-campaign-empty-filter">Não há campanhas nesta categoria. Selecione outro filtro para consultar o histórico.</div> : (
         <div className="cp-campaign-grid-v2">{visible.map((campaign) => {
           const related = snapshots.filter((item) => item.campaign_id === campaign.id);
-          const total = aggregate(related);
-          const profile = campaignMetricProfile(campaign, related);
-          const result = profileResult(related, profile);
+          const availableSources = Array.from(new Set(related.map((item) => item.source).filter(Boolean)));
+          const latestForSource = (source: string) => related
+            .filter((item) => item.source === source)
+            .reduce((latest, item) => item.created_at > latest ? item.created_at : latest, "");
+          const preferredSource = [...availableSources].sort((a, b) =>
+            latestForSource(b).localeCompare(latestForSource(a))
+          )[0] || "";
+          // Keep the compact campaign card on one source, matching the detail view's attribution rule.
+          const reportingRows = related.filter((item) => !preferredSource || item.source === preferredSource);
+          const profile = resolveMetricProfile(campaign, reportingRows);
+          const performance = calculateCampaignMetrics(reportingRows, profile);
+          const result = performance.primary;
           const period = campaign.start_date || campaign.end_date
             ? [campaign.start_date ? dateLabel(campaign.start_date) : "Início não informado", campaign.end_date ? dateLabel(campaign.end_date) : "Sem data final"].join(" · ")
             : "Período não informado";
@@ -994,11 +1004,11 @@ function CampaignList({ campaigns, snapshots }: { campaigns: Campaign[]; snapsho
               <p className="cp-campaign-objective">{profileLabel(profile)} · {objectiveLabel(campaign.objective)}{campaign.description ? " · " + campaign.description : ""}</p>
               <div className="cp-campaign-kpis">
                 <div className="cp-campaign-stat"><span>Orçamento previsto</span><b>{campaign.budget == null ? "—" : money(campaign.budget)}</b></div>
-                <div className="cp-campaign-stat"><span>Investimento registrado</span><b>{related.length ? money(total.spend) : "—"}</b></div>
-                <div className="cp-campaign-stat"><span>{result.label}</span><b>{related.length ? numberLabel(result.value) : "—"}</b></div>
-                <div className="cp-campaign-stat"><span>Custo por resultado</span><b>{related.length && result.value > 0 ? money(total.spend / result.value) : "—"}</b></div>
+                <div className="cp-campaign-stat"><span>Investimento registrado</span><b>{!reportingRows.length || performance.spend == null ? "—" : money(performance.spend)}</b></div>
+                <div className="cp-campaign-stat"><span>{result.label}</span><b>{reportingRows.length ? numberLabel(result.value) : "—"}</b></div>
+                <div className="cp-campaign-stat"><span>Custo por resultado</span><b>{reportingRows.length && performance.costPerResult != null ? money(performance.costPerResult) : "—"}</b></div>
               </div>
-              <div className="cp-campaign-dates">{period}</div>
+              <div className="cp-campaign-dates">{period}{preferredSource ? " · Origem: " + sourceLabel(preferredSource) : ""}{performance.mixedCurrencies ? " · Moedas diferentes: totais financeiros indisponíveis" : ""}</div>
               <button type="button" aria-expanded={expandedCampaignId === campaign.id} onClick={() => setExpandedCampaignId((current) => current === campaign.id ? "" : campaign.id)} style={{ width: "100%", minHeight: 38, marginTop: 12, border: "1px solid #59412E", borderRadius: 9, background: "#24180F", color: "#FFB16F", fontSize: 11, fontWeight: 750, cursor: "pointer" }}>{expandedCampaignId === campaign.id ? "Ocultar detalhes ↑" : "Ver desempenho da campanha →"}</button>
               {expandedCampaignId === campaign.id && <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #3A2D24" }}><CampaignPerformanceDetail campaign={campaign} snapshots={related} mode="client" /></div>}
             </article>
