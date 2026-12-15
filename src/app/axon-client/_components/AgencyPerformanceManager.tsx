@@ -108,7 +108,9 @@ export default function AgencyPerformanceManager({
   const [snapshotForm, setSnapshotForm] = useState({
     clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(),
     metricProfile: "leads", primaryResultValue: "",
-    spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "", notes: ""
+    spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "",
+    followers: "", profileVisits: "", engagements: "", conversations: "", websiteLeads: "",
+    landingPageViews: "", videoViews: "", linkClicks: "", notes: ""
   });
   const [goalForm, setGoalForm] = useState({
     clientId: "", name: "", metricKey: "leads", target: "", periodStart: monthStart(), periodEnd: localDate(), notes: ""
@@ -146,7 +148,7 @@ export default function AgencyPerformanceManager({
     if (snapshotForm.periodStart > snapshotForm.periodEnd) {
       setError("A data inicial não pode ser posterior à data final."); return;
     }
-    const numericFields = ["spend", "impressions", "reach", "clicks", "leads", "conversions", "revenue", "primaryResultValue"] as const;
+    const numericFields = ["spend", "impressions", "reach", "clicks", "leads", "conversions", "revenue", "primaryResultValue", "followers", "profileVisits", "engagements", "conversations", "websiteLeads", "landingPageViews", "videoViews", "linkClicks"] as const;
     for (const key of numericFields) {
       const raw = snapshotForm[key].trim();
       const value = raw === "" ? 0 : Number(raw);
@@ -173,7 +175,17 @@ export default function AgencyPerformanceManager({
         other: { type: "clicks", column: "clicks" }
       };
       const primary = primaryFieldByProfile[snapshotForm.metricProfile] || primaryFieldByProfile.other;
-      const metricValues: Record<string, number> = { [primary.column]: primaryResultValue };
+      const metricValues: Record<string, number> = {
+        instagram_profile_follows: Number(snapshotForm.followers || 0),
+        instagram_profile_visits: Number(snapshotForm.profileVisits || 0),
+        post_engagements: Number(snapshotForm.engagements || 0),
+        messaging_conversations: Number(snapshotForm.conversations || 0),
+        website_leads: Number(snapshotForm.websiteLeads || 0),
+        landing_page_views: Number(snapshotForm.landingPageViews || 0),
+        video_views: Number(snapshotForm.videoViews || 0),
+        link_clicks: Number(snapshotForm.linkClicks || 0),
+        [primary.column]: primaryResultValue
+      };
       const { data: created, error: insertError } = await supabase.from("axon_client_performance_snapshots").insert({
         agency_id: agencyId, client_id: snapshotForm.clientId, campaign_id: snapshotForm.campaignId || null,
         source: snapshotForm.source, period_start: snapshotForm.periodStart, period_end: snapshotForm.periodEnd,
@@ -197,7 +209,12 @@ export default function AgencyPerformanceManager({
       if (created?.id) await dispatchAxonClientNotification(supabase, "report_published", created.id);
       setNotice("Resultados registrados e disponíveis no portal da empresa.");
       setSnapshotOpen(false);
-      setSnapshotForm({ clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(), metricProfile: "leads", primaryResultValue: "", spend: "", impressions: "", reach: "", clicks: "", leads: "", conversions: "", revenue: "", notes: "" });
+      setSnapshotForm({
+        clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(),
+        metricProfile: "leads", primaryResultValue: "", spend: "", impressions: "", reach: "", clicks: "",
+        leads: "", conversions: "", revenue: "", followers: "", profileVisits: "", engagements: "",
+        conversations: "", websiteLeads: "", landingPageViews: "", videoViews: "", linkClicks: "", notes: ""
+      });
       await loadData();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível registrar os resultados.");
@@ -297,6 +314,20 @@ export default function AgencyPerformanceManager({
               <label>Impressões<input type="number" min="0" step="1" value={snapshotForm.impressions} onChange={(event) => setSnapshotForm({ ...snapshotForm, impressions: event.target.value })} placeholder="0"/></label>
               <label>Alcance<input type="number" min="0" step="1" value={snapshotForm.reach} onChange={(event) => setSnapshotForm({ ...snapshotForm, reach: event.target.value })} placeholder="0"/></label>
               <label>Receita atribuída (R$)<input type="number" min="0" step="0.01" value={snapshotForm.revenue} onChange={(event) => setSnapshotForm({ ...snapshotForm, revenue: event.target.value })} placeholder="Opcional"/></label>
+              <details className="pm-optional-metrics">
+                <summary>Adicionar outros indicadores (opcional)</summary>
+                <p>Use estes campos quando o relatório da plataforma também trouxer resultados além do objetivo principal.</p>
+                <div className="pm-form-grid">
+                  {snapshotForm.metricProfile !== "followers" && <label>Novos seguidores<input type="number" min="0" step="1" value={snapshotForm.followers} onChange={(event) => setSnapshotForm({ ...snapshotForm, followers: event.target.value })} placeholder="0"/></label>}
+                  <label>Visitas ao perfil<input type="number" min="0" step="1" value={snapshotForm.profileVisits} onChange={(event) => setSnapshotForm({ ...snapshotForm, profileVisits: event.target.value })} placeholder="0"/></label>
+                  {snapshotForm.metricProfile !== "engagement" && <label>Engajamentos<input type="number" min="0" step="1" value={snapshotForm.engagements} onChange={(event) => setSnapshotForm({ ...snapshotForm, engagements: event.target.value })} placeholder="0"/></label>}
+                  {snapshotForm.metricProfile !== "messages" && <label>Conversas iniciadas<input type="number" min="0" step="1" value={snapshotForm.conversations} onChange={(event) => setSnapshotForm({ ...snapshotForm, conversations: event.target.value })} placeholder="0"/></label>}
+                  {snapshotForm.metricProfile !== "leads" && <label>Leads do site/formulário<input type="number" min="0" step="1" value={snapshotForm.websiteLeads} onChange={(event) => setSnapshotForm({ ...snapshotForm, websiteLeads: event.target.value })} placeholder="0"/></label>}
+                  <label>Visualizações da página<input type="number" min="0" step="1" value={snapshotForm.landingPageViews} onChange={(event) => setSnapshotForm({ ...snapshotForm, landingPageViews: event.target.value })} placeholder="0"/></label>
+                  {snapshotForm.metricProfile !== "video" && <label>Visualizações de vídeo<input type="number" min="0" step="1" value={snapshotForm.videoViews} onChange={(event) => setSnapshotForm({ ...snapshotForm, videoViews: event.target.value })} placeholder="0"/></label>}
+                  {snapshotForm.metricProfile !== "traffic" && <label>Cliques no link<input type="number" min="0" step="1" value={snapshotForm.linkClicks} onChange={(event) => setSnapshotForm({ ...snapshotForm, linkClicks: event.target.value })} placeholder="0"/></label>}
+                </div>
+              </details>
               <label className="wide">Observações<textarea rows={2} maxLength={1000} value={snapshotForm.notes} onChange={(event) => setSnapshotForm({ ...snapshotForm, notes: event.target.value })} placeholder="Contexto, fonte ou observações sobre o período"/></label>
             </div>
             <div className="pm-modal-actions"><button type="button" className="pm-secondary" onClick={() => setSnapshotOpen(false)}>Cancelar</button><button className="pm-primary" disabled={saving}>{saving ? "Salvando…" : "Publicar resultados"}</button></div>
@@ -325,6 +356,13 @@ export default function AgencyPerformanceManager({
 
       <style jsx>{`
         .axon-performance-manager{display:grid;gap:18px;color:#F8F5EF}
+        .pm-period-meta{display:flex;gap:8px;flex-wrap:wrap;color:#9D8E82;font-size:10px}
+        .pm-period-meta span{padding:7px 10px;border:1px solid #3D3026;border-radius:8px;background:#18120E}
+        .pm-optional-metrics{grid-column:1/-1;border:1px solid #49382B;border-radius:10px;background:#18120E;padding:11px}
+        .pm-optional-metrics summary{cursor:pointer;color:#F4B27B;font-size:11px;font-weight:750}
+        .pm-optional-metrics>p{margin:7px 0 10px;color:#988A7F;font-size:10px;line-height:1.5}
+        .pm-optional-metrics .pm-form-grid{margin:0}
+
         .performance-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
         .pm-eyebrow{font-size:9px;letter-spacing:1.5px;font-weight:800;color:#FF9B55}
         .performance-toolbar h2{font-size:23px;font-weight:800;letter-spacing:-.6px;margin:7px 0}
