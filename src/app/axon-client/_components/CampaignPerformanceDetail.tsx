@@ -77,35 +77,44 @@ function createMetrics(metrics: ReturnType<typeof calculateCampaignMetrics>, pro
   const cpm: Metric = { key: "cpm", label: "CPM", value: metrics.cpm, detail: "Investimento por mil impressões.", format: "money" };
   const cost: Metric = { key: "cost", label: profile === "awareness" ? "CPM" : "Custo por resultado", value: metrics.costPerResult, detail: profile === "awareness" ? "Custo por mil impressões." : "Investimento dividido pelo resultado principal.", format: "money" };
   const primary: Metric = { key: "primary", label: metrics.primary.label, value: metrics.primary.value, detail: "Resultado principal definido pelo objetivo e configuração da campanha.", format: "number" };
+  const withDeliveryMetrics = (objectiveMetrics: Metric[]): Metric[] => {
+    const delivery: Metric[] = [
+      impressions, clicks, ctr, cpc, cpm,
+      { key: "reachDaily", label: "Maior alcance diário", value: metrics.reachMaxDaily, detail: "Maior alcance diário registrado; não soma pessoas únicas entre dias.", format: "number" }
+    ];
+    const unique = new Map<string, Metric>();
+    [...objectiveMetrics, ...delivery].forEach((metric) => unique.set(metric.key, metric));
+    return Array.from(unique.values());
+  };
 
   switch (profile) {
-    case "messages": return [{ ...primary, key: "messages" }, { ...cost, key: "costPerMessage", label: "Custo por conversa" }, spend, clicks, ctr];
-    case "followers": return [
+    case "messages": return withDeliveryMetrics([{ ...primary, key: "messages" }, { ...cost, key: "costPerMessage", label: "Custo por conversa" }, spend, clicks, ctr]);
+    case "followers": return withDeliveryMetrics([
       { ...primary, key: "followers" },
       { key: "profileVisits", label: "Visitas ao perfil", value: metrics.profileVisits, detail: "Visitas registradas; não equivalem a novos seguidores.", format: "number" },
-      spend, { ...cost, key: "costPerFollower", label: "Custo por seguidor" }, impressions
-    ];
-    case "engagement": return [{ ...primary, key: "engagements" }, { ...cost, key: "costPerEngagement", label: "Custo por engajamento" }, spend, impressions, ctr];
-    case "leads": return [{ ...primary, key: "leads" }, { ...cost, key: "costPerLead", label: "Custo por lead" }, spend, clicks, ctr];
-    case "sales": return [
+      spend, { ...cost, key: "costPerFollower", label: "Custo por seguidor" }
+    ]);
+    case "engagement": return withDeliveryMetrics([{ ...primary, key: "engagements" }, { ...cost, key: "costPerEngagement", label: "Custo por engajamento" }, spend]);
+    case "leads": return withDeliveryMetrics([{ ...primary, key: "leads" }, { ...cost, key: "costPerLead", label: "Custo por lead" }, spend]);
+    case "sales": return withDeliveryMetrics([
       { ...primary, key: "purchases" },
       { key: "revenue", label: "Receita atribuída", value: metrics.revenue, detail: "Valor de compra atribuído pelo provedor; requer rastreamento de compra.", format: "money" },
       { key: "roas", label: "ROAS", value: metrics.roas, detail: "Receita atribuída dividida pelo investimento.", format: "ratio" },
       { key: "averageOrderValue", label: "Ticket médio atribuído", value: metrics.averageOrderValue, detail: "Receita atribuída dividida pelas compras atribuídas.", format: "money" },
       spend
-    ];
-    case "traffic": return [
+    ]);
+    case "traffic": return withDeliveryMetrics([
       { ...primary, key: "trafficResult" },
       { key: "landingViews", label: "Visualizações da página", value: metrics.landingPageViews, detail: "Visualizações da página de destino quando disponíveis.", format: "number" },
-      spend, cpc, ctr
-    ];
-    case "awareness": return [{ ...primary, key: "reach" }, impressions, cpm, spend];
-    case "video": return [
+      spend
+    ]);
+    case "awareness": return withDeliveryMetrics([{ ...primary, key: "reach" }, cpm, spend]);
+    case "video": return withDeliveryMetrics([
       { ...primary, key: "videoResult" },
       { key: "videoViews", label: "Visualizações de vídeo", value: metrics.videoViews, detail: "Visualizações informadas pelo provedor.", format: "number" },
-      spend, cpm
-    ];
-    default: return [primary, spend, impressions, clicks, ctr, cpc];
+      spend
+    ]);
+    default: return withDeliveryMetrics([primary, spend]);
   }
 }
 const defaults: Record<MetricProfile, string[]> = {
