@@ -1,205 +1,296 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  calculateCampaignMetrics, profileLabel, resolveMetricProfile, sourceLabel,
+  type CampaignSnapshot, type MetricProfile
+} from "@/lib/axon-campaign-intelligence";
 
 type Campaign = {
   id: string; name: string; channel?: string | null; objective?: string | null;
   metric_profile?: string | null; metric_profile_override?: string | null;
   optimization_goal?: string | null; status?: string; budget?: number | null;
-  start_date?: string | null; end_date?: string | null;
 };
-type Snapshot = {
-  id: string; source: string; period_start: string; period_end: string;
-  spend: number; impressions: number; reach: number; clicks: number; leads: number;
-  conversions: number; conversion_value: number | null; metric_profile?: string | null;
-  primary_result_type?: string | null; primary_result_value?: number | null;
-  cost_per_result?: number | null; instagram_profile_follows?: number | null;
-  instagram_profile_visits?: number | null; post_engagements?: number | null;
-  messaging_conversations?: number | null; website_leads?: number | null;
-  landing_page_views?: number | null; video_views?: number | null;
-  link_clicks?: number | null; frequency?: number | null;
-};
-type Metric = { key: string; label: string; value: string; detail: string };
-function money(value: number | null) {
-  return value == null || !Number.isFinite(value) ? "—" : value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 2 });
+type Snapshot = CampaignSnapshot;
+type Metric = { key: string; label: string; value: number | null; detail: string; format: "number" | "money" | "percent" | "ratio" };
+type Period = "7" | "30" | "90" | "current_month" | "previous_month";
+type DateRange = { start: string; end: string; previousStart: string; previousEnd: string };
+
+function localDate(date: Date): string {
+  return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
 }
-function num(value: number | null) {
-  return value == null || !Number.isFinite(value) ? "—" : value.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+function getDateRange(period: Period): DateRange {
+  const today = new Date();
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let start: Date, previousStart: Date, previousEnd: Date;
+  if (period === "current_month") {
+    start = new Date(end.getFullYear(), end.getMonth(), 1);
+    previousEnd = new Date(start); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd.getFullYear(), previousEnd.getMonth(), 1);
+  } else if (period === "previous_month") {
+    end.setDate(0);
+    start = new Date(end.getFullYear(), end.getMonth(), 1);
+    previousEnd = new Date(start); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd.getFullYear(), previousEnd.getMonth(), 1);
+  } else {
+    const days = Number(period);
+    start = new Date(end); start.setDate(start.getDate() - days + 1);
+    previousEnd = new Date(start); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd); previousStart.setDate(previousStart.getDate() - days + 1);
+  }
+  return { start: localDate(start), end: localDate(end), previousStart: localDate(previousStart), previousEnd: localDate(previousEnd) };
 }
-function day(value: string) {
+function formatNumber(value: number | null): string {
+  return value == null || !Number.isFinite(value) ? "—" : value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+}
+function formatMoney(value: number | null, currency: string | null, mixed: boolean): string {
+  if (mixed) return "Moedas diferentes";
+  if (value == null || !Number.isFinite(value)) return "—";
+  try { return value.toLocaleString("pt-BR", { style: "currency", currency: currency || "BRL", maximumFractionDigits: 2 }); }
+  catch { return value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " " + (currency || ""); }
+}
+function formatMetric(metric: Metric, currency: string | null, mixed: boolean, revenueIncomplete: boolean): string {
+  if (metric.key === "revenue" && revenueIncomplete) return "Dados incompletos";
+  if (metric.format === "money") return formatMoney(metric.value, currency, mixed);
+  if (metric.format === "percent") return metric.value == null ? "—" : metric.value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
+  if (metric.format === "ratio") return metric.value == null ? "—" : metric.value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x";
+  return formatNumber(metric.value);
+}
+function dateLabel(value: string): string {
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" }).format(new Date(value + "T12:00:00"));
 }
-function inferredProfile(campaign: Campaign, rows: Snapshot[]) {
-  if (campaign.metric_profile_override) return campaign.metric_profile_override;
-  const saved = rows.find((row) => row.metric_profile && row.metric_profile !== "other")?.metric_profile;
-  if (saved) return saved;
-  if (campaign.metric_profile && campaign.metric_profile !== "other") return campaign.metric_profile;
-  const value = String(campaign.objective || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-  if (/(MENSAG|CONVERSA|WHATSAPP)/.test(value)) return "messages";
-  if (/(SEGUIDOR|FOLLOWER|VISITA.*PERFIL|PROFILE.*VISIT)/.test(value)) return "followers";
-  if (/(ENGAJ|POST.*ENGAGEMENT)/.test(value)) return "engagement";
-  if (/(LEAD|CADASTRO|FORMULARIO)/.test(value)) return "leads";
-  if (/(VENDA|COMPRA|PURCHASE|SALES)/.test(value)) return "sales";
-  if (/(TRAFEGO|TRAFFIC|CLIQUE.*LINK)/.test(value)) return "traffic";
-  if (/(RECONHEC|AWARENESS|ALCANCE|REACH)/.test(value)) return "awareness";
-  if (/(VIDEO|THRUPLAY)/.test(value)) return "video";
-  return "other";
+function periodLabel(period: Period): string {
+  return ({ "7": "Últimos 7 dias", "30": "Últimos 30 dias", "90": "Últimos 90 dias", current_month: "Este mês", previous_month: "Mês passado" } as Record<Period, string>)[period];
 }
-function primary(profile: string, rows: Snapshot[]) {
-  const sum = (key: keyof Snapshot) => rows.reduce((total, row) => total + Number(row[key] || 0), 0);
-  if (profile === "followers") return { label: "Novos seguidores", value: sum("instagram_profile_follows") };
-  if (profile === "engagement") return { label: "Interações em publicações", value: sum("post_engagements") };
-  if (profile === "messages") return { label: "Mensagens iniciadas", value: sum("messaging_conversations") };
-  if (profile === "leads") return { label: "Leads gerados", value: sum("website_leads") || sum("leads") };
-  if (profile === "sales") return { label: "Compras", value: sum("conversions") };
-  if (profile === "traffic") {
-    const views = sum("landing_page_views");
-    return views > 0 ? { label: "Visualizações da página", value: views } : { label: "Cliques no link", value: sum("link_clicks") || sum("clicks") };
-  }
-  if (profile === "awareness") return { label: "Alcance máximo diário", value: rows.reduce((max, row) => Math.max(max, Number(row.reach || 0)), 0) };
-  if (profile === "video") {
-    const plays = rows.reduce((total, row) => total + (row.primary_result_type === "thruplays" ? Number(row.primary_result_value || 0) : 0), 0);
-    return plays > 0 ? { label: "ThruPlays", value: plays } : { label: "Visualizações de vídeo", value: sum("video_views") };
-  }
-  return { label: "Cliques", value: sum("clicks") };
+function sourceLatest(rows: Snapshot[], source: string): string {
+  return rows.filter((row) => row.source === source).reduce((latest, row) => row.created_at && row.created_at > latest ? row.created_at : latest, "");
 }
-const profileNames: Record<string, string> = {
-  followers: "Crescimento de seguidores", engagement: "Engajamento", messages: "Mensagens",
-  leads: "Geração de leads", traffic: "Tráfego", sales: "Vendas", awareness: "Reconhecimento",
-  video: "Visualizações de vídeo", other: "Objetivo geral"
-};
-const defaultMetrics: Record<string, string[]> = {
-  messages: ["messages", "costPerMessage", "conversions", "spend"],
-  followers: ["followers", "engagements", "clicks", "spend"],
-  engagement: ["engagements", "followers", "clicks", "spend"],
+function deltaPercent(current: number, previous: number): number | null {
+  return previous > 0 ? ((current - previous) / previous) * 100 : null;
+}
+function createMetrics(metrics: ReturnType<typeof calculateCampaignMetrics>, profile: MetricProfile): Metric[] {
+  const spend: Metric = { key: "spend", label: "Investimento", value: metrics.spend, detail: "Soma do investimento da origem selecionada.", format: "money" };
+  const impressions: Metric = { key: "impressions", label: "Impressões", value: metrics.impressions, detail: "Exibições registradas pela plataforma.", format: "number" };
+  const clicks: Metric = { key: "clicks", label: "Cliques", value: metrics.clicks, detail: "Cliques totais informados pela plataforma.", format: "number" };
+  const ctr: Metric = { key: "ctr", label: "CTR", value: metrics.ctr, detail: "Cliques divididos pelas impressões.", format: "percent" };
+  const cpc: Metric = { key: "cpc", label: "CPC", value: metrics.cpc, detail: "Investimento dividido pelos cliques.", format: "money" };
+  const cpm: Metric = { key: "cpm", label: "CPM", value: metrics.cpm, detail: "Investimento por mil impressões.", format: "money" };
+  const cost: Metric = { key: "cost", label: profile === "awareness" ? "CPM" : "Custo por resultado", value: metrics.costPerResult, detail: profile === "awareness" ? "Custo por mil impressões." : "Investimento dividido pelo resultado principal.", format: "money" };
+  const primary: Metric = { key: "primary", label: metrics.primary.label, value: metrics.primary.value, detail: "Resultado principal definido pelo objetivo e configuração da campanha.", format: "number" };
+
+  switch (profile) {
+    case "messages": return [{ ...primary, key: "messages" }, { ...cost, key: "costPerMessage", label: "Custo por conversa" }, spend, clicks, ctr];
+    case "followers": return [
+      { ...primary, key: "followers" },
+      { key: "profileVisits", label: "Visitas ao perfil", value: metrics.profileVisits, detail: "Visitas registradas; não equivalem a novos seguidores.", format: "number" },
+      spend, { ...cost, key: "costPerFollower", label: "Custo por seguidor" }, impressions
+    ];
+    case "engagement": return [{ ...primary, key: "engagements" }, { ...cost, key: "costPerEngagement", label: "Custo por engajamento" }, spend, impressions, ctr];
+    case "leads": return [{ ...primary, key: "leads" }, { ...cost, key: "costPerLead", label: "Custo por lead" }, spend, clicks, ctr];
+    case "sales": return [
+      { ...primary, key: "purchases" },
+      { key: "revenue", label: "Receita atribuída", value: metrics.revenue, detail: "Valor de compra atribuído pelo provedor; requer rastreamento de compra.", format: "money" },
+      { key: "roas", label: "ROAS", value: metrics.roas, detail: "Receita atribuída dividida pelo investimento.", format: "ratio" },
+      { key: "averageOrderValue", label: "Ticket médio atribuído", value: metrics.averageOrderValue, detail: "Receita atribuída dividida pelas compras atribuídas.", format: "money" },
+      spend
+    ];
+    case "traffic": return [
+      { ...primary, key: "trafficResult" },
+      { key: "landingViews", label: "Visualizações da página", value: metrics.landingPageViews, detail: "Visualizações da página de destino quando disponíveis.", format: "number" },
+      spend, cpc, ctr
+    ];
+    case "awareness": return [{ ...primary, key: "reach" }, impressions, cpm, spend];
+    case "video": return [
+      { ...primary, key: "videoResult" },
+      { key: "videoViews", label: "Visualizações de vídeo", value: metrics.videoViews, detail: "Visualizações informadas pelo provedor.", format: "number" },
+      spend, cpm
+    ];
+    default: return [primary, spend, impressions, clicks, ctr, cpc];
+  }
+}
+const defaults: Record<MetricProfile, string[]> = {
+  messages: ["messages", "costPerMessage", "spend", "clicks"],
+  followers: ["followers", "profileVisits", "spend", "costPerFollower"],
+  engagement: ["engagements", "costPerEngagement", "spend", "impressions"],
   leads: ["leads", "costPerLead", "spend", "clicks"],
   sales: ["purchases", "revenue", "roas", "spend"],
-  traffic: ["linkClicks", "landingViews", "cpc", "spend"],
+  traffic: ["trafficResult", "landingViews", "spend", "cpc"],
   awareness: ["reach", "impressions", "cpm", "spend"],
-  video: ["videoViews", "thruplays", "spend", "cpm"],
+  video: ["videoResult", "videoViews", "spend", "cpm"],
   other: ["primary", "spend", "impressions", "clicks"]
 };
-const metricLabels: Record<string, string> = {
-  messages: "Mensagens iniciadas", costPerMessage: "Custo por mensagem",
-  conversions: "Conversões atribuídas", spend: "Investimento",
-  followers: "Novos seguidores", engagements: "Interações em publicações",
-  clicks: "Cliques", leads: "Leads gerados", costPerLead: "Custo por lead",
-  purchases: "Compras", revenue: "Receita atribuída", roas: "ROAS",
-  linkClicks: "Cliques no link", landingViews: "Visualizações da página",
-  cpc: "Custo por clique", reach: "Alcance", impressions: "Impressões",
-  cpm: "CPM", videoViews: "Visualizações de vídeo", thruplays: "ThruPlays",
-  primary: "Resultado principal", profileVisits: "Visitas ao perfil", ctr: "CTR"
-};
 
-export default function CampaignPerformanceDetail({
-  campaign, snapshots, mode = "client"
-}: {
+export default function CampaignPerformanceDetail({ campaign, snapshots, mode = "client" }: {
   campaign: Campaign; snapshots: Snapshot[]; mode?: "agency" | "client";
 }) {
-  const rows = useMemo(() => [...snapshots].sort((a, b) => a.period_start.localeCompare(b.period_start)), [snapshots]);
-  const profile = inferredProfile(campaign, rows);
-  const result = primary(profile, rows);
-  const spend = rows.reduce((sum, row) => sum + Number(row.spend || 0), 0);
-  const impressions = rows.reduce((sum, row) => sum + Number(row.impressions || 0), 0);
-  const clicks = rows.reduce((sum, row) => sum + Number(row.clicks || 0), 0);
-  const reach = rows.reduce((max, row) => Math.max(max, Number(row.reach || 0)), 0);
-  const revenue = rows.reduce((sum, row) => sum + Number(row.conversion_value || 0), 0);
-  const followers = rows.reduce((sum, row) => sum + Number(row.instagram_profile_follows || 0), 0);
-  const engagements = rows.reduce((sum, row) => sum + Number(row.post_engagements || 0), 0);
-  const messages = rows.reduce((sum, row) => sum + Number(row.messaging_conversations || 0), 0);
-  const leads = rows.reduce((sum, row) => sum + Number(row.website_leads || row.leads || 0), 0);
-  const purchases = rows.reduce((sum, row) => sum + Number(row.conversions || 0), 0);
-  const linkClicks = rows.reduce((sum, row) => sum + Number(row.link_clicks || 0), 0) || clicks;
-  const landingViews = rows.reduce((sum, row) => sum + Number(row.landing_page_views || 0), 0);
-  const videoViews = rows.reduce((sum, row) => sum + Number(row.video_views || 0), 0);
-  const thruplays = rows.reduce((sum, row) => sum + (row.primary_result_type === "thruplays" ? Number(row.primary_result_value || 0) : 0), 0);
-  const profileVisits = rows.reduce((sum, row) => sum + Number(row.instagram_profile_visits || 0), 0);
-  const ctr = impressions > 0 ? clicks / impressions * 100 : null;
-  const cpc = clicks > 0 ? spend / clicks : null;
-  const cpm = impressions > 0 ? spend / impressions * 1000 : null;
-  const costPerMessage = messages > 0 ? spend / messages : null;
-  const costPerLead = leads > 0 ? spend / leads : null;
-  const roas = spend > 0 && revenue > 0 ? revenue / spend : null;
-  const trend = rows.slice(-14);
-  const maxSpend = Math.max(1, ...trend.map((row) => Number(row.spend || 0)));
-  const allMetrics: Metric[] = [
-    { key: "messages", label: metricLabels.messages, value: num(messages), detail: "Conversas iniciadas atribuídas à campanha" },
-    { key: "costPerMessage", label: metricLabels.costPerMessage, value: money(costPerMessage), detail: "Investimento dividido pelas mensagens iniciadas" },
-    { key: "conversions", label: metricLabels.conversions, value: num(rows.reduce((sum, row) => sum + Number(row.conversions || 0), 0)), detail: "Conversões atribuídas pela plataforma" },
-    { key: "spend", label: metricLabels.spend, value: money(spend), detail: "Investimento total no período" },
-    { key: "followers", label: metricLabels.followers, value: num(followers), detail: "Novos seguidores atribuídos à campanha" },
-    { key: "engagements", label: metricLabels.engagements, value: num(engagements), detail: "Interações registradas, incluindo curtidas e reações quando fornecidas pela plataforma" },
-    { key: "clicks", label: metricLabels.clicks, value: num(clicks), detail: "Cliques registrados nos anúncios" },
-    { key: "leads", label: metricLabels.leads, value: num(leads), detail: "Cadastros e leads atribuídos à campanha" },
-    { key: "costPerLead", label: metricLabels.costPerLead, value: money(costPerLead), detail: "Investimento dividido pelos leads gerados" },
-    { key: "purchases", label: metricLabels.purchases, value: num(purchases), detail: "Compras/conversões atribuídas" },
-    { key: "revenue", label: metricLabels.revenue, value: money(revenue), detail: "Valor de conversão informado pela plataforma" },
-    { key: "roas", label: metricLabels.roas, value: roas == null ? "—" : roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "x", detail: "Receita atribuída dividida pelo investimento" },
-    { key: "linkClicks", label: metricLabels.linkClicks, value: num(linkClicks), detail: "Cliques em links dos anúncios" },
-    { key: "landingViews", label: metricLabels.landingViews, value: num(landingViews), detail: "Visualizações de página de destino" },
-    { key: "cpc", label: metricLabels.cpc, value: money(cpc), detail: "Investimento dividido pelos cliques" },
-    { key: "reach", label: metricLabels.reach, value: num(reach), detail: "Maior alcance diário registrado; não soma pessoas únicas entre dias" },
-    { key: "impressions", label: metricLabels.impressions, value: num(impressions), detail: "Exibições dos anúncios" },
-    { key: "cpm", label: metricLabels.cpm, value: money(cpm), detail: "Custo por mil impressões" },
-    { key: "videoViews", label: metricLabels.videoViews, value: num(videoViews), detail: "Visualizações de vídeo registradas" },
-    { key: "thruplays", label: metricLabels.thruplays, value: num(thruplays), detail: "Reproduções qualificadas (ThruPlays)" },
-    { key: "profileVisits", label: metricLabels.profileVisits, value: num(profileVisits), detail: "Visitas ao perfil do Instagram" },
-    { key: "ctr", label: metricLabels.ctr, value: ctr == null ? "—" : ctr.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%", detail: "Cliques divididos pelas impressões" },
-    { key: "primary", label: result.label, value: num(result.value), detail: "Resultado principal conforme o objetivo da campanha" }
-  ];
-  const [selectedKeys, setSelectedKeys] = useState<string[]>(defaultMetrics[profile] || defaultMetrics.other);
+  const [period, setPeriod] = useState<Period>("30");
+  const [compare, setCompare] = useState(true);
+  const [sourceFilter, setSourceFilter] = useState("auto");
+  const [selectedKeys, setSelectedKeys] = useState<string[]>(defaults.other);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+
+  const sources = useMemo(
+    () => Array.from(new Set(snapshots.map((row) => row.source).filter(Boolean))),
+    [snapshots]
+  );
+  const preferredSource = useMemo(() => [...sources].sort(
+    (a, b) => sourceLatest(snapshots, b).localeCompare(sourceLatest(snapshots, a))
+  )[0] || "", [snapshots, sources]);
+  const selectedSource = sourceFilter === "auto" || !sources.includes(sourceFilter) ? preferredSource : sourceFilter;
+  const sourceRows = useMemo(
+    () => snapshots.filter((row) => !selectedSource || row.source === selectedSource),
+    [snapshots, selectedSource]
+  );
+
+  const range = getDateRange(period);
+  const rows = useMemo(() => sourceRows.filter((row) =>
+    row.period_start >= range.start && row.period_end <= range.end
+  ).sort((a, b) => a.period_start.localeCompare(b.period_start)), [sourceRows, range.start, range.end]);
+  const previousRows = useMemo(() => sourceRows.filter((row) =>
+    row.period_start >= range.previousStart && row.period_end <= range.previousEnd
+  ), [sourceRows, range.previousStart, range.previousEnd]);
+  const partialRows = sourceRows.filter((row) =>
+    row.period_start <= range.end && row.period_end >= range.start &&
+    !(row.period_start >= range.start && row.period_end <= range.end)
+  );
+
+  const profile = resolveMetricProfile(campaign, sourceRows);
+  const current = calculateCampaignMetrics(rows, profile);
+  const previous = calculateCampaignMetrics(previousRows, profile);
+  const allMetrics = createMetrics(current, profile);
+
   useEffect(() => {
     setPreferencesLoaded(false);
     try {
-      const saved = window.localStorage.getItem("axon-campaign-metrics:" + campaign.id);
+      const saved = window.localStorage.getItem("axon-campaign-metrics:" + campaign.id + ":" + profile);
       const parsed = saved ? JSON.parse(saved) : null;
-      const allowed = new Set(allMetrics.map((metric) => metric.key));
-      setSelectedKeys(Array.isArray(parsed) ? parsed.filter((key: unknown) => typeof key === "string" && allowed.has(key)) : (defaultMetrics[profile] || defaultMetrics.other));
-    } catch {
-      setSelectedKeys(defaultMetrics[profile] || defaultMetrics.other);
-    }
+      const allowed = new Set(createMetrics(calculateCampaignMetrics([], profile), profile).map((metric) => metric.key));
+      setSelectedKeys(Array.isArray(parsed)
+        ? parsed.filter((key: unknown) => typeof key === "string" && allowed.has(key))
+        : defaults[profile]);
+    } catch { setSelectedKeys(defaults[profile]); }
     setPreferencesLoaded(true);
   }, [campaign.id, profile]);
+
   useEffect(() => {
-    if (preferencesLoaded) {
-      try { window.localStorage.setItem("axon-campaign-metrics:" + campaign.id, JSON.stringify(selectedKeys)); } catch {}
-    }
-  }, [campaign.id, selectedKeys, preferencesLoaded]);
-  const selectedMetrics = selectedKeys.map((key) => allMetrics.find((metric) => metric.key === key)).filter((metric): metric is Metric => Boolean(metric));
-  const toggleMetric = (key: string) => setSelectedKeys((current) => current.includes(key)
-    ? current.filter((item) => item !== key)
-    : [...current, key]);
+    if (!preferencesLoaded) return;
+    try {
+      window.localStorage.setItem("axon-campaign-metrics:" + campaign.id + ":" + profile, JSON.stringify(selectedKeys));
+    } catch {}
+  }, [campaign.id, profile, selectedKeys, preferencesLoaded]);
+
+  const selectedMetrics = selectedKeys
+    .map((key) => allMetrics.find((metric) => metric.key === key))
+    .filter((metric): metric is Metric => Boolean(metric));
+  const toggleMetric = (key: string) => setSelectedKeys((current) =>
+    current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
+  );
+  const primaryDelta = deltaPercent(current.primary.value, previous.primary.value);
+  const trendMap = new Map<string, number>();
+  rows.forEach((row) => trendMap.set(row.period_start, (trendMap.get(row.period_start) || 0) + Number(row.spend || 0)));
+  const trend = Array.from(trendMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
+  const maxSpend = Math.max(1, ...trend.map((item) => item[1]));
+  const latestAt = current.latestAt
+    ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(current.latestAt))
+    : null;
+
   const insight = !rows.length
-    ? "Ainda não há registros de performance para esta campanha neste período."
-    : spend > 0 && result.value === 0
-      ? "Há investimento registrado, mas nenhum resultado principal atribuído no período."
-      : "Os indicadores abaixo refletem os dados registrados e sincronizados para esta campanha.";
+    ? "Não há registros completos dentro do período. Registros que atravessam o início ou o fim da janela não são rateados artificialmente."
+    : current.spend != null && current.primary.value === 0
+      ? "Há investimento registrado, mas nenhum resultado principal foi atribuído nos dados recebidos. Isso não prova ausência de vendas ou contatos fora do rastreamento da plataforma."
+      : current.primary.value > 0
+        ? current.spend == null
+          ? formatNumber(current.primary.value) + " " + current.primary.label.toLocaleLowerCase("pt-BR") + " registrados. O investimento não pode ser consolidado porque há moedas diferentes."
+          : formatNumber(current.primary.value) + " " + current.primary.label.toLocaleLowerCase("pt-BR") + " registrados, com " + formatMoney(current.spend, current.currency, current.mixedCurrencies) + " de investimento. O custo usa somente a origem selecionada."
+        : "Os indicadores abaixo refletem os registros retornados pela origem selecionada.";
+
   return (
     <section className={"cp-campaign-detail " + mode}>
       <div className="cp-campaign-detail-head">
-        <div><span className="cp-eyebrow">DESEMPENHO INDIVIDUAL</span><h3>{campaign.name}</h3><p>{profileNames[profile] || "Objetivo geral"} · {campaign.channel || "Canal não informado"}</p></div>
-        <span className={"cp-status " + (campaign.status || "active")}>{campaign.status === "active" ? "Em andamento" : campaign.status === "paused" ? "Pausada" : campaign.status === "completed" ? "Concluída" : campaign.status === "cancelled" ? "Encerrada" : "Em planejamento"}</span>
+        <div><span className="cp-eyebrow">INTELIGÊNCIA DE CAMPANHA</span><h3>{campaign.name}</h3><p>{profileLabel(profile)} · {campaign.channel || "Canal não informado"}</p></div>
+        <span className={"cp-status " + (campaign.status || "active")}>
+          {campaign.status === "active" ? "Em andamento" : campaign.status === "paused" ? "Pausada" : campaign.status === "completed" ? "Concluída" : campaign.status === "cancelled" ? "Encerrada" : "Em planejamento"}
+        </span>
       </div>
-      <div className="cp-campaign-detail-meta"><span>Objetivo: <b>{campaign.objective || "Não informado"}</b></span><span>Otimização: <b>{campaign.optimization_goal?.replace(/_/g, " ") || "Não informada"}</b></span><span>Orçamento: <b>{campaign.budget == null ? "—" : money(campaign.budget)}</b></span></div>
+      <div className="cp-campaign-detail-meta">
+        <span>Objetivo: <b>{campaign.objective || "Não informado"}</b></span>
+        <span>Otimização: <b>{campaign.optimization_goal?.replace(/_/g, " ") || "Não informada"}</b></span>
+        <span>Orçamento cadastrado: <b>{campaign.budget == null ? "—" : formatMoney(Number(campaign.budget), current.currency || "BRL", current.mixedCurrencies)}</b></span>
+      </div>
+
+      <section className="cp-intelligence-toolbar">
+        <label>Período<select value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
+          <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option>
+          <option value="current_month">Este mês</option><option value="previous_month">Mês passado</option>
+        </select></label>
+        {sources.length > 1 && <label>Origem dos dados<select value={selectedSource} onChange={(event) => setSourceFilter(event.target.value)}>
+          {sources.map((source) => <option key={source} value={source}>{sourceLabel(source)}</option>)}
+        </select></label>}
+        <label className="cp-intelligence-compare"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} />Comparar com período anterior</label>
+        <span className="cp-intelligence-period">{dateLabel(range.start)} – {dateLabel(range.end)}</span>
+      </section>
+
+      {sources.length > 1 && <div className="cp-intelligence-note">As origens são exibidas separadamente para evitar somar atribuições que podem representar os mesmos resultados. Selecione uma origem por vez.</div>}
+      {current.mixedCurrencies && <div className="cp-intelligence-warning">Há moedas diferentes nesta origem e período. Valores financeiros e custos consolidados foram ocultados para evitar totais incorretos.</div>}
+      {current.revenueIncomplete && profile === "sales" && <div className="cp-intelligence-note">Receita/ROAS não aparecem porque pelo menos um registro não trouxe valor de compra. Verifique o rastreamento antes de comparar retorno financeiro.</div>}
+      {partialRows.length > 0 && <div className="cp-intelligence-note">{partialRows.length} registro(s) cobrem somente parte da janela e foram deixados de fora, sem rateio estimado.</div>}
+
       <section className="cp-metric-customizer">
-        <div><b>Métricas em destaque</b><p>Selecione os indicadores mais importantes para esta campanha. A escolha fica salva neste dispositivo.</p></div>
-        <details><summary>Personalizar métricas <span>({selectedMetrics.length} selecionadas)</span></summary>
-          <div className="cp-metric-options">{allMetrics.map((metric) => <label key={metric.key}><input type="checkbox" checked={selectedKeys.includes(metric.key)} onChange={() => toggleMetric(metric.key)} /><span>{metric.label}</span></label>)}</div>
-          <button type="button" className="cp-metric-reset" onClick={() => setSelectedKeys(defaultMetrics[profile] || defaultMetrics.other)}>Restaurar padrão do objetivo</button>
+        <div><b>Indicadores do objetivo</b><p>{profileLabel(profile)} · {selectedSource ? sourceLabel(selectedSource) : "Sem origem conectada"}</p></div>
+        <details><summary>Personalizar indicadores <span>({selectedMetrics.length} selecionados)</span></summary>
+          <div className="cp-metric-options">{allMetrics.map((metric) => <label key={metric.key}>
+            <input type="checkbox" checked={selectedKeys.includes(metric.key)} onChange={() => toggleMetric(metric.key)} /><span>{metric.label}</span>
+          </label>)}</div>
+          <button type="button" className="cp-metric-reset" onClick={() => setSelectedKeys(defaults[profile])}>Restaurar padrão do objetivo</button>
         </details>
       </section>
-      {selectedMetrics.length ? <div className="cp-campaign-detail-grid">{selectedMetrics.map((item) => <article key={item.key}><span>{item.label}</span><b>{item.value}</b><small>{item.detail}</small></article>)}</div> : <div className="cp-empty">Selecione ao menos uma métrica para exibir os indicadores em destaque.</div>}
+
+      {selectedMetrics.length ? <div className="cp-campaign-detail-grid">{selectedMetrics.map((metric) => {
+        const primaryKeys = ["primary", "messages", "followers", "engagements", "leads", "purchases", "trafficResult", "reach", "videoResult"];
+        const showDelta = compare && primaryKeys.includes(metric.key);
+        return <article key={metric.key}>
+          <span>{metric.label}</span><b>{formatMetric(metric, current.currency, current.mixedCurrencies, current.revenueIncomplete)}</b>
+          <small>{metric.detail}</small>
+          {showDelta && <em>{primaryDelta == null ? "Sem base comparável no período anterior" :
+            (primaryDelta > 0 ? "+" : "") + primaryDelta.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "% vs. período anterior"}</em>}
+        </article>;
+      })}</div> : <div className="cp-empty">Selecione pelo menos um indicador para visualizar os resultados.</div>}
+
       <div className="cp-campaign-detail-lower">
-        <section className="cp-campaign-detail-panel"><div className="cp-panel-heading"><div><h4>Evolução do investimento</h4><p>Últimos registros disponíveis</p></div></div>
-          {!trend.length ? <div className="cp-empty">Sem dados de investimento neste período.</div> : <div className="cp-campaign-trend">{trend.map((row) => <div key={row.id}><span title={money(Number(row.spend || 0))} style={{ height: Math.max(4, Number(row.spend || 0) / maxSpend * 100) + "%" }} /><small>{day(row.period_start)}</small></div>)}</div>}
+        <section className="cp-campaign-detail-panel">
+          <div className="cp-panel-heading"><div><h4>Evolução do investimento</h4><p>{periodLabel(period)} · {trend.length} ponto(s) registrados</p></div></div>
+          {!trend.length ? <div className="cp-empty">Sem dados de investimento neste período.</div> : <div className="cp-campaign-trend">
+            {trend.map(([date, value]) => <div key={date}>
+              <span title={formatMoney(value, current.currency, current.mixedCurrencies)} style={{ height: Math.max(4, value / maxSpend * 100) + "%" }} />
+              <small>{dateLabel(date)}</small>
+            </div>)}
+          </div>}
         </section>
-        <section className="cp-campaign-detail-panel"><div className="cp-panel-heading"><div><h4>Leitura da campanha</h4><p>Resumo objetivo dos dados</p></div></div><p className="cp-campaign-insight">{insight}</p><div className="cp-campaign-source-list">{Array.from(new Set(rows.map((row) => row.source))).map((source) => <span key={source}>{source === "meta_ads" ? "Meta Ads" : source === "google_ads" ? "Google Ads" : source === "manual" ? "Registro manual" : source}</span>)}</div></section>
+        <section className="cp-campaign-detail-panel">
+          <div className="cp-panel-heading"><div><h4>Leitura dos resultados</h4><p>Resumo descritivo, sem presumir conversões não rastreadas</p></div></div>
+          <p className="cp-campaign-insight">{insight}</p>
+          <div className="cp-campaign-source-list">{selectedSource ? <span>{sourceLabel(selectedSource)}</span> : <span>Sem dados</span>}</div>
+          <small className="cp-intelligence-freshness">{latestAt ? "Última atualização registrada: " + latestAt : "Ainda não há horário de atualização disponível."}</small>
+        </section>
       </div>
-      {mode === "agency" && <div className="cp-campaign-detail-note">Visão interna da Axon: use os indicadores para avaliar a entrega e decidir os próximos ajustes. A classificação de objetivo pode ser revisada na central de campanhas.</div>}
-      <div className="cp-campaign-history"><div className="cp-panel-heading"><div><h4>Histórico de resultados</h4><p>Registros por período, sem misturar objetivos diferentes</p></div><span>{rows.length} registros</span></div>
-        {!rows.length ? <div className="cp-empty">Os resultados aparecerão aqui após a primeira sincronização ou publicação manual.</div> : <div className="cp-campaign-history-scroll"><table><thead><tr><th>Período</th><th>Origem</th><th>Investimento</th><th>{result.label}</th><th>Impressões</th><th>Cliques</th></tr></thead><tbody>{[...rows].reverse().map((row) => <tr key={row.id}><td>{day(row.period_start)} – {day(row.period_end)}</td><td>{row.source === "meta_ads" ? "Meta Ads" : row.source === "google_ads" ? "Google Ads" : row.source === "manual" ? "Manual" : row.source}</td><td>{money(Number(row.spend || 0))}</td><td>{num(primary(profile, [row]).value)}</td><td>{num(Number(row.impressions || 0))}</td><td>{num(Number(row.clicks || 0))}</td></tr>)}</tbody></table></div>}
+
+      <div className="cp-campaign-history">
+        <div className="cp-panel-heading"><div><h4>Histórico de resultados</h4><p>{periodLabel(period)} · origem selecionada</p></div><span>{rows.length} registro(s)</span></div>
+        {!rows.length ? <div className="cp-empty">Os resultados aparecerão aqui após a primeira sincronização ou publicação manual.</div> :
+          <div className="cp-campaign-history-scroll"><table>
+            <thead><tr><th>Período</th><th>Origem</th><th>Investimento</th><th>{current.primary.label}</th><th>Impressões</th><th>Cliques</th></tr></thead>
+            <tbody>{[...rows].reverse().map((row) => {
+              const one = calculateCampaignMetrics([row], profile);
+              return <tr key={row.id}>
+                <td>{dateLabel(row.period_start)} – {dateLabel(row.period_end)}</td><td>{sourceLabel(row.source)}</td>
+                <td>{formatMoney(one.spend, one.currency, one.mixedCurrencies)}</td><td>{formatNumber(one.primary.value)}</td>
+                <td>{formatNumber(Number(row.impressions || 0))}</td><td>{formatNumber(Number(row.clicks || 0))}</td>
+              </tr>;
+            })}</tbody>
+          </table></div>}
       </div>
+      {mode === "agency" && <div className="cp-campaign-detail-note">Visão interna Axon. O perfil vem da configuração da campanha; fontes diferentes não são consolidadas automaticamente.</div>}
+
       <style jsx>{`
         .cp-campaign-detail .cp-eyebrow{display:block;color:#FF9B55;font-size:9px;font-weight:800;letter-spacing:1.4px}
         .cp-campaign-detail .cp-status{display:inline-flex;align-items:center;border:1px solid #59412E;border-radius:20px;padding:5px 9px;color:#E9D8C8;background:#21170F;font-size:9px;font-weight:750;white-space:nowrap}
@@ -211,22 +302,47 @@ export default function CampaignPerformanceDetail({
         .cp-campaign-detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-width:0}
         .cp-campaign-detail-head h3{font-size:20px;margin:5px 0;overflow-wrap:anywhere}.cp-campaign-detail-head p{margin:0;color:#A79A8E;font-size:11px}
         .cp-campaign-detail-meta{display:flex;gap:10px 20px;flex-wrap:wrap;color:#A79A8E;font-size:10px}.cp-campaign-detail-meta b{color:#F4EADF;font-weight:650}
-        .cp-metric-customizer{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:12px 13px;border:1px solid #49382B;border-radius:11px;background:#21170F}
+        .cp-intelligence-toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid #49382B;border-radius:12px;background:#1B1511}
+        .cp-intelligence-toolbar label{display:grid;gap:5px;color:#B8A99B;font-size:10px}
+        .cp-intelligence-toolbar select{min-height:34px;min-width:125px;padding:0 9px;border:1px solid #59412E;border-radius:8px;background:#21170F;color:#F8F5EF;font-size:10px}
+        .cp-intelligence-compare{display:flex!important;align-items:center;gap:7px!important;min-height:34px}.cp-intelligence-compare input{accent-color:#F47721}
+        .cp-intelligence-period{margin-left:auto;color:#A79A8E;font-size:10px;white-space:nowrap}
+        .cp-intelligence-note,.cp-intelligence-warning{padding:10px 12px;border:1px solid #49382B;border-radius:9px;background:#1D1712;color:#C6B8AA;font-size:10px;line-height:1.55}
+        .cp-intelligence-warning{border-color:#76502E;background:#241A12;color:#F3C58D}
+        .cp-intelligence-freshness{display:block;margin-top:8px;color:#8F8176;font-size:9px}
+        .cp-campaign-detail .cp-metric-customizer{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:12px 13px;border:1px solid #49382B;border-radius:11px;background:#21170F}
         .cp-metric-customizer>div>b{font-size:11px;color:#F8F0E8}.cp-metric-customizer>div>p{margin:4px 0 0;color:#A79A8E;font-size:10px;line-height:1.5}
-        .cp-metric-customizer details{position:relative;min-width:190px}.cp-metric-customizer summary{cursor:pointer;list-style:none;border:1px solid #705039;border-radius:8px;padding:8px 10px;color:#FFB16F;font-size:10px;font-weight:750}.cp-metric-customizer summary::-webkit-details-marker{display:none}.cp-metric-customizer summary span{color:#C7A58A;font-weight:500}
-        .cp-metric-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0;max-height:230px;overflow:auto}.cp-metric-options label{display:flex;align-items:center;gap:7px;min-width:0;color:#E8DDD2;font-size:10px;cursor:pointer}.cp-metric-options input{accent-color:#F47721;flex:none}
-        .cp-metric-reset{border:0;background:transparent;color:#FFB16F;font-size:10px;font-weight:700;cursor:pointer;padding:4px 0}
-        .cp-campaign-detail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;min-width:0}
-        .cp-campaign-detail-grid article,.cp-campaign-detail-panel{background:#17120F;border:1px solid #382C24;border-radius:12px;padding:13px;min-width:0}
-        .cp-campaign-detail-grid span{display:block;color:#A79A8E;font-size:10px}.cp-campaign-detail-grid b{display:block;font-size:19px;margin:8px 0 4px;overflow-wrap:anywhere}.cp-campaign-detail-grid small{display:block;color:#81766D;font-size:9px;line-height:1.45}
-        .cp-campaign-detail-lower{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;min-width:0}
-        .cp-campaign-detail-panel .cp-panel-heading{margin-bottom:10px}.cp-campaign-detail-panel h4,.cp-campaign-history h4{margin:0;font-size:12px}.cp-campaign-detail-panel .cp-panel-heading p,.cp-campaign-history .cp-panel-heading p{margin:4px 0 0;color:#8F8174;font-size:10px}
-        .cp-campaign-trend{height:130px;display:flex;align-items:flex-end;gap:8px;padding-top:12px}.cp-campaign-trend>div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px}.cp-campaign-trend span{display:block;width:min(100%,24px);min-height:3px;background:linear-gradient(180deg,#FFB16F,#F47721);border-radius:5px 5px 2px 2px}.cp-campaign-trend small{font-size:8px;color:#A79A8E}
-        .cp-campaign-insight{font-size:11px;line-height:1.65;color:#D8CABC;margin:0 0 12px}.cp-campaign-source-list{display:flex;gap:6px;flex-wrap:wrap}.cp-campaign-source-list span{font-size:9px;border:1px solid #49382B;padding:5px 8px;border-radius:20px;color:#FFB16F}
-        .cp-campaign-detail-note{padding:10px 12px;border:1px solid #49382B;background:#21170F;border-radius:10px;color:#D9B996;font-size:10px;line-height:1.5}
-        .cp-campaign-history{border:1px solid #382C24;border-radius:12px;padding:13px;background:#17120F;min-width:0}.cp-campaign-history>.cp-panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.cp-campaign-history>.cp-panel-heading>span{font-size:10px;color:#A79A8E}
-        .cp-campaign-history-scroll{overflow:auto}.cp-campaign-history table{width:100%;border-collapse:collapse;min-width:520px;font-size:10px}.cp-campaign-history th{text-align:left;color:#A79A8E;font-weight:650;padding:9px;border-bottom:1px solid #382C24}.cp-campaign-history td{padding:10px 9px;border-bottom:1px solid #2A211B;color:#E8DDD2;white-space:nowrap}
-        @media(max-width:700px){.cp-campaign-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cp-campaign-detail-lower{grid-template-columns:1fr}.cp-campaign-detail-head h3{font-size:17px}.cp-metric-customizer{align-items:stretch}.cp-metric-customizer details{width:100%}.cp-metric-options{grid-template-columns:1fr}}
+        .cp-metric-customizer details{position:relative;min-width:190px}
+        .cp-metric-customizer summary{cursor:pointer;list-style:none;border:1px solid #705039;border-radius:8px;padding:8px 10px;color:#FFB16F;font-size:10px;font-weight:750}
+        .cp-metric-customizer summary::-webkit-details-marker{display:none}.cp-metric-customizer summary span{color:#C7A58A;font-weight:500}
+        .cp-metric-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0;max-height:230px;overflow:auto}
+        .cp-metric-options label{display:flex;align-items:center;gap:7px;min-width:0;color:#E8DDD2;font-size:10px;cursor:pointer}.cp-metric-options input{accent-color:#F47721;flex:none}
+        .cp-metric-reset{border:0;background:transparent;color:#FFB16F;font-size:10px;font-weight:700;cursor:pointer}
+        .cp-campaign-detail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+        .cp-campaign-detail-grid article{min-width:0;padding:14px;border:1px solid #3F3026;border-radius:12px;background:linear-gradient(145deg,#1D1712,#17110E)}
+        .cp-campaign-detail-grid article>span{display:block;color:#A79A8E;font-size:10px;line-height:1.4}
+        .cp-campaign-detail-grid article>b{display:block;margin:8px 0 4px;color:#FFF8F0;font-size:22px;font-weight:800;overflow-wrap:anywhere}
+        .cp-campaign-detail-grid article>small{display:block;color:#8F8176;font-size:9px;line-height:1.5}
+        .cp-campaign-detail-grid article>em{display:block;margin-top:8px;color:#A79A8E;font-size:9px;font-style:normal}
+        .cp-campaign-detail-lower{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        .cp-campaign-detail-panel{min-width:0;padding:15px;border:1px solid #3F3026;border-radius:12px;background:#1A1411}
+        .cp-campaign-detail-panel h4,.cp-campaign-history h4{margin:0 0 4px;color:#F8F0E8;font-size:12px}
+        .cp-campaign-detail-panel .cp-panel-heading p,.cp-campaign-history .cp-panel-heading p{margin:0;color:#8F8176;font-size:9px}
+        .cp-campaign-trend{height:145px;display:flex;align-items:flex-end;gap:8px;overflow-x:auto;padding:14px 2px 0}
+        .cp-campaign-trend>div{height:100%;min-width:22px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+        .cp-campaign-trend>div>span{display:block;width:100%;min-height:3px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#FFB16F,#F47721)}
+        .cp-campaign-trend small{color:#8F8176;font-size:8px;white-space:nowrap}
+        .cp-campaign-insight{margin:12px 0;color:#D9CABC;font-size:10px;line-height:1.7}
+        .cp-campaign-source-list{display:flex;gap:6px;flex-wrap:wrap}.cp-campaign-source-list span{padding:5px 8px;border:1px solid #59412E;border-radius:20px;color:#FFB16F;font-size:8px}
+        .cp-campaign-history{min-width:0;padding:15px;border:1px solid #3F3026;border-radius:12px;background:#1A1411}
+        .cp-campaign-history>.cp-panel-heading{display:flex;justify-content:space-between;gap:10px;margin-bottom:12px}
+        .cp-campaign-history>.cp-panel-heading>span{color:#A79A8E;font-size:9px}.cp-campaign-history-scroll{overflow-x:auto}
+        .cp-campaign-history table{width:100%;border-collapse:collapse;min-width:570px}
+        .cp-campaign-history th,.cp-campaign-history td{padding:9px 8px;border-bottom:1px solid #30251D;text-align:left;color:#D9CABC;font-size:9px;white-space:nowrap}
+        .cp-campaign-history th{color:#9E8F82;font-weight:750}
+        .cp-campaign-detail-note{padding:10px;border-left:2px solid #F47721;background:#21170F;color:#C6B8AA;font-size:10px;line-height:1.6}
+        @media(max-width:760px){.cp-campaign-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cp-campaign-detail-lower{grid-template-columns:1fr}.cp-intelligence-period{width:100%;margin-left:0}}
+        @media(max-width:420px){.cp-campaign-detail-grid article{padding:11px}.cp-campaign-detail-grid article>b{font-size:19px}.cp-campaign-detail-head h3{font-size:17px}}
       `}</style>
     </section>
   );

@@ -431,7 +431,7 @@ export default function AgencyDashboard({
     try {
       const { data, error: queryError } = await supabase
         .from("axon_client_performance_snapshots")
-        .select("id,source,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,metric_profile,primary_result_type,primary_result_value,cost_per_result,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,frequency")
+        .select("id,source,period_start,period_end,created_at,currency,spend,impressions,reach,clicks,leads,conversions,conversion_value,metric_profile,primary_result_type,primary_result_value,cost_per_result,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,frequency")
         .eq("agency_id", agencyId)
         .eq("campaign_id", campaign.id)
         .order("period_start", { ascending: false })
