@@ -210,7 +210,12 @@ export default function CampaignResultsOverview({
 
   const campaignMap = new Map(campaigns.map((campaign) => [campaign.id, campaign]));
   const objectiveGroups = new Map<MetricProfile, ObjectiveGroup>();
-  rows.forEach((row) => {
+  // Objective cards use campaign-level records so account rollups cannot hide the individual campaign goals.
+  // The headline metric totals above continue to use deduplicated account rollups.
+  const objectiveRows = sourceRows.some((row) => Boolean(row.campaign_id))
+    ? sourceRows.filter((row) => Boolean(row.campaign_id))
+    : rows;
+  objectiveRows.forEach((row) => {
     const campaign = row.campaign_id ? campaignMap.get(row.campaign_id) : undefined;
     const profile = resolveMetricProfile(
       campaign || {
