@@ -3,15 +3,21 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { criarCliente } from "@/lib/supabase/client";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
+import CampaignResultsOverview from "./CampaignResultsOverview";
 
 type ClientOption = { id: string; name: string; company_name: string | null };
 type CampaignOption = { id: string; client_id: string; name: string; objective?: string | null; metric_profile?: string | null; metric_profile_override?: string | null };
 type Snapshot = {
   id: string; client_id: string; campaign_id: string | null; source: string; metric_profile?: string | null;
   primary_result_type?: string | null; primary_result_value?: number | null;
+  objective?: string | null; optimization_goal?: string | null; currency?: string | null;
   period_start: string; period_end: string; spend: number; impressions: number;
   reach: number; clicks: number; leads: number; conversions: number;
   conversion_value: number | null; created_at: string;
+  instagram_profile_follows?: number | null; instagram_profile_visits?: number | null;
+  post_engagements?: number | null; messaging_conversations?: number | null;
+  website_leads?: number | null; landing_page_views?: number | null;
+  video_views?: number | null; link_clicks?: number | null;
 };
 type Goal = {
   id: string; client_id: string; name: string; metric_key: string;
@@ -26,11 +32,39 @@ function localDate(date = new Date()) {
 }
 function monthStart() { const date = new Date(); date.setDate(1); return localDate(date); }
 function money(value: number) { return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+function numberLabelSnapshot(value: number) { return value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }); }
 function metricLabel(key: string) {
   return ({ leads: "Leads", conversions: "Compras", spend: "Investimento", clicks: "Cliques", impressions: "Impressões", revenue: "Receita atribuída", followers: "Novos seguidores", profile_visits: "Visitas ao perfil", engagements: "Engajamentos", conversations: "Conversas iniciadas", purchases: "Compras", video_views: "Visualizações de vídeo", landing_page_views: "Visualizações da página", reach: "Alcance" } as Record<string, string>)[key] || key;
 }
 function sourceLabel(source: string) {
   return ({ meta_ads: "Meta Ads", google_ads: "Google Ads", manual: "Registro manual", other: "Outra origem" } as Record<string, string>)[source] || source;
+}
+
+function snapshotResult(item: Snapshot) {
+  const labels: Record<string, string> = {
+    followers: "novos seguidores",
+    engagements: "engajamentos",
+    conversations: "conversas",
+    leads: "leads",
+    purchases: "compras",
+    purchase: "compras",
+    landing_page_views: "visualizações da página",
+    link_clicks: "cliques no link",
+    reach: "alcance",
+    thruplays: "ThruPlays",
+    video_views: "visualizações de vídeo",
+    clicks: "cliques"
+  };
+  const byProfile: Record<string, string> = {
+    followers: "novos seguidores", engagement: "engajamentos", messages: "conversas",
+    leads: "leads", sales: "compras", traffic: "cliques no link",
+    awareness: "alcance", video: "visualizações de vídeo", other: "cliques"
+  };
+  const type = String(item.primary_result_type || "").toLowerCase();
+  return {
+    value: Number(item.primary_result_value ?? item.leads ?? 0),
+    label: labels[type] || byProfile[item.metric_profile || "other"] || "resultados"
+  };
 }
 function profileFromObjective(objective?: string | null) {
   const value = String(objective || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -84,8 +118,8 @@ export default function AgencyPerformanceManager({
     setLoading(true);
     const [snapshotResult, goalResult] = await Promise.all([
       supabase.from("axon_client_performance_snapshots")
-        .select("id,client_id,campaign_id,source,metric_profile,primary_result_type,primary_result_value,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,created_at")
-        .eq("agency_id", agencyId).order("period_end", { ascending: false }).limit(100),
+        .select("id,client_id,campaign_id,source,metric_profile,primary_result_type,primary_result_value,objective,optimization_goal,currency,period_start,period_end,spend,impressions,reach,clicks,leads,conversions,conversion_value,instagram_profile_follows,instagram_profile_visits,post_engagements,messaging_conversations,website_leads,landing_page_views,video_views,link_clicks,created_at")
+        .eq("agency_id", agencyId).gte("period_end", monthStart()).order("period_end", { ascending: false }).limit(500),
       supabase.from("axon_client_goals")
         .select("id,client_id,name,metric_key,target_value,period_start,period_end,is_active")
         .eq("agency_id", agencyId).eq("is_active", true).order("period_end", { ascending: true }).limit(100)
@@ -198,9 +232,6 @@ export default function AgencyPerformanceManager({
   }
 
   const currentMonthSnapshots = snapshots.filter((item) => item.period_start >= monthStart() && item.period_end <= localDate());
-  const monthRollupSnapshots = accountRollupSnapshots(currentMonthSnapshots);
-  const totalSpend = monthRollupSnapshots.reduce((sum, item) => sum + Number(item.spend || 0), 0);
-  const activeMetricProfiles = new Set(monthRollupSnapshots.map((item) => item.metric_profile).filter((value): value is string => Boolean(value && value !== "other")));
 
   return (
     <section className="axon-performance-manager">
@@ -215,11 +246,15 @@ export default function AgencyPerformanceManager({
       {notice && <div className="pm-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
       {error && <div className="pm-error" role="alert">{error}</div>}
 
-      <div className="pm-kpis">
-        <article><span>Investimento no mês</span><b>{money(totalSpend)}</b><small>Registros de performance do período</small></article>
-        <article><span>Objetivos mensurados</span><b>{activeMetricProfiles.size.toLocaleString("pt-BR")}</b><small>Tipos de resultado diferentes neste mês</small></article>
-        <article><span>Registros armazenados</span><b>{snapshots.length}</b><small>Últimos 100 registros</small></article>
-        <article><span>Metas ativas</span><b>{goals.length}</b><small>Metas publicadas aos clientes</small></article>
+      <CampaignResultsOverview
+        snapshots={currentMonthSnapshots}
+        campaigns={campaigns}
+        variant="full"
+        title="Resultados das campanhas neste mês"
+      />
+      <div className="pm-period-meta">
+        <span>{currentMonthSnapshots.length} registros no período</span>
+        <span>{goals.length} metas ativas para acompanhar</span>
       </div>
 
       <div className="pm-columns">
@@ -232,7 +267,7 @@ export default function AgencyPerformanceManager({
         <section className="pm-panel">
           <div className="pm-panel-title"><div><h3>Últimos registros</h3><p>Histórico de indicadores enviados ao portal</p></div><span>{snapshots.length}</span></div>
           {loading ? <div className="pm-empty">Carregando…</div> : snapshots.length === 0 ? <div className="pm-empty">Ainda não há dados. Registre os resultados do primeiro período.</div> : snapshots.slice(0, 12).map((item) => (
-            <article className="pm-snapshot-row" key={item.id}><div><b>{clientName(item.client_id)}</b><small>{campaignName(item.campaign_id)} · {sourceLabel(item.source)} · {new Date(item.period_start + "T12:00:00").toLocaleDateString("pt-BR")} – {new Date(item.period_end + "T12:00:00").toLocaleDateString("pt-BR")}</small></div><strong>{Number(item.leads || 0).toLocaleString("pt-BR")} leads <small>· {money(Number(item.spend || 0))}</small></strong></article>
+            <article className="pm-snapshot-row" key={item.id}><div><b>{clientName(item.client_id)}</b><small>{campaignName(item.campaign_id)} · {sourceLabel(item.source)} · {new Date(item.period_start + "T12:00:00").toLocaleDateString("pt-BR")} – {new Date(item.period_end + "T12:00:00").toLocaleDateString("pt-BR")}</small></div><strong>{numberLabelSnapshot(snapshotResult(item).value)} {snapshotResult(item).label} <small>· {money(Number(item.spend || 0))}</small></strong></article>
           ))}
         </section>
       </div>
