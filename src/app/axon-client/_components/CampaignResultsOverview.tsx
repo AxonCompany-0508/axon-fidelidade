@@ -359,7 +359,7 @@ export default function CampaignResultsOverview({
       {mixedCurrencies && <div className="axon-results-warning">Há mais de uma moeda nos registros da origem selecionada. Os indicadores de quantidade continuam disponíveis, mas os valores financeiros não foram somados.</div>}
       <p className="axon-results-footnote">Seguidores, conversas, engajamentos e compras são eventos atribuídos pela plataforma. Indicadores complementares não significam que todas as campanhas tenham sido otimizadas para esses resultados.</p>
 
-      <style jsx>{`
+      <style jsx global>{`
         .axon-results-overview{display:grid;gap:20px;min-width:0;max-width:100%;color:#F8F5EF}
         .axon-results-empty{padding:22px;border:1px dashed #59412E;border-radius:14px;background:#18120E}
         .axon-results-eyebrow{display:block;font-size:9px;font-weight:850;letter-spacing:1.5px;color:#F3A56B}
