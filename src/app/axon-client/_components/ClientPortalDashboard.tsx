@@ -812,7 +812,7 @@ export default function ClientPortalDashboard({
             </div>
             <section className="cp-panel cp-goals-panel"><div className="cp-panel-heading"><div><h3>Metas da sua empresa</h3><p>Acompanhamento dos objetivos definidos pela equipe Axon</p></div><button className="cp-link-button" onClick={() => navigateTab("performance")}>Ver performance →</button></div>{renderGoals(3)}</section>
             <div className="cp-section-heading"><div><h3>Campanhas em andamento</h3><p>Atividades cadastradas para sua empresa</p></div><button onClick={() => navigateTab("campaigns")}>Ver todas →</button></div>
-            <CampaignList campaigns={activeCampaigns.slice(0, 3)} snapshots={currentSnapshots} />
+            <CampaignList campaigns={activeCampaigns.slice(0, 3)} snapshots={snapshots} />
             <div className="cp-section-heading"><div><h3>O que precisa da sua atenção</h3><p>Materiais aguardando sua validação</p></div><button onClick={() => navigateTab("deliveries")}>Ver entregas →</button></div>
             <section className="cp-panel">{pending.length === 0 ? <div className="cp-empty"><b>Tudo em dia.</b><span>Não há entregas aguardando aprovação neste momento.</span></div> : pending.slice(0, 3).map((delivery) => <article className="cp-delivery-row" key={delivery.id}><span className="cp-file-icon">↗</span><div><b>{delivery.title}</b><small>Enviada em {dateLabel(delivery.created_at, true)}</small></div><button onClick={() => openReview(delivery.id, "approved")}>Revisar</button></article>)}</section>
             <section className="cp-contact-card">
@@ -908,7 +908,7 @@ export default function ClientPortalDashboard({
           </section>
         )}
 
-        {tab === "campaigns" && <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Mídia e aquisição</span><h3>Campanhas da sua empresa</h3><p>Status, objetivos, canais e orçamento cadastrado pela equipe.</p></div></div><CampaignList campaigns={campaigns} snapshots={currentSnapshots} /></section>}
+        {tab === "campaigns" && <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Mídia e aquisição</span><h3>Campanhas da sua empresa</h3><p>Status, objetivos, canais e orçamento cadastrado pela equipe.</p></div></div><CampaignList campaigns={campaigns} snapshots={snapshots} /></section>}
 
         {tab === "deliveries" && (
           <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Central de aprovações</span><h3>Entregas e aprovações</h3><p>Revise os materiais enviados pela equipe.</p></div></div>

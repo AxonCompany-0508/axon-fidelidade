@@ -228,6 +228,30 @@ function primaryResult(profile: string, metrics: Record<string, number>) {
   }
 }
 
+function googleGoalMetricProfile(categories: string[], objective: string, override: string | null) {
+  const allowed = new Set(["followers","engagement","messages","leads","traffic","sales","awareness","video","other"]);
+  if (override && allowed.has(override)) return override;
+  const mapped = Array.from(new Set(categories.map((category) => {
+    const value = String(category || "").toUpperCase();
+    if (["PURCHASE","STORE_SALE","SUBSCRIBE_PAID","IN_APP_AD_REVENUE"].includes(value)) return "sales";
+    if (value === "MESSAGE_LEAD") return "messages";
+    if (["CONTACT","CONVERTED_LEAD","IMPORTED_LEAD","QUALIFIED_LEAD","PHONE_CALL_LEAD","REQUEST_QUOTE","SUBMIT_LEAD_FORM","BOOK_APPOINTMENT","SIGNUP"].includes(value)) return "leads";
+    if (["OUTBOUND_CLICK","PAGE_VIEW"].includes(value)) return "traffic";
+    if (value === "ENGAGEMENT") return "engagement";
+    return null;
+  }).filter((value): value is string => Boolean(value)));
+  if (mapped.length > 1) return "other";
+  if (mapped.length === 1) return mapped[0];
+  return inferMetricProfile(objective, [], []);
+}
+function firstActionValueTotal(actions: unknown, actionTypes: string[]) {
+  for (const actionType of actionTypes) {
+    const value = actionValueTotal(actions, new Set([actionType]));
+    if (value > 0) return value;
+  }
+  return 0;
+}
+
 function campaignStatus(status: unknown, effective: unknown) {
   const raw = String(effective || status || "").toUpperCase();
   if (raw === "PAUSED" || raw === "CAMPAIGN_PAUSED" || raw === "ADSET_PAUSED") return "paused";
@@ -810,8 +834,10 @@ async function syncMetaAccount(
       const reach = Number(item.reach || 0);
       const clicks = Number(item.clicks || 0);
       const leads = actionTotal(actions, LEAD_ACTION_TYPES);
-      const conversions = actionTotal(actions, PURCHASE_ACTION_TYPES);
-      const conversionValue = actionValueTotal(actionValues, PURCHASE_ACTION_TYPES);
+      // Prefer one canonical purchase type so roll-up/event aliases are not summed together.
+      const purchaseActionOrder = ["omni_purchase", "offsite_conversion.fb_pixel_purchase", "onsite_conversion.purchase", "purchase"];
+      const conversions = firstActionTotal(actions, purchaseActionOrder);
+      const conversionValue = firstActionValueTotal(actionValues, purchaseActionOrder);
       const instagramProfileFollows = numericStat(item.instagram_profile_follow) ||
         firstActionTotal(actions, ["instagram_profile_follow","onsite_conversion.instagram_profile_follow"]);
       const instagramProfileVisits = numericStat(item.instagram_profile_visits) ||
@@ -1016,6 +1042,24 @@ async function syncGoogleAccount(
       "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type FROM campaign WHERE campaign.status != 'REMOVED'",
       loginCustomerId
     );
+    // Campaign conversion goals describe the campaign setup, not just events that happened in a day.
+    const conversionGoalRows = await googleAdsSearch(
+      accessToken,
+      customerId,
+      "SELECT campaign.id, campaign_conversion_goal.category, campaign_conversion_goal.origin, campaign_conversion_goal.biddable FROM campaign_conversion_goal",
+      loginCustomerId
+    );
+    const goalsByCampaign = new Map<string, string[]>();
+    for (const goalRow of conversionGoalRows) {
+      const goalCampaign = goalRow.campaign as Json | undefined;
+      const goal = goalRow.campaignConversionGoal as Json | undefined;
+      const campaignId = String(goalCampaign?.id || "");
+      const category = String(goal?.category || "").toUpperCase();
+      if (!campaignId || !category || goal?.biddable === false) continue;
+      const currentGoals = goalsByCampaign.get(campaignId) || [];
+      if (!currentGoals.includes(category)) currentGoals.push(category);
+      goalsByCampaign.set(campaignId, currentGoals);
+    }
     const linkByExternalId = new Map<string, Json>();
 
     for (const row of campaigns) {
@@ -1043,7 +1087,9 @@ async function syncGoogleAccount(
           ? currentCampaign.metric_profile_override : null;
       }
       const objective = String(campaign.advertisingChannelType || "Google Ads");
-      const metricProfile = inferMetricProfile(objective, [], [], profileOverride);
+      const optimizationGoals = goalsByCampaign.get(externalCampaignId) || [];
+      const metricProfile = googleGoalMetricProfile(optimizationGoals, objective, profileOverride);
+      const optimizationGoal = optimizationGoals.length ? optimizationGoals.join(", ") : null;
       const campaignPayload = {
         agency_id: agencyId,
         client_id: clientId,
@@ -1051,7 +1097,7 @@ async function syncGoogleAccount(
         channel: "Google Ads",
         objective,
         metric_profile: metricProfile,
-        optimization_goal: null,
+        optimization_goal: optimizationGoal,
         destination_type: null,
         status,
         created_by: null,
@@ -1083,7 +1129,7 @@ async function syncGoogleAccount(
         external_campaign_name: name,
         external_status: String(campaign.status || ""),
         objective,
-        optimization_goals: [],
+        optimization_goals: optimizationGoals,
         destination_types: [],
         metric_profile: metricProfile,
         last_seen_at: new Date().toISOString(),
@@ -1092,7 +1138,7 @@ async function syncGoogleAccount(
         .select("id,campaign_id")
         .single();
       if (linkError || !link) throw new Error("Não foi possível associar uma campanha Google Ads importada.");
-      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id, objective, metric_profile: metricProfile });
+      linkByExternalId.set(externalCampaignId, { id: link.id, campaign_id: link.campaign_id, objective, optimization_goal: optimizationGoal, metric_profile: metricProfile });
     }
 
     const dateFilter = "segments.date BETWEEN '" + startDate + "' AND '" + endDate + "'";
@@ -1156,21 +1202,23 @@ async function syncGoogleAccount(
       const impressions = Number(metrics?.impressions || 0);
       const reach = Number(metrics?.uniqueUsers || 0);
       const clicks = Number(metrics?.clicks || 0);
-      const leads = Math.max(0, Math.round(aggregate.leads));
-      const conversations = Math.max(0, Math.round(aggregate.conversations));
-      const conversions = Math.max(0, Math.round(aggregate.purchases));
+      // Integer summary columns remain compatible; primary_result_value preserves fractional credit.
+      const leadsRaw = Math.max(0, aggregate.leads);
+      const conversationsRaw = Math.max(0, aggregate.conversations);
+      const purchasesRaw = Math.max(0, aggregate.purchases);
+      const leads = Math.round(leadsRaw);
+      const conversations = Math.round(conversationsRaw);
+      const conversions = Math.round(purchasesRaw);
       const conversionValue = Math.max(0, aggregate.purchaseValue);
       const currency = String(account.account_currency || "BRL").slice(0, 3);
-      const inferredProfile = inferMetricProfile(link.objective, [], []);
-      const metricProfile = conversions > 0 ? "sales"
-        : conversations > 0 ? "messages"
-        : leads > 0 ? "leads" : inferredProfile;
+      // Keep the campaign's reporting profile stable; do not infer it from daily conversions.
+      const metricProfile = String(link.metric_profile || "other");
       const metricSet = {
         spend, impressions, reach, clicks,
         instagram_profile_follows: 0, instagram_profile_visits: 0,
-        post_engagements: 0, messaging_conversations: conversations,
-        website_leads: leads, landing_page_views: 0,
-        video_views: 0, link_clicks: clicks, purchases: conversions, thruplays: 0
+        post_engagements: 0, messaging_conversations: conversationsRaw,
+        website_leads: leadsRaw, landing_page_views: 0,
+        video_views: 0, link_clicks: clicks, purchases: purchasesRaw, thruplays: 0
       };
       const primary = primaryResult(metricProfile, metricSet);
       const costPerResult = primary.value > 0 ? spend / primary.value : null;
@@ -1190,7 +1238,7 @@ async function syncGoogleAccount(
         conversions,
         conversion_value: conversionValue,
         objective: String(link.objective || ""),
-        optimization_goal: null,
+        optimization_goal: typeof link.optimization_goal === "string" ? link.optimization_goal : null,
         metric_profile: metricProfile,
         primary_result_type: primary.type,
         primary_result_value: primary.value,
@@ -1233,7 +1281,7 @@ async function syncGoogleAccount(
         conversion_value: conversionValue,
         metric_profile: metricProfile,
         objective: String(link.objective || ""),
-        optimization_goal: null,
+        optimization_goal: typeof link.optimization_goal === "string" ? link.optimization_goal : null,
         primary_result_type: primary.type,
         primary_result_value: primary.value,
         cost_per_result: costPerResult,
