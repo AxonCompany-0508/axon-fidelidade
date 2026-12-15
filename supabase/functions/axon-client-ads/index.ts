@@ -239,7 +239,7 @@ function googleGoalMetricProfile(categories: string[], objective: string, overri
     if (["OUTBOUND_CLICK","PAGE_VIEW"].includes(value)) return "traffic";
     if (value === "ENGAGEMENT") return "engagement";
     return null;
-  }).filter((value): value is string => Boolean(value)));
+  }).filter((value): value is string => Boolean(value))));
   if (mapped.length > 1) return "other";
   if (mapped.length === 1) return mapped[0];
   return inferMetricProfile(objective, [], []);
