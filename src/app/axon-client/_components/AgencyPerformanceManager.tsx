@@ -105,6 +105,7 @@ export default function AgencyPerformanceManager({
   const [notice, setNotice] = useState("");
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
+  const [selectedClientFilter, setSelectedClientFilter] = useState("all");
   const [snapshotForm, setSnapshotForm] = useState({
     clientId: "", campaignId: "", source: "meta_ads", periodStart: monthStart(), periodEnd: localDate(),
     metricProfile: "leads", primaryResultValue: "",
@@ -249,6 +250,12 @@ export default function AgencyPerformanceManager({
   }
 
   const currentMonthSnapshots = snapshots.filter((item) => item.period_start >= monthStart() && item.period_end <= localDate());
+  const visibleMonthSnapshots = selectedClientFilter === "all"
+    ? currentMonthSnapshots
+    : currentMonthSnapshots.filter((item) => item.client_id === selectedClientFilter);
+  const visibleCampaigns = selectedClientFilter === "all"
+    ? campaigns
+    : campaigns.filter((item) => item.client_id === selectedClientFilter);
 
   return (
     <section className="axon-performance-manager">
@@ -263,15 +270,33 @@ export default function AgencyPerformanceManager({
       {notice && <div className="pm-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
       {error && <div className="pm-error" role="alert">{error}</div>}
 
+      <div className="pm-results-toolbar">
+        <div>
+          <b>Visualização da performance</b>
+          <span>Escolha uma empresa para analisar seus resultados sem misturar operações.</span>
+        </div>
+        <label>
+          Empresa
+          <select value={selectedClientFilter} onChange={(event) => setSelectedClientFilter(event.target.value)}>
+            <option value="all">Todas as empresas</option>
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>{client.company_name || client.name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <CampaignResultsOverview
-        snapshots={currentMonthSnapshots}
-        campaigns={campaigns}
+        snapshots={visibleMonthSnapshots}
+        campaigns={visibleCampaigns}
         variant="full"
-        title="Resultados das campanhas neste mês"
+        title={selectedClientFilter === "all"
+          ? "Resultados de todas as empresas neste mês"
+          : "Resultados de " + clientName(selectedClientFilter) + " neste mês"}
       />
       <div className="pm-period-meta">
-        <span>{currentMonthSnapshots.length} registros no período</span>
-        <span>{goals.length} metas ativas para acompanhar</span>
+        <span>{visibleMonthSnapshots.length} registros no período</span>
+        <span>{selectedClientFilter === "all" ? clients.length + " empresas na visão geral" : "Visão individual da empresa"}</span>
+        <span>{goals.filter((goal) => selectedClientFilter === "all" || goal.client_id === selectedClientFilter).length} metas ativas</span>
       </div>
 
       <div className="pm-columns">
@@ -357,6 +382,14 @@ export default function AgencyPerformanceManager({
       <style jsx>{`
         .axon-performance-manager{display:grid;gap:18px;color:#F8F5EF}
         .pm-period-meta{display:flex;gap:8px;flex-wrap:wrap;color:#9D8E82;font-size:10px}
+        .pm-results-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 15px;border:1px solid #3D3026;border-radius:13px;background:#19130F}
+        .pm-results-toolbar>div{display:grid;gap:4px}
+        .pm-results-toolbar>div>b{font-size:12px;color:#F4E9DE}
+        .pm-results-toolbar>div>span{font-size:10px;line-height:1.5;color:#9D8E82}
+        .pm-results-toolbar>label{display:grid;gap:5px;color:#C9B6A5;font-size:10px;min-width:210px}
+        .pm-results-toolbar select{min-height:36px;padding:0 10px;border:1px solid #59412E;border-radius:9px;background:#21170F;color:#F8F5EF;font-size:11px}
+        @media(max-width:520px){.pm-results-toolbar label,.pm-results-toolbar select{width:100%}}
+
         .pm-period-meta span{padding:7px 10px;border:1px solid #3D3026;border-radius:8px;background:#18120E}
         .pm-optional-metrics{grid-column:1/-1;border:1px solid #49382B;border-radius:10px;background:#18120E;padding:11px}
         .pm-optional-metrics summary{cursor:pointer;color:#F4B27B;font-size:11px;font-weight:750}

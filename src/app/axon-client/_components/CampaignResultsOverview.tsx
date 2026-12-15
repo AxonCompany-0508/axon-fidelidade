@@ -11,6 +11,7 @@ import {
 } from "@/lib/axon-campaign-intelligence";
 
 type Snapshot = CampaignSnapshot & {
+  client_id?: string | null;
   campaign_id?: string | null;
   currency?: string | null;
 };
@@ -69,7 +70,7 @@ function dateTimeLabel(value: string | null): string {
 function deduplicateRollups(rows: Snapshot[]): Snapshot[] {
   const groups = new Map<string, Snapshot[]>();
   rows.forEach((row) => {
-    const key = [row.source, row.period_start, row.period_end].join("|");
+    const key = [row.client_id || "single-client", row.source, row.period_start, row.period_end].join("|");
     const current = groups.get(key) || [];
     current.push(row);
     groups.set(key, current);
