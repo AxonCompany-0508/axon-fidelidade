@@ -136,14 +136,14 @@ function normalizeTimestamp(value: string): string {
   const raw = value.trim();
   if (!raw) return "";
 
-  const monthOnly = raw.match(/^(\\d{4})-(\\d{2})$/);
+  const monthOnly = raw.match(/^(\d{4})-(\d{2})$/);
   if (monthOnly) {
     const month = Number(monthOnly[2]);
     if (month < 1 || month > 12) return raw;
     return `${monthOnly[1]}-${monthOnly[2]}-01T00:00:00.000Z`;
   }
 
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     const parsed = Date.parse(raw + "T00:00:00.000Z");
     if (Number.isNaN(parsed) || new Date(parsed).toISOString().slice(0, 10) !== raw) return raw;
     return new Date(parsed).toISOString();
