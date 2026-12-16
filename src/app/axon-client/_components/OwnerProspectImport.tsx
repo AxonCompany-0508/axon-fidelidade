@@ -130,6 +130,29 @@ function money(value: string) {
   const number = Number(normalized);
   return Number.isFinite(number) && number >= 0 ? String(number) : "";
 }
+// O banco recebe timestamptz. Quando a origem informa apenas AAAA-MM,
+ // preservamos o mês usando o primeiro dia às 00:00 UTC.
+function normalizeTimestamp(value: string): string {
+  const raw = value.trim();
+  if (!raw) return "";
+
+  const monthOnly = raw.match(/^(\\d{4})-(\\d{2})$/);
+  if (monthOnly) {
+    const month = Number(monthOnly[2]);
+    if (month < 1 || month > 12) return raw;
+    return `${monthOnly[1]}-${monthOnly[2]}-01T00:00:00.000Z`;
+  }
+
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) {
+    const parsed = Date.parse(raw + "T00:00:00.000Z");
+    if (Number.isNaN(parsed) || new Date(parsed).toISOString().slice(0, 10) !== raw) return raw;
+    return new Date(parsed).toISOString();
+  }
+
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? raw : new Date(parsed).toISOString();
+}
+
 function status(value: string): ImportRecord["verification_status"] {
   const normalized = header(value);
   if (["confirmed","confirmado","confirmada","verificado","verificada"].includes(normalized)) return "confirmed";
@@ -148,14 +171,14 @@ function record(values: Record<string,string>): ImportRecord {
     city:(values.city || "").trim(), state:(values.state || "").trim().toUpperCase().slice(0,2),
     segment:(values.segment || "").trim(), source_urls:(values.source_urls || "").trim().replace(/\s*\n+\s*/g," | "),
     verification_status:status(values.verification_status || ""),
-    evidence_notes:(values.evidence_notes || "").trim(), researched_at:(values.researched_at || "").trim(),
+    evidence_notes:(values.evidence_notes || "").trim(), researched_at:normalizeTimestamp(values.researched_at || ""),
     prospecting_notes:(values.prospecting_notes || "").trim(),
     recommended_first_touch:(values.recommended_first_touch || "").trim(),
     registration_status:(values.registration_status || "").trim(), legal_nature:(values.legal_nature || "").trim(),
     company_size:(values.company_size || "").trim(), main_cnae:(values.main_cnae || "").trim(),
     main_cnae_description:(values.main_cnae_description || "").trim(),
     capital_social:money(values.capital_social || ""), opened_at:(values.opened_at || "").trim(),
-    registry_source:(values.registry_source || "").trim(), registry_checked_at:(values.registry_checked_at || "").trim()
+    registry_source:(values.registry_source || "").trim(), registry_checked_at:normalizeTimestamp(values.registry_checked_at || "")
   };
 }
 function parseFile(text: string, extension: string): ImportRecord[] {
