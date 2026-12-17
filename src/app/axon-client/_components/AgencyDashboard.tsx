@@ -8,9 +8,10 @@ import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
 import AgencyAdsIntegrations from "./AgencyAdsIntegrations";
 import NotificationCenter from "./NotificationCenter";
 import OwnerProspectingCRM from "./OwnerProspectingCRM";
+import TasksWorkspace from "./TasksWorkspace";
 import { dispatchAxonClientNotification } from "@/lib/axon-client-notifications";
 
-type Section = "overview" | "clients" | "campaigns" | "performance" | "integrations" | "deliveries" | "messages" | "prospecting";
+type Section = "overview" | "clients" | "tasks" | "campaigns" | "performance" | "integrations" | "deliveries" | "messages" | "prospecting";
 type ClientRow = {
   id: string;
   name: string;
@@ -57,6 +58,7 @@ type DeliveryRow = {
 const nav: { id: Section; label: string; icon: string }[] = [
   { id: "overview", label: "Visão geral", icon: "⌂" },
   { id: "clients", label: "Clientes", icon: "◎" },
+  { id: "tasks", label: "Tarefas", icon: "✓" },
   { id: "campaigns", label: "Campanhas", icon: "◈" },
   { id: "performance", label: "Performance", icon: "↗" },
   { id: "integrations", label: "Integrações", icon: "⛓" },
@@ -233,7 +235,7 @@ export default function AgencyDashboard({
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("section");
-    const allowed: Section[] = ["overview", "clients", "campaigns", "performance", "integrations", "deliveries", "messages", "prospecting"];
+    const allowed: Section[] = ["overview", "clients", "tasks", "campaigns", "performance", "integrations", "deliveries", "messages", "prospecting"];
     if (requested && allowed.includes(requested as Section)) setSection(requested as Section);
   }, []);
 
@@ -762,7 +764,7 @@ export default function AgencyDashboard({
             <div>
               <span className="axon-eyebrow">{agencyName.toUpperCase()}</span>
               <h1>{section === "overview" ? "Visão geral" : nav.find((item) => item.id === section)?.label}</h1>
-              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "performance" ? "Registre indicadores, acompanhe o histórico e defina metas para cada empresa." : section === "integrations" ? "Conecte as contas de anúncios da Axon e automatize a atualização dos resultados." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : section === "prospecting" ? "Área interna e exclusiva da conta proprietária da Axon." : "Converse com cada empresa pelo canal privado do portal."}</p>
+              <p>{section === "overview" ? "Acompanhe a operação e o relacionamento com cada empresa." : section === "clients" ? "Cadastre clientes e gerencie o acesso ao portal individual." : section === "campaigns" ? "Veja as campanhas vinculadas aos clientes da agência." : section === "performance" ? "Registre indicadores, acompanhe o histórico e defina metas para cada empresa." : section === "tasks" ? "Organize prazos, responsáveis e atividades internas ou compartilhadas com cada empresa." : section === "integrations" ? "Conecte as contas de anúncios da Axon e automatize a atualização dos resultados." : section === "deliveries" ? "Acompanhe materiais enviados e aprovações dos clientes." : section === "prospecting" ? "Área interna e exclusiva da conta proprietária da Axon." : "Converse com cada empresa pelo canal privado do portal."}</p>
             </div>
             {(section === "overview" || section === "clients") && (
               <button className="axon-primary-button" onClick={() => setModalOpen(true)}>＋ Adicionar cliente</button>
@@ -837,6 +839,16 @@ export default function AgencyDashboard({
                 </button>
               </section>
             </>
+          )}
+
+          {section === "tasks" && (
+            <TasksWorkspace
+              mode="agency"
+              agencyId={agencyId}
+              clients={clients.map(({ id, name, company_name }) => ({ id, name, company_name }))}
+              userId={userId}
+              userName={userName}
+            />
           )}
 
           {section === "clients" && (

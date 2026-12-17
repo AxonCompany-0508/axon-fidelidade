@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { criarCliente } from "@/lib/supabase/client";
 import AxonClientBrand from "./Brand";
 import NotificationCenter from "./NotificationCenter";
+import TasksWorkspace from "./TasksWorkspace";
 import CampaignPerformanceDetail from "./CampaignPerformanceDetail";
 import CampaignResultsOverview from "./CampaignResultsOverview";
 import { calculateCampaignMetrics, resolveMetricProfile } from "@/lib/axon-campaign-intelligence";
@@ -27,9 +28,9 @@ type PerformanceSyncStatus = {
   last_run_at: string | null;
   sync_interval_hours: number;
 };
-type Tab = "overview" | "performance" | "campaigns" | "deliveries" | "messages";
+type Tab = "overview" | "performance" | "campaigns" | "tasks" | "deliveries" | "messages";
 type Period = "7" | "10" | "15" | "20" | "30" | "60" | "90" | "365" | "current_month" | "previous_month";
-const tabIcons: Record<Tab, string> = { overview: "⌂", performance: "↗", campaigns: "◈", deliveries: "▣", messages: "✉" };
+const tabIcons: Record<Tab, string> = { overview: "⌂", performance: "↗", campaigns: "◈", tasks: "✓", deliveries: "▣", messages: "✉" };
 
 function isoDate(value: Date) {
   const year = value.getFullYear();
@@ -269,7 +270,7 @@ export default function ClientPortalDashboard({
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    const allowed: Tab[] = ["overview", "performance", "campaigns", "deliveries", "messages"];
+    const allowed: Tab[] = ["overview", "performance", "campaigns", "tasks", "deliveries", "messages"];
     if (requested && allowed.includes(requested as Tab)) setTab(requested as Tab);
   }, []);
 
@@ -642,6 +643,7 @@ export default function ClientPortalDashboard({
   const clientNav: { id: Tab; label: string; icon: string }[] = [
     { id: "overview", label: "Visão geral", icon: "⌂" },
     { id: "campaigns", label: "Campanhas", icon: "◈" },
+    { id: "tasks", label: "Tarefas", icon: "✓" },
     { id: "performance", label: "Performance", icon: "↗" },
     { id: "deliveries", label: "Entregas", icon: "▣" },
     { id: "messages", label: "Mensagens", icon: "✉" }
@@ -703,7 +705,7 @@ export default function ClientPortalDashboard({
             <div>
               <span className="axon-eyebrow">{companyName.toUpperCase()}</span>
               <h1>{clientNav.find((item) => item.id === tab)?.label}</h1>
-              <p>{tab === "overview" ? "Acompanhe os principais indicadores e atividades da sua empresa." : tab === "campaigns" ? "Consulte suas campanhas, objetivos, canais e status." : tab === "performance" ? "Acompanhe resultados, indicadores e metas da sua empresa." : tab === "deliveries" ? "Revise materiais enviados e acompanhe suas aprovações." : "Converse diretamente com a equipe responsável pela sua conta."}</p>
+              <p>{tab === "overview" ? "Acompanhe os principais indicadores e atividades da sua empresa." : tab === "campaigns" ? "Consulte suas campanhas, objetivos, canais e status." : tab === "performance" ? "Acompanhe resultados, indicadores e metas da sua empresa." : tab === "tasks" ? "Acompanhe as atividades compartilhadas pela equipe Axon e atualize o andamento." : tab === "deliveries" ? "Revise materiais enviados e acompanhe suas aprovações." : "Converse diretamente com a equipe responsável pela sua conta."}</p>
             </div>
           </div>
           {notice && <div className="axon-notice" role="status">{notice}<button onClick={() => setNotice("")}>Fechar</button></div>}
@@ -823,6 +825,10 @@ export default function ClientPortalDashboard({
         )}
 
         {tab === "campaigns" && <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Mídia e aquisição</span><h3>Campanhas da sua empresa</h3><p>Status, objetivos, canais e orçamento cadastrado pela equipe.</p></div></div><CampaignList campaigns={campaigns} snapshots={snapshots} /></section>}
+
+        {tab === "tasks" && (
+          <TasksWorkspace mode="client" agencyId={profile.agency_id} clientId={profile.id} userId={userId} />
+        )}
 
         {tab === "deliveries" && (
           <section className="cp-panel"><div className="cp-panel-heading"><div><span className="cp-eyebrow">Central de aprovações</span><h3>Entregas e aprovações</h3><p>Revise os materiais enviados pela equipe.</p></div></div>
