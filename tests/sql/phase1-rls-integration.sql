@@ -5,7 +5,8 @@ INSERT INTO auth.users (id) VALUES
   ('30000000-0000-4000-8000-000000000001'),
   ('30000000-0000-4000-8000-000000000002'),
   ('30000000-0000-4000-8000-000000000003'),
-  ('30000000-0000-4000-8000-000000000004');
+  ('30000000-0000-4000-8000-000000000004'),
+  ('30000000-0000-4000-8000-000000000005');
 
 INSERT INTO public.axon_client_agencies (id) VALUES
   ('10000000-0000-4000-8000-000000000001'),
@@ -150,16 +151,16 @@ END
 $client_invalid_status$;
 RESET ROLE;
 
--- A user without agency or client membership must see no task rows.
+-- A user with no agency or client membership must see no task rows.
 SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000004', false);
+SELECT set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000005', false);
 DO $unrelated_user$
 DECLARE
   v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.axon_client_tasks;
-  IF v_count <> 1 THEN
-    RAISE EXCEPTION 'Client C should see only its own shared task; got %', v_count;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'An unrelated user should see no task rows; got %', v_count;
   END IF;
 END
 $unrelated_user$;
