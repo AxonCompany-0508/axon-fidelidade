@@ -33,7 +33,7 @@ test("portal invitations validate the authenticated user and one-time token", as
   assert.match(code, /crypto\.subtle\.digest\("SHA-256"/);
   assert.match(code, /invite\.used_at/);
   assert.match(code, /invite\.expires_at/);
-  assert.match(code, /user\.email\.trim\(\)\.toLowerCase\(\)\s*!==\s*loaded\.invite\.email/);
+  assert.match(code, /user\.email\.trim\(\)\.toLowerCase\(\)\s*!==\s*loaded\.invite\.email\.trim\(\)\.toLowerCase\(\)/);
 });
 
 test("ad integrations require a verified session for user operations", async () => {
@@ -56,7 +56,7 @@ test("browser Supabase client only imports the public key", async () => {
 
 test("month-only prospect timestamps are normalized before timestamptz casts", async () => {
   const sql = await source("supabase/migrations/20261216123610_fix_prospect_import_month_timestamps.sql");
-  assert.match(sql, /'\\^\\[0-9\\]\\{4\\}-\\(0\\[1-9\\]\\|1\\[0-2\\]\\)\\$'/);
+  assert.match(sql, /\^\[0-9\]\{4\}-\(0\[1-9\]\|1\[0-2\]\)\$/);
   assert.match(sql, /-01T00:00:00\.000Z/);
   assert.match(sql, /axon_internal_prospect_import_batch/);
   assert.match(sql, /axon_internal_prospect_import_companies/);
