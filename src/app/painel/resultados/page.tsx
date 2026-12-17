@@ -37,7 +37,7 @@ export default async function PaginaResultados({
     ? Number(searchParams.p)
     : 90;
 
-  const { data } = await criarClienteServidor().rpc("resultados", {
+  const { data } = (await criarClienteServidor()).rpc("resultados", {
     p_loja: loja.id,
     p_dias: dias
   });
