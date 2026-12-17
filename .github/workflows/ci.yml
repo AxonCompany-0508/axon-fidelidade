@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: axon-client-ci-${{ github.ref }}
@@ -37,17 +37,6 @@ jobs:
             npm ci --no-audit --no-fund
           else
             npm install --no-audit --no-fund
-          fi
-
-      - name: Save deterministic dependency lockfile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/phase0/stabilization-security'
-        run: |
-          if [ -f package-lock.json ] && ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "Add deterministic npm lockfile"
-            git push
           fi
 
       - name: Run security regression tests
