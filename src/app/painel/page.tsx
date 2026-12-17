@@ -16,7 +16,7 @@ export default async function Inicio() {
   const { loja, nomeUsuario } = await sessaoAtual();
   const primeiroNome = nomeUsuario.split(" ")[0] || "bem-vindo";
 
-  const supabase = criarClienteServidor();
+  const supabase = await criarClienteServidor();
   const [lista, fila] = await Promise.all([
     supabase
       .from("clientes")
