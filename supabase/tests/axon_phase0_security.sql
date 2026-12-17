@@ -47,6 +47,33 @@ begin
     raise exception 'unaccent_simples search_path is not pinned';
   end if;
 
+  -- Portal invitation RPCs use a pinned empty search_path and explicit grants.
+  if has_function_privilege('anon', 'public.axon_client_claim_my_invitation()'::regprocedure, 'EXECUTE')
+     or has_function_privilege('anon', 'public.axon_client_consume_portal_invite(text,uuid)'::regprocedure, 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.axon_client_consume_portal_invite(text,uuid)'::regprocedure, 'EXECUTE') then
+    raise exception 'Portal invitation RPC grants are broader than intended';
+  end if;
+
+  if not has_function_privilege('authenticated', 'public.axon_client_claim_my_invitation()'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_claim_my_invitation()'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_consume_portal_invite(text,uuid)'::regprocedure, 'EXECUTE') then
+    raise exception 'A required portal invitation RPC permission is missing';
+  end if;
+
+  select p.proconfig into v_config
+  from pg_proc p
+  where p.oid = 'public.axon_client_claim_my_invitation()'::regprocedure;
+  if not coalesce(v_config @> array['search_path=""'], false) then
+    raise exception 'axon_client_claim_my_invitation search_path is not empty and pinned';
+  end if;
+
+  select p.proconfig into v_config
+  from pg_proc p
+  where p.oid = 'public.axon_client_consume_portal_invite(text,uuid)'::regprocedure;
+  if not coalesce(v_config @> array['search_path=""'], false) then
+    raise exception 'axon_client_consume_portal_invite search_path is not empty and pinned';
+  end if;
+
   -- Core tenant tables must keep RLS enabled.
   if exists (
     select 1
