@@ -10,8 +10,8 @@ A divergência foi reconciliada sem reaplicar migrations na produção.
 
 | Verificação | Antes | Depois |
 |---|---:|---:|
-| Migrations aplicadas no Supabase | 31 no retrato inicial | 34 atuais |
-| Arquivos em `supabase/migrations/` | 23 no retrato inicial | 34 atuais |
+| Migrations aplicadas no Supabase | 31 no retrato inicial | 37 atuais |
+| Arquivos em `supabase/migrations/` | 23 no retrato inicial | 37 atuais |
 | Versões aplicadas sem arquivo local correspondente | 14 no início da reconciliação | 0 atuais |
 | Arquivos locais sem versão aplicada correspondente | 7 no início da reconciliação | 0 atuais |
 
@@ -62,4 +62,15 @@ from supabase_migrations.schema_migrations
 order by version;
 ```
 
-Resultado atual conferido em 17/12/2026: 34 registros remotos; 34 arquivos locais com os mesmos identificadores e nomes, sem versões ausentes ou excedentes.
+Resultado atual conferido em 17/12/2026: 37 registros remotos; 37 arquivos locais com os mesmos identificadores e nomes, sem versões ausentes ou excedentes.
+
+
+## Migrations incrementais posteriores à reconciliação inicial
+
+Após a baseline de 34 migrations, foram aplicadas e versionadas mais três alterações, sem editar migrations já executadas:
+
+- `20261217150449_axon_phase0_harden_invitation_rpc_search_path`
+- `20261217151103_axon_phase0_narrow_legacy_rpc_execution`
+- `20261217151422_axon_phase0_enforce_loyalty_campaign_tenant_match`
+
+Verificação final: 37 migrations remotas e 37 arquivos locais, com correspondência exata de versão e nome.
