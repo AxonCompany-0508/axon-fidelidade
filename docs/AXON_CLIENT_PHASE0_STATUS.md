@@ -1,0 +1,115 @@
+# Axon Client — execução da Fase 0
+
+**Data de validação:** 17/12/2026  
+**Branch:** \`phase0/stabilization-security\`  
+**Objetivo:** estabilização de segurança, migrations, dependências, tipos e build antes da criação dos módulos operacionais.
+
+## 1. Resultado
+
+A Fase 0 foi executada em branch isolada. As alterações não foram promovidas para produção.
+
+**Pipeline de validação aprovado**
+- GitHub Actions run: \`50065917554\` (run #35).
+- Node.js: 22.23.5.
+- Instalação de dependências: sucesso.
+- Testes automatizados: sucesso.
+- TypeScript: sucesso.
+- Build Next.js de produção: sucesso.
+
+O run #35 validou o código da aplicação e os testes de compatibilidade assíncrona do Next 15. Atualizações posteriores nesta branch foram somente documentação.
+
+## 2. Dependências e compatibilidade
+
+- Next.js atualizado de \`14.2.15\` para \`15.5.31\`.
+- React e React DOM atualizados para \`19.2.9\`.
+- TypeScript target definido como \`ES2017\`.
+- Node.js 22 no CI, compatível com as dependências resolvidas do Supabase JS.
+- \`package-lock.json\` gerado e versionado.
+- CI usa \`npm ci\` quando o lockfile está presente.
+- Helper \`criarClienteServidor()\` tornou-se assíncrono e aguarda \`cookies()\`.
+- Todos os pontos de chamada conhecidos foram atualizados para aguardar o helper.
+- Páginas dinâmicas e páginas com \`searchParams\` foram adaptadas ao contrato assíncrono do App Router.
+- Opção inválida \`optimizeFonts\` removida de \`next.config.mjs\`.
+
+**Decisão de suporte:** Next.js 15.5.31 está em Maintenance LTS. A política oficial mantém correções de segurança para Next 15 até 31/01/2027; a migração para Next 16 (Active LTS) deve ser uma próxima tarefa isolada, antes dessa data. Fonte: https://nextjs.org/support-policy.
+
+## 3. Migrations e banco
+
+Histórico atual:
+- 34 migrations aplicadas no Supabase.
+- 34 arquivos locais em \`supabase/migrations/\`.
+- 0 migrations aplicadas sem arquivo local.
+- 0 arquivos locais sem migration aplicada.
+
+Migrations novas aplicadas durante a Fase 0:
+1. \`20261217131634_axon_phase0_harden_rpc_grants_and_search_path\`
+2. \`20261217133037_axon_phase0_rls_initplan_and_policy_consolidation\`
+3. \`20261217133109_axon_phase0_rls_auth_initplan\`
+
+As duas migrations de RLS foram aplicadas com versões geradas pelo Supabase; os arquivos locais foram reconciliados para os identificadores exatos do histórico. Ver também \`docs/AXON_CLIENT_MIGRATION_RECONCILIATION.md\`.
+
+## 4. Segurança implementada
+
+### Grants e funções
+As funções abaixo tiveram EXECUTE removido de \`PUBLIC/anon\` e mantido para \`authenticated/service_role\`:
+- \`axon_client_create_agency(text)\`
+- \`axon_client_get_my_profile()\`
+- \`axon_client_is_owner(uuid)\`
+- \`axon_client_review_delivery(uuid,text,text)\`
+- \`axon_client_update_my_profile(jsonb)\`
+
+As funções utilitárias \`gerar_token(integer)\` e \`unaccent_simples(text)\` agora têm \`search_path=pg_catalog\`.
+
+### RLS e autorização
+- Os helpers \`axon_client_is_member\`, \`axon_client_is_admin\`, \`axon_client_is_owner\`, \`axon_client_is_client\`, \`axon_client_can_access_agency\` e \`axon_client_can_access_client\` usam \`(select auth.uid())\`.
+- As policies relevantes de atividades, membros, campanhas, clientes, estado de conversa, entregas e perfis passaram a usar initplan para identidade.
+- As policies SELECT de \`axon_client_clients\` foram consolidadas preservando a regra membro da agência OU membro da empresa.
+- As policies INSERT de \`axon_client_messages\` foram consolidadas preservando os dois caminhos: cliente não interno e equipe da agência.
+- RLS permaneceu habilitado nas tabelas centrais do tenant.
+
+### Findings dos advisors após as migrations
+- Performance: 0 warnings após as otimizações RLS.
+- Segurança: permanecem findings que exigem tratamento consciente:
+  - 3 RPCs públicas \`SECURITY DEFINER\` do produto de fidelidade (\`cadastrar_cliente\`, \`cartao_cliente\`, \`loja_publica\`), mantidas porque os fluxos públicos dependem delas e precisam de revisão funcional própria.
+  - 28 funções \`SECURITY DEFINER\` executáveis por \`authenticated\`, incluindo helpers de RLS e funções da aplicação. Não foram revogadas em massa, pois a sessão autenticada faz parte do modelo de autorização.
+  - Leaked Password Protection está desabilitado.
+  - \`pg_net\` permanece no schema \`public\`; não foi movido sem mapear extensões, agendamentos e dependências.
+- Findings de performance em nível INFO, como FKs sem índice de cobertura e índices ainda não usados, não foram modificados em massa devido ao volume atual baixo e ausência de perfil de carga real.
+
+## 5. Testes persistentes
+
+Arquivos:
+- \`tests/phase0-security.test.mjs\`
+- \`tests/phase0-next-compat.test.mjs\`
+- \`supabase/tests/axon_phase0_security.sql\`
+
+Cobertura:
+- grants das RPCs administrativas;
+- validação de usuário e token de convite de uso único;
+- autenticação manual da Edge Function de Ads;
+- uso de chave pública no cliente Supabase;
+- normalização do mês \`AAAA-MM\` na importação;
+- helper de cookies assíncrono e chamadas que aguardam o cliente Supabase;
+- \`params\` e \`searchParams\` assíncronos nas páginas dinâmicas;
+- preservação dos dois caminhos de autorização nas policies consolidadas;
+- assertions SQL de grants, search_path, RLS e tabelas service-role-only.
+
+O pipeline aprovado executou nove testes Node, \`tsc --noEmit\` e \`next build\`.
+
+## 6. Pendências antes de promover a produção
+
+1. Ativar no Supabase Dashboard: **Authentication → Settings → Password Security → Leaked Password Protection**. A opção é externa ao SQL e não há ação de configuração exposta no conector Supabase desta sessão. Documentação: https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection.
+2. Fazer teste E2E com sessões reais de proprietário, membro de equipe, cliente de uma empresa e cliente com acesso a duas empresas. Validar isolamento e os fluxos de convite, aprovação, mensagens e arquivos.
+3. Planejar migração Next 16 (Active LTS) antes de 31/01/2027, em branch isolada, com codemods e build próprio.
+4. Revisar, em tarefa separada, as RPCs públicas legadas e as funções \`SECURITY DEFINER\` autenticadas, sem revogações globais.
+5. Mapear dependências de \`pg_net\` antes de mover a extensão.
+6. Avaliar índices com base em padrões reais de consultas e volume, não apenas no advisor.
+
+## 7. Regras para continuidade
+
+- Usar esta branch e os documentos de auditoria como referência técnica.
+- Não fazer merge nem deploy de produção até concluir o teste E2E e habilitar proteção contra senhas vazadas.
+- Toda alteração estrutural precisa de migration nova, versionada no mesmo commit.
+- Não editar migrations já aplicadas.
+- Não alterar permissões RLS em massa nem expor arquivos privados.
+- A próxima fase funcional deve começar pelo contrato de dados do módulo Tarefas, que conecta Método, Rotina, Reuniões e Conteúdo.
