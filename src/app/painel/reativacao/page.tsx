@@ -29,7 +29,7 @@ export type Campanha = {
 
 export default async function PaginaReativacao() {
   const { loja, papel } = await sessaoAtual();
-  const supabase = criarClienteServidor();
+  const supabase = await criarClienteServidor();
 
   const [fila, campanhas] = await Promise.all([
     supabase.rpc("fila_de_hoje", { p_loja: loja.id }),
