@@ -5,7 +5,7 @@ import AgencyDashboard from "./_components/AgencyDashboard";
 export const dynamic = "force-dynamic";
 
 export default async function AxonClientHome() {
-  const supabase = criarClienteServidor();
+  const supabase = await criarClienteServidor();
   const {
     data: { user }
   } = await supabase.auth.getUser();
