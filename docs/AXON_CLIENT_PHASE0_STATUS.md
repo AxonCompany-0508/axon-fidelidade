@@ -136,3 +136,36 @@ A consulta de permissões retornou:
 - Ambas as funções continuam `SECURITY DEFINER`, agora com `search_path=""`.
 
 Foram adicionados testes persistentes em `tests/phase0-security.test.mjs` e `supabase/tests/axon_phase0_security.sql` para cobrir o search_path e a matriz de permissões.
+
+
+## 9. Revisão dos grants restantes e delimitação de RPCs — 17/12/2026
+
+Migration aplicada e versionada:
+- `20261217151103_axon_phase0_narrow_legacy_rpc_execution`
+
+### Correções aplicadas
+- `axon_client_get_my_profile()` e `axon_client_update_my_profile(jsonb)` foram identificadas como RPCs legadas baseadas no vínculo antigo `clients.user_id`, sem uso encontrado nas telas atuais do Axon Client. EXECUTE foi removido de `PUBLIC`, `anon` e `authenticated`, preservando `service_role` para manutenção server-side.
+- `loja_publica(text)`, `cartao_cliente(text)` e `cadastrar_cliente(...)` continuam disponíveis a sessões anônimas para as páginas públicas do programa de fidelidade, mas perderam o acesso herdado por `PUBLIC` e não são mais executáveis por usuários autenticados.
+- O formulário público de cadastro `src/app/c/[slug]/FormCadastro.tsx` passou a usar `criarClientePublico()`, cliente Supabase sem persistência de sessão, alinhado às demais páginas públicas.
+- Nenhuma função de membership usada por RLS teve seus grants removidos. Os helpers `axon_client_is_admin`, `axon_client_is_client`, `axon_client_is_member`, `axon_client_is_owner`, `axon_client_can_access_agency` e `axon_client_can_access_client` continuam autorizados a `authenticated`, porque são chamados diretamente por policies de isolamento multiempresa. Eles validam o usuário corrente via `auth.uid()` (diretamente ou por helper encadeado) e retornam decisões de acesso.
+- As RPCs de ações do cliente (`axon_client_claim_my_invitation`, `axon_client_get_performance_sync_status`, `axon_client_review_delivery`) e onboarding (`axon_client_create_agency`) permanecem acessíveis a `authenticated` com validações internas de identidade/associação.
+- As funções internas de Ads/Vault/OAuth/cron e as triggers administrativas permanecem exclusivas de `service_role`, com `search_path` vazio.
+
+### Verificação no banco
+- RPCs antigas de perfil: `anon=false`, `authenticated=false`, `service_role=true`.
+- RPCs públicas do Fidelidade: `anon=true`, `authenticated=false`, `service_role=true`.
+- Os testes SQL de regressão passaram após a migration.
+- Nenhum dado de cliente, convite, perfil ou conta foi alterado.
+
+### Risco residual que exige decisão de produto
+`cadastrar_cliente` continua sendo uma operação pública de autoatendimento: quando o telefone já existe, o comportamento atual devolve o token do cartão e atualiza alguns dados cadastrais com base no número informado. Isso permite recuperar o cartão sem uma verificação independente de posse do telefone. O comportamento foi preservado para não quebrar o fluxo “já tem cartão? cadastre o mesmo número”, mas deve ser tratado como risco residual. A correção real exige verificação de posse por OTP/WhatsApp ou outro mecanismo antes de devolver o cartão; restringir grants a `anon` não resolve esse risco por si só.
+
+### Classificação dos SECURITY DEFINER revisados
+1. **Helpers de RLS:** mantidos por necessidade operacional; usados diretamente por policies multiempresa e retornam somente decisões de autorização.
+2. **Ações autenticadas de portal:** mantidas com validação de `auth.uid()`, associação por empresa/cliente, limites de entrada e/ou estado esperado.
+3. **Rotas públicas do Fidelidade:** anon-only e sem acesso autenticado; mantidas porque são necessárias às páginas públicas.
+4. **Funções internas:** service-role-only, sem endpoint público para execução direta.
+5. **RPCs de perfil obsoletas:** restritas a service role até eventual remoção após confirmar que não há consumidor externo.
+
+### Proteção contra senhas vazadas
+O advisor ainda registra `Leaked Password Protection Disabled`. A configuração é do Supabase Auth e não é alterável pelo conector de banco/migrations usado nesta execução. A documentação oficial indica que o recurso depende do plano Pro ou superior e deve ser ativado no Auth settings / provider Email. Continua pendente confirmar o plano do projeto e habilitar `Prevent use of leaked passwords` no painel.
