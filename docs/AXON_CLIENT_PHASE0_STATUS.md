@@ -36,8 +36,8 @@ O run #35 validou o código da aplicação e os testes de compatibilidade assín
 ## 3. Migrations e banco
 
 Histórico atual:
-- 35 migrations aplicadas no Supabase.
-- 34 arquivos locais em \`supabase/migrations/\`.
+- 37 migrations aplicadas no Supabase.
+- 37 arquivos locais em \`supabase/migrations/\`.
 - 0 migrations aplicadas sem arquivo local.
 - 0 arquivos locais sem migration aplicada.
 
@@ -169,3 +169,19 @@ Migration aplicada e versionada:
 
 ### Proteção contra senhas vazadas
 O advisor ainda registra `Leaked Password Protection Disabled`. A configuração é do Supabase Auth e não é alterável pelo conector de banco/migrations usado nesta execução. A documentação oficial indica que o recurso depende do plano Pro ou superior e deve ser ativado no Auth settings / provider Email. Continua pendente confirmar o plano do projeto e habilitar `Prevent use of leaked passwords` no painel.
+
+
+## 10. Integridade de tenant no programa de fidelidade — 17/12/2026
+
+Migration aplicada e versionada:
+- `20261217151422_axon_phase0_enforce_loyalty_campaign_tenant_match`
+
+As duas sobrecargas de `public.registrar_envio` agora verificam que, quando `p_campanha` é informado, a campanha pertence à mesma loja do cliente antes de inserir em `public.envios`. O envio sem campanha continua permitido, e o default `p_tipo = 'campanha'` foi preservado.
+
+A verificação estrutural encontrou:
+- 0 registros existentes em `envios` na consulta de referência.
+- 0 associações cruzadas de loja/campanha.
+- 0 associações cruzadas de loja/cliente.
+- Ambas as sobrecargas com `search_path=""`, `anon=false`, `authenticated=true`, `service_role=true`.
+
+Os testes SQL e Node agora cobrem esse isolamento e a preservação do default. Nenhum dado legado foi reescrito.
