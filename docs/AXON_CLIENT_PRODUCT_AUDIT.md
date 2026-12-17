@@ -446,11 +446,40 @@ A linha do tempo \`axon_client_activities\` pode registrar eventos relevantes de
 11. Criar testes de permissões, tenant e fluxos críticos para cada módulo novo.
 12. Não publicar alterações visuais ou funcionais sem build, validação de tipos e teste do fluxo afetado.
 
-## 12. Qualidade de testes e entrega — lacuna identificada
+## 12. Consistência entre migrations do banco e Git
+
+Foi encontrada uma lacuna relevante de reprodutibilidade:
+
+- O histórico do Supabase contém **31 migrations aplicadas**.
+- A branch auditada contém **23 arquivos SQL** em \`supabase/migrations/\`.
+- Há migrations aplicadas cujos arquivos não aparecem no repositório, incluindo a fundação de uploads, arquivamento de conversas, multiempresa, permissões auxiliares de memberships, ajustes de RLS do Storage e correção de datas \`AAAA-MM\`.
+- Há também nomes/versões de arquivos locais que não correspondem exatamente ao identificador registrado no histórico do banco. Alguns parecem representar a mesma intenção funcional, mas isso precisa ser comparado pelo SQL, não presumido.
+
+Migrations aplicadas sem arquivo com a mesma versão na branch:
+- \`20261207193243\` — uploads de mídia do Axon Client.
+- \`20261208123511\` — arquivamento de conversas.
+- \`20261210181219\` — memberships multiempresa.
+- \`20261210181414\` — permissões dos helpers de membership.
+- \`20261210181436\` — restrição de helpers de acesso para anon.
+- \`20261210183754\` e \`20261210183803\` — correções de RLS/qualificação de caminhos no Storage.
+- \`20261216123610\` — normalização de timestamps da importação de prospecção.
+
+**Classificação: risco alto de manutenção e recuperação.** O banco de produção contém alterações que a branch não consegue reproduzir integralmente a partir dos arquivos versionados. Isso afeta onboarding de ambiente, rollback, homologação, recuperação de desastre e entendimento futuro do schema.
+
+Ação obrigatória antes de novas alterações estruturais:
+1. Comparar o conteúdo das migrations aplicadas com os arquivos locais de versão semelhante.
+2. Recuperar e versionar o SQL exato das migrations ausentes, sem reaplicar as alterações no banco.
+3. Conferir o histórico de migrations e gerar um baseline/reconciliação reproduzível para novos ambientes.
+4. Nunca renomear/reexecutar migration aplicada como forma de corrigir o histórico; mudanças novas devem ter migrations novas e idempotentes quando apropriado.
+
+## 13. Qualidade de testes e entrega — lacuna identificada
+
 
 Na árvore de arquivos do commit auditado não foram encontrados arquivos \`*.test.*\`/\`*.spec.*\`, diretórios de testes automatizados, configuração de Playwright/Cypress/Vitest/Jest ou workflows de GitHub Actions. O \`package.json\` possui scripts \`dev\`, \`build\`, \`start\` e \`lint\`, mas não possui script \`test\`.
 
 Isso não prova ausência de qualquer teste manual, mas confirma que o repositório não apresenta uma suíte automatizada rastreável. Para uma plataforma multiempresa com dados financeiros e arquivos privados, testes automatizados de RLS, convites, permissões, aprovação, notificações e isolamento de dados devem ser criados antes de ampliar a superfície do produto.
+
+Também não foi encontrado lockfile de dependências (\`package-lock.json\`, \`pnpm-lock.yaml\`, \`yarn.lock\` ou equivalente) nem workflow de CI no GitHub. Isso reduz a reprodutibilidade do build e permite resolução diferente de dependências entre ambientes. Incluir um lockfile versionado e uma pipeline mínima de lint, typecheck, build e testes deve fazer parte da Fase 0. A versão de Next.js observada é \`14.2.15\`; o log de build da Vercel já emitiu aviso de segurança/depreciação para essa versão, então a atualização deve ser planejada e validada separadamente, sem misturar a migração do framework com a criação de módulos funcionais.
 
 ## 13. Limites desta auditoria
 
