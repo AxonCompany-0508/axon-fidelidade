@@ -16,7 +16,7 @@ export type NaFilaAvaliacao = {
 export default async function PaginaAvaliacoes() {
   const { loja, papel } = await sessaoAtual();
 
-  const { data, error } = (await criarClienteServidor()).rpc("fila_avaliacao", {
+  const { data, error } = await (await criarClienteServidor()).rpc("fila_avaliacao", {
     p_loja: loja.id
   });
 
