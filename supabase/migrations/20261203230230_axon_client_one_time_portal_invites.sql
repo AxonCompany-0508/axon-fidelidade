@@ -47,9 +47,7 @@ begin
     c.user_id as linked_user_id
   into v_invite
   from public.axon_client_portal_invites i
-  join public.axon_client_clients c
-    on c.id = i.client_id
-   and c.agency_id = i.agency_id
+  join public.axon_client_clients c on c.id = i.client_id
   where i.token_hash = p_token_hash
   for update of i, c;
 
@@ -131,7 +129,7 @@ begin
 end;
 $$;
 
-revoke all on function public.axon_client_claim_my_invitation() from public, anon;
+revoke all on function public.axon_client_claim_my_invitation() from public;
 grant execute on function public.axon_client_claim_my_invitation() to authenticated;
 
 commit;

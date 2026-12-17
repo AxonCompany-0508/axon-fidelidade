@@ -1,8 +1,5 @@
 
--- Objective-aware advertising metrics.
--- Keep the original campaign and daily performance fields for backwards compatibility,
--- and add normalized fields for the primary result of each campaign objective.
-
+-- Objective-aware reporting for mixed campaign goals.
 alter table public.axon_client_campaigns
   add column if not exists metric_profile_override text,
   add column if not exists metric_profile text not null default 'other',

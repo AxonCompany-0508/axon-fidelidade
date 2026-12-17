@@ -1,4 +1,3 @@
--- Qualify outer-row references explicitly; prevents lead agency checks from collapsing to l.agency_id = l.agency_id.
 drop policy if exists axon_internal_prospect_activities_owner_only on public.axon_internal_prospect_activities;
 create policy axon_internal_prospect_activities_owner_only
 on public.axon_internal_prospect_activities

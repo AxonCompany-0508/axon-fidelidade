@@ -1,7 +1,7 @@
 begin;
 
 -- Axon RPCs require an authenticated identity. Removing PUBLIC execution also
--- prevents the anon role from inheriting EXECUTE through PostgreSQL defaults.
+-- prevents the anon role from inheriting EXECUTE through PostgreSQL's defaults.
 revoke all on function public.axon_client_create_agency(text) from public, anon;
 grant execute on function public.axon_client_create_agency(text) to authenticated, service_role;
 
