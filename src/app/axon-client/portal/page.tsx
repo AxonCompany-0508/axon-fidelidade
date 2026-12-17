@@ -9,8 +9,9 @@ type PortalSearchParams = { client?: string; tab?: string };
 export default async function AxonClientPortalPage({
   searchParams
 }: {
-  searchParams?: PortalSearchParams;
+  searchParams?: Promise<PortalSearchParams>;
 }) {
+  const resolvedSearchParams = await searchParams;
   const supabase = await criarClienteServidor();
   const {
     data: { user }
@@ -83,7 +84,7 @@ export default async function AxonClientPortalPage({
     );
   }
 
-  const requestedClientId = searchParams?.client;
+  const requestedClientId = resolvedSearchParams?.client;
   const profile = profiles.find((item) => item.id === requestedClientId) || profiles[0];
 
   if (profile.status !== "active") {
