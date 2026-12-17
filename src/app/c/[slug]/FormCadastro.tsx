@@ -10,7 +10,7 @@ import {
   soDigitos,
   telefoneValido
 } from "@/lib/telefone";
-import { criarCliente } from "@/lib/supabase/client";
+import { criarClientePublico } from "@/lib/supabase/publico";
 
 export default function FormCadastro({
   slug,
@@ -45,7 +45,7 @@ export default function FormCadastro({
 
     setCarregando(true);
 
-    const { data, error } = await criarCliente().rpc("cadastrar_cliente", {
+    const { data, error } = await criarClientePublico().rpc("cadastrar_cliente", {
       p_slug: slug,
       p_nome: nome.trim(),
       p_telefone: soDigitos(telefone),
