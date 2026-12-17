@@ -23,13 +23,20 @@ begin
     raise exception 'anon must not execute axon_client_update_my_profile';
   end if;
 
-  -- Authenticated application sessions retain the intended RPC access.
+  -- Authenticated sessions retain only user-facing Axon RPCs.
   if not has_function_privilege('authenticated', 'public.axon_client_create_agency(text)'::regprocedure, 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.axon_client_get_my_profile()'::regprocedure, 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.axon_client_is_owner(uuid)'::regprocedure, 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.axon_client_review_delivery(uuid,text,text)'::regprocedure, 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.axon_client_update_my_profile(jsonb)'::regprocedure, 'EXECUTE') then
+     or not has_function_privilege('authenticated', 'public.axon_client_review_delivery(uuid,text,text)'::regprocedure, 'EXECUTE') then
     raise exception 'authenticated role lost a required Axon RPC permission';
+  end if;
+
+  -- Service role retains all five reviewed RPCs for trusted server-side use.
+  if not has_function_privilege('service_role', 'public.axon_client_create_agency(text)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_get_my_profile()'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_is_owner(uuid)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_review_delivery(uuid,text,text)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_update_my_profile(jsonb)'::regprocedure, 'EXECUTE') then
+    raise exception 'service_role lost a required Axon RPC permission';
   end if;
 
   -- Pin the legacy helper functions to pg_catalog.
