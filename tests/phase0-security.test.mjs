@@ -48,6 +48,30 @@ test("portal invitation RPCs pin search_path and preserve least-privilege grants
   assert.match(sql, /grant execute on function public\.axon_client_consume_portal_invite\(text, uuid\)\s+to service_role/i);
 });
 
+test("legacy single-client profile RPCs are restricted to service_role", async () => {
+  const sql = await source("supabase/migrations/20261217151103_axon_phase0_narrow_legacy_rpc_execution.sql");
+
+  assert.ok(sql.includes("revoke all on function public.axon_client_get_my_profile()"));
+  assert.ok(sql.includes("from public, anon, authenticated"));
+  assert.ok(sql.includes("grant execute on function public.axon_client_get_my_profile()"));
+  assert.ok(sql.includes("revoke all on function public.axon_client_update_my_profile(jsonb)"));
+  assert.ok(sql.includes("grant execute on function public.axon_client_update_my_profile(jsonb)"));
+});
+
+test("public loyalty RPCs are anonymous-only and signup uses a non-persistent client", async () => {
+  const sql = await source("supabase/migrations/20261217151103_axon_phase0_narrow_legacy_rpc_execution.sql");
+  const code = await source("src/app/c/[slug]/FormCadastro.tsx");
+
+  for (const rpc of ["loja_publica", "cartao_cliente", "cadastrar_cliente"]) {
+    assert.ok(sql.includes("revoke all on function public." + rpc + "("));
+    assert.ok(sql.includes("grant execute on function public." + rpc + "("));
+  }
+
+  assert.ok(code.includes('import { criarClientePublico } from "@/lib/supabase/publico";'));
+  assert.ok(code.includes('await criarClientePublico().rpc("cadastrar_cliente", {'));
+  assert.ok(!code.includes('criarCliente().rpc("cadastrar_cliente", {'));
+});
+
 test("ad integrations require a verified session for user operations", async () => {
   const code = await source("supabase/functions/axon-client-ads/index.ts");
   assert.match(code, /const authorization = req\.headers\.get\("Authorization"\)/);
