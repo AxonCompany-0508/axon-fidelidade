@@ -36,7 +36,7 @@ O run #35 validou o código da aplicação e os testes de compatibilidade assín
 ## 3. Migrations e banco
 
 Histórico atual:
-- 34 migrations aplicadas no Supabase.
+- 35 migrations aplicadas no Supabase.
 - 34 arquivos locais em \`supabase/migrations/\`.
 - 0 migrations aplicadas sem arquivo local.
 - 0 arquivos locais sem migration aplicada.
@@ -113,3 +113,26 @@ O pipeline aprovado executou nove testes Node, \`tsc --noEmit\` e \`next build\`
 - Não editar migrations já aplicadas.
 - Não alterar permissões RLS em massa nem expor arquivos privados.
 - A próxima fase funcional deve começar pelo contrato de dados do módulo Tarefas, que conecta Método, Rotina, Reuniões e Conteúdo.
+
+
+## 8. Revisão dos RPCs de convite — 17/12/2026
+
+Migration aplicada ao projeto Supabase e versionada nesta branch:
+
+- `20261217150449_axon_phase0_harden_invitation_rpc_search_path`
+
+### Correções aplicadas
+- `axon_client_claim_my_invitation()`: `search_path` fixado como vazio; EXECUTE explicitamente permitido a `authenticated` e `service_role`, removido de `PUBLIC/anon`.
+- `axon_client_consume_portal_invite(text, uuid)`: `search_path` fixado como vazio; EXECUTE explicitamente restrito a `service_role`, removido de `PUBLIC/anon/authenticated`.
+- Os corpos das funções e a lógica de consumo do convite não foram alterados.
+- A Edge Function `axon-client-invites` foi revisada: ações autenticadas validam o Bearer token com `auth.getUser`; o fluxo de ativação usa o usuário recém-criado; o consumo é executado pelo cliente administrativo com service role; token é armazenado como hash SHA-256, possui validade e marcação de uso único.
+- Nenhum registro de cliente, convite ou usuário foi modificado pela migration.
+
+### Verificação após aplicação
+A consulta de permissões retornou:
+- `anon`: sem EXECUTE nas duas RPCs.
+- `authenticated`: EXECUTE somente em `axon_client_claim_my_invitation()`.
+- `service_role`: EXECUTE nas duas RPCs.
+- Ambas as funções continuam `SECURITY DEFINER`, agora com `search_path=""`.
+
+Foram adicionados testes persistentes em `tests/phase0-security.test.mjs` e `supabase/tests/axon_phase0_security.sql` para cobrir o search_path e a matriz de permissões.
