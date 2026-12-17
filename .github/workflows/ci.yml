@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: axon-client-ci-\${{ github.ref }}
+  group: axon-client-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,9 +31,6 @@ jobs:
         with:
           node-version: 22
 
-      # A package lock is not yet tracked in this repository. Until the
-      # migration reconciliation is complete, install from the pinned
-      # framework/runtime versions in package.json and visible semver ranges.
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
