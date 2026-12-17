@@ -2,7 +2,7 @@
 
 **Branch:** `phase1/operational-core`  
 **Escopo:** primeira entrega funcional do sistema operacional da agência.  
-**Status:** código, migration e testes preparados na branch de produto; não aplicado ao schema de produção.
+**Status:** a tabela operacional da Fase 1 já foi criada no Supabase de produção; a interface permanece aguardando publicação. A evolução de responsáveis está sendo preparada separadamente e ainda não foi aplicada ao banco de produção.
 
 ## Por que Tarefas primeiro
 
@@ -22,7 +22,7 @@ Cada tarefa pertence simultaneamente a uma agência e a uma empresa. Registra t�
 
 A Central de tarefas permite criar tarefas para uma empresa, definir prioridade e prazo, indicar responsável e escolher se a tarefa é interna ou compartilhada. A equipe pode filtrar por empresa, status e texto, e atualizar o andamento.
 
-A atribuição inicial oferece o usuário atual ou “A definir”. Uma próxima evolução poderá selecionar qualquer membro da equipe, depois que a interface de gestão de acessos estiver implementada.
+A tarefa pode ser atribuída a qualquer integrante da equipe da mesma agência ou ficar “A definir”. O painel também permite filtrar e trocar o responsável depois da criação.
 
 ## Experiência do cliente
 

@@ -14,6 +14,19 @@ type TaskClient = {
   company_name: string | null;
 };
 
+type AgencyMember = {
+  user_id: string;
+  display_name: string;
+  role: string;
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: "Proprietário",
+  admin: "Administrador",
+  manager: "Gestor",
+  member: "Equipe"
+};
+
 type TaskRow = {
   id: string;
   agency_id: string;
@@ -107,6 +120,9 @@ export default function TasksWorkspace(props: Props) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"open" | "all" | TaskStatus>("open");
   const [clientFilter, setClientFilter] = useState("all");
+  const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const [agencyMembers, setAgencyMembers] = useState<AgencyMember[]>([]);
+  const [memberWarning, setMemberWarning] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -116,12 +132,50 @@ export default function TasksWorkspace(props: Props) {
     dueDate: "",
     priority: "normal" as TaskPriority,
     visibility: "internal" as TaskVisibility,
-    responsible: "me"
+    responsible: props.userId
   });
+
+  const currentUserName = props.mode === "agency" ? props.userName : "Equipe Axon";
+  const memberOptions = useMemo(() => {
+    if (!isAgency) return [];
+    const currentUser: AgencyMember = {
+      user_id: props.userId,
+      display_name: currentUserName,
+      role: "member"
+    };
+    return agencyMembers.some((member) => member.user_id === props.userId)
+      ? agencyMembers
+      : [currentUser, ...agencyMembers];
+  }, [agencyMembers, currentUserName, isAgency, props.userId]);
 
   const scopeKey = props.mode === "agency"
     ? "agency:" + props.agencyId
     : "client:" + props.clientId;
+
+  useEffect(() => {
+    if (!isAgency) return;
+    let active = true;
+
+    async function loadAgencyMembers() {
+      const { data, error: membersError } = await supabase.rpc(
+        "axon_client_list_agency_members",
+        { p_agency_id: props.agencyId }
+      );
+
+      if (!active) return;
+      if (membersError) {
+        setAgencyMembers([]);
+        setMemberWarning("Não foi possível carregar a equipe completa. Você ainda pode atribuir tarefas à sua própria conta.");
+        return;
+      }
+
+      setAgencyMembers((data || []) as AgencyMember[]);
+      setMemberWarning("");
+    }
+
+    void loadAgencyMembers();
+    return () => { active = false; };
+  }, [isAgency, props.agencyId, supabase]);
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
@@ -185,12 +239,16 @@ export default function TasksWorkspace(props: Props) {
         ? task.status !== "done" && task.status !== "cancelled"
         : task.status === statusFilter);
     const matchesClient = !isAgency || clientFilter === "all" || task.client_id === clientFilter;
+    const matchesAssignee =
+      !isAgency ||
+      assigneeFilter === "all" ||
+      (assigneeFilter === "none" ? !task.assigned_to : task.assigned_to === assigneeFilter);
     const matchesSearch =
       !search.trim() ||
       (task.title + " " + (task.description || "") + " " + (task.assignee_label || ""))
         .toLocaleLowerCase("pt-BR")
         .includes(search.trim().toLocaleLowerCase("pt-BR"));
-    return matchesStatus && matchesClient && matchesSearch;
+    return matchesStatus && matchesClient && matchesAssignee && matchesSearch;
   });
 
   const openCount = tasks.filter((task) => task.status !== "done" && task.status !== "cancelled").length;
@@ -217,7 +275,12 @@ export default function TasksWorkspace(props: Props) {
     setNotice("");
 
     try {
-      const responsible = form.responsible === "me";
+      const assignee = form.responsible === "none"
+        ? null
+        : memberOptions.find((member) => member.user_id === form.responsible) || null;
+      if (form.responsible !== "none" && !assignee) {
+        throw new Error("O responsável selecionado não faz mais parte da equipe. Escolha outra pessoa.");
+      }
       const dueAt = form.dueDate
         ? new Date(form.dueDate + "T12:00:00").toISOString()
         : null;
@@ -232,8 +295,8 @@ export default function TasksWorkspace(props: Props) {
           status: "todo",
           priority: form.priority,
           visibility: form.visibility,
-          assigned_to: responsible ? props.userId : null,
-          assignee_label: responsible ? props.userName : null,
+          assigned_to: assignee?.user_id || null,
+          assignee_label: assignee?.display_name || null,
           due_at: dueAt,
           source_module: "manual",
           created_by: props.userId
@@ -250,7 +313,7 @@ export default function TasksWorkspace(props: Props) {
         dueDate: "",
         priority: "normal",
         visibility: "internal",
-        responsible: "me"
+        responsible: props.userId
       });
       setShowForm(false);
       setNotice(
@@ -307,6 +370,66 @@ export default function TasksWorkspace(props: Props) {
     } finally {
       setSavingTaskId("");
     }
+  }
+
+  async function updateTaskAssignee(task: TaskRow, nextAssigneeId: string) {
+    if (props.mode !== "agency" || savingTaskId) return;
+
+    const assignee = nextAssigneeId === "none"
+      ? null
+      : memberOptions.find((member) => member.user_id === nextAssigneeId) || null;
+    if (nextAssigneeId !== "none" && !assignee) {
+      setError("Esse integrante não está mais disponível na equipe.");
+      return;
+    }
+
+    setSavingTaskId(task.id);
+    setError("");
+    setNotice("");
+
+    try {
+      const { data, error: updateError } = await supabase
+        .from("axon_client_tasks")
+        .update({
+          assigned_to: assignee?.user_id || null,
+          assignee_label: assignee?.display_name || null,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", task.id)
+        .eq("agency_id", props.agencyId)
+        .select(SELECT_FIELDS)
+        .single();
+
+      if (updateError) throw updateError;
+      setTasks((current) => current.map((item) => item.id === task.id ? data as TaskRow : item));
+      setNotice(assignee ? "Responsável atualizado." : "Tarefa deixada sem responsável.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível atualizar o responsável.");
+    } finally {
+      setSavingTaskId("");
+    }
+  }
+
+  function renderAssigneeSelect(task: TaskRow) {
+    if (props.mode !== "agency") return null;
+    return (
+      <label className="ax-task-assignee-control">
+        <span>Responsável</span>
+        <select
+          value={task.assigned_to || "none"}
+          disabled={savingTaskId === task.id}
+          onChange={(event) => void updateTaskAssignee(task, event.target.value)}
+          aria-label={"Alterar responsável de " + task.title}
+        >
+          <option value="none">A definir</option>
+          {memberOptions.map((member) => (
+            <option key={member.user_id} value={member.user_id}>
+              {member.display_name} · {ROLE_LABELS[member.role] || "Equipe"}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
   }
 
   function renderStatusSelect(task: TaskRow) {
@@ -392,9 +515,14 @@ export default function TasksWorkspace(props: Props) {
             <label>
               <span>Responsável</span>
               <select value={form.responsible} onChange={(event) => setForm((current) => ({ ...current, responsible: event.target.value }))}>
-                <option value="me">{props.mode === "agency" ? props.userName : "Equipe Axon"}</option>
                 <option value="none">A definir</option>
+                {memberOptions.map((member) => (
+                  <option key={member.user_id} value={member.user_id}>
+                    {member.display_name} · {ROLE_LABELS[member.role] || "Equipe"}
+                  </option>
+                ))}
               </select>
+              {memberWarning && <small className="ax-task-member-warning">{memberWarning}</small>}
             </label>
             <label>
               <span>Visibilidade</span>
@@ -431,6 +559,15 @@ export default function TasksWorkspace(props: Props) {
             {clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}
           </select>
         )}
+        {isAgency && (
+          <select value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)} aria-label="Filtrar tarefas por responsável">
+            <option value="all">Todos os responsáveis</option>
+            <option value="none">Sem responsável</option>
+            {memberOptions.map((member) => (
+              <option key={member.user_id} value={member.user_id}>{member.display_name}</option>
+            ))}
+          </select>
+        )}
       </div>
 
       {loading ? (
@@ -461,11 +598,12 @@ export default function TasksWorkspace(props: Props) {
                   <div className="ax-task-meta">
                     {isAgency && <span className="ax-task-company">{company}</span>}
                     <span className={"ax-task-visibility " + task.visibility}>{task.visibility === "client" ? "Compartilhada" : "Interna"}</span>
-                    <span>Responsável: {task.assignee_label || "A definir"}</span>
+                    <span>Responsável: {task.assigned_to ? task.assignee_label || "Membro da equipe" : "A definir"}</span>
                     <span className={overdue ? "is-overdue" : ""}>{overdue ? "Vencida em " : "Prazo: "}{taskDate(task.due_at)}</span>
                   </div>
                 </div>
                 <div className="ax-task-card-side">
+                  {isAgency && renderAssigneeSelect(task)}
                   {renderStatusSelect(task)}
                   <span className={"ax-task-status-pill " + task.status}>{STATUS_LABELS[task.status]}</span>
                 </div>
