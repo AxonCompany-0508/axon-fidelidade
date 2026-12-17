@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - phase0/stabilization-security
+      - phase2/team-assignees
   pull_request:
     branches:
       - feat/client-multi-company-access
+      - phase1/operational-core
       - main
   workflow_dispatch:
 
