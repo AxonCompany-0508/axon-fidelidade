@@ -37,7 +37,7 @@ test("agency dashboard exposes the operational task workspace", async () => {
   const code = await source("src/app/axon-client/_components/AgencyDashboard.tsx");
   assert.match(code, /type Section = .*"tasks"/);
   assert.match(code, /label: "Tarefas"/);
-  assert.match(code, /<TasksWorkspace\\s+mode="agency"/);
+  assert.match(code, /<TasksWorkspace\s+mode="agency"/);
   assert.match(code, /section === "tasks"/);
 });
 
