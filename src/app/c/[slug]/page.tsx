@@ -23,9 +23,10 @@ async function buscarLoja(slug: string): Promise<LojaPublica | null> {
 export async function generateMetadata({
   params
 }: {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const loja = await buscarLoja(params.slug);
+  const { slug } = await params;
+  const loja = await buscarLoja(slug);
   if (!loja) return { title: "Loja não encontrada" };
 
   const titulo = `Cartão fidelidade — ${loja.nome}`;
@@ -42,10 +43,11 @@ export default async function PaginaCadastro({
   params,
   searchParams
 }: {
-  params: { slug: string };
-  searchParams: { o?: string };
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ o?: string }>;
 }) {
-  const loja = await buscarLoja(params.slug);
+  const [{ slug }, resolvedSearchParams] = await Promise.all([params, searchParams]);
+  const loja = await buscarLoja(slug);
   if (!loja) notFound();
 
   return (
@@ -73,7 +75,7 @@ export default async function PaginaCadastro({
 
         <FormCadastro
           slug={loja.slug}
-          origem={searchParams.o || null}
+          origem={resolvedSearchParams.o || null}
           selosParaPremio={loja.selos_para_premio}
         />
       </div>
