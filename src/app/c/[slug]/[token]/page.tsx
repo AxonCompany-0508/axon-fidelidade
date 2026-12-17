@@ -26,9 +26,10 @@ async function buscarCartao(token: string): Promise<Cartao | null> {
 export async function generateMetadata({
   params
 }: {
-  params: { token: string };
+  params: Promise<{ token: string }>;
 }): Promise<Metadata> {
-  const c = await buscarCartao(params.token);
+  const { token } = await params;
+  const c = await buscarCartao(token);
   if (!c) return { title: "Cartão não encontrado" };
 
   const faltam = Math.max(c.selos_para_premio - c.selos, 0);
@@ -53,9 +54,10 @@ export async function generateMetadata({
 export default async function PaginaCartao({
   params
 }: {
-  params: { slug: string; token: string };
+  params: Promise<{ slug: string; token: string }>;
 }) {
-  const c = await buscarCartao(params.token);
+  const { token } = await params;
+  const c = await buscarCartao(token);
   if (!c) notFound();
 
   const meta = Math.max(c.selos_para_premio, 1);
