@@ -1,0 +1,51 @@
+# Axon Client — Fase 1: núcleo operacional de tarefas
+
+**Branch:** `phase1/operational-core`  
+**Escopo:** primeira entrega funcional do sistema operacional da agência.  
+**Status:** código, migration e testes preparados na branch de produto; não aplicado ao schema de produção.
+
+## Por que Tarefas primeiro
+
+Tarefas será a unidade de execução compartilhada por Método, Rotina, Conteúdo e Reuniões. Cada uma dessas áreas poderá gerar, atribuir ou concluir tarefas sem manter quadros de trabalho paralelos. As tarefas comerciais da Central Comercial permanecem separadas: elas representam follow-ups de leads e não atividades de clientes.
+
+## Modelo funcional
+
+Cada tarefa pertence simultaneamente a uma agência e a uma empresa. Registra título, descrição, status, prioridade, responsável, prazo, origem funcional e visibilidade.
+
+- **Interna:** só a equipe da agência pode consultar ou alterar.
+- **Compartilhada:** a empresa vinculada pode consultar e atualizar o andamento.
+- **A fazer, Em andamento, Aguardando, Concluída e Cancelada:** estados da operação.
+- **Baixa, Normal, Alta e Urgente:** prioridade.
+- **Manual, Método, Rotina, Conteúdo, Reunião e Report:** origens possíveis, para permitir vínculos futuros.
+
+## Experiência da agência
+
+A Central de tarefas permite criar tarefas para uma empresa, definir prioridade e prazo, indicar responsável e escolher se a tarefa é interna ou compartilhada. A equipe pode filtrar por empresa, status e texto, e atualizar o andamento.
+
+A atribuição inicial oferece o usuário atual ou “A definir”. Uma próxima evolução poderá selecionar qualquer membro da equipe, depois que a interface de gestão de acessos estiver implementada.
+
+## Experiência do cliente
+
+O portal apresenta somente tarefas compartilhadas pela agência para a empresa atualmente selecionada. O cliente pode atualizar o status para A fazer, Em andamento, Aguardando ou Concluída. O cliente não cria, exclui, reatribui ou altera a visibilidade da tarefa.
+
+## Isolamento e autorização
+
+- Chave estrangeira composta `(client_id, agency_id)` impede relacionar uma tarefa à empresa de outra agência.
+- RLS permite leitura ampla à equipe da agência; o cliente só recebe linhas com `visibility = 'client'` e membership válida para a mesma empresa.
+- Inserção exige membership de equipe e `created_by = auth.uid()`.
+- Exclusão é restrita a owner/admin.
+- RPC de atualização pelo cliente verifica membership e visibilidade dentro do banco e aceita somente os estados publicados para o portal.
+- A UI também filtra por empresa e visibilidade; essa filtragem é complementar, não substitui RLS.
+
+## Limite desta entrega
+
+O módulo não envia ainda notificações push dedicadas de nova tarefa; o dispatcher e a Edge Function de notificações precisam receber um novo evento com payload e template próprios. Também não há seleção de múltiplos responsáveis nesta primeira versão. As próximas dependências são:
+1. gestão de equipe e responsáveis;
+2. Método, para converter plano estratégico em tarefas;
+3. Rotina, para gerar tarefas recorrentes;
+4. Reuniões, para criar tarefas a partir de decisões;
+5. Conteúdo, para organizar produção e aprovações.
+
+## Publicação
+
+A migration deve ser aplicada e validada primeiro em um ambiente Supabase de desenvolvimento. A produção não foi modificada nesta etapa. Depois dos testes de RLS e dos fluxos de agência/cliente, a mudança pode ser integrada à branch de produção e publicada.

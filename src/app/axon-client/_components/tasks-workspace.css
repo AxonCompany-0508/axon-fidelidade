@@ -1,0 +1,72 @@
+.ax-tasks-workspace{display:grid;gap:16px;color:var(--text,#F6EFE7)}
+.ax-tasks-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.ax-task-eyebrow{display:block;margin-bottom:7px;color:#F0A15F;font-size:9px;font-weight:850;letter-spacing:1.5px}
+.ax-tasks-header h2{margin:0;font:800 22px/1.15 "Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.4px}
+.ax-tasks-header p{max-width:700px;margin:7px 0 0;color:#A99788;font-size:12px;line-height:1.6}
+.ax-task-primary{min-height:40px;padding:0 15px;border:1px solid #FF9A4B66;border-radius:10px;background:linear-gradient(135deg,#FF8A32,#F16B16);color:#241308;font-size:11px;font-weight:850;cursor:pointer;white-space:nowrap}
+.ax-task-primary:disabled{opacity:.55;cursor:wait}
+.ax-task-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ax-task-metrics article{min-width:0;padding:15px 16px;border:1px solid #423126;border-radius:12px;background:linear-gradient(145deg,#211811,#17110D);display:grid;gap:7px}
+.ax-task-metrics span{color:#A89482;font-size:10px;font-weight:700}
+.ax-task-metrics strong{font:800 25px/1 "Bricolage Grotesque",Inter,sans-serif;color:#F9EFE4}
+.ax-task-metrics article.is-alert strong{color:#FF9B7D}
+.ax-task-form{padding:18px;border:1px solid #60422C;border-radius:14px;background:#1A130E;display:grid;gap:15px}
+.ax-task-form-heading{display:grid;gap:4px}
+.ax-task-form-heading b{font-size:14px}
+.ax-task-form-heading span,.ax-task-form-footer>span{color:#A99788;font-size:10px;line-height:1.5}
+.ax-task-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ax-task-form-grid label{display:grid;gap:6px;min-width:0}
+.ax-task-form-grid label.wide{grid-column:1/-1}
+.ax-task-form-grid label>span,.ax-task-status-control>span{color:#C7B7A8;font-size:10px;font-weight:750}
+.ax-task-form-grid input,.ax-task-form-grid select,.ax-task-form-grid textarea,.ax-task-toolbar input,.ax-task-toolbar select,.ax-task-status-control select{width:100%;min-width:0;min-height:40px;padding:9px 11px;border:1px solid #46352A;border-radius:9px;background:#100C09;color:#F7EFE6;font:500 12px Inter,system-ui,sans-serif;outline:none}
+.ax-task-form-grid textarea{resize:vertical;min-height:82px;line-height:1.5}
+.ax-task-form-grid input:focus,.ax-task-form-grid select:focus,.ax-task-form-grid textarea:focus,.ax-task-toolbar input:focus,.ax-task-toolbar select:focus,.ax-task-status-control select:focus{border-color:#E98A44;box-shadow:0 0 0 3px #E98A4418}
+.ax-task-form-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
+.ax-task-notice,.ax-task-error{padding:11px 13px;border:1px solid #398C6F66;border-radius:9px;background:#164C3C30;color:#A8E7CF;font-size:11px;line-height:1.5}
+.ax-task-error{border-color:#C06B5E77;background:#642B2638;color:#FFC0B4}
+.ax-task-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) minmax(140px,190px) minmax(150px,210px);gap:9px}
+.ax-task-list{display:grid;gap:9px}
+.ax-task-card{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:16px;border:1px solid #3A2D23;border-radius:12px;background:linear-gradient(145deg,#1B1510,#15100D);min-width:0}
+.ax-task-card.is-overdue{border-color:#A85E4F88}
+.ax-task-card-main{min-width:0;flex:1}
+.ax-task-card-title-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ax-task-card h3{margin:0;color:#F7EEE4;font-size:13px;line-height:1.45}
+.ax-task-priority,.ax-task-visibility,.ax-task-status-pill{display:inline-flex;align-items:center;border:1px solid transparent;border-radius:20px;padding:4px 8px;font-size:8px;font-weight:850;letter-spacing:.3px;white-space:nowrap}
+.ax-task-priority.low{background:#FFFFFF0A;color:#AFA398;border-color:#FFFFFF12}
+.ax-task-priority.normal{background:#2E4F6233;color:#A7D2E7;border-color:#5A91A544}
+.ax-task-priority.high{background:#7A4A1E38;color:#FFD09C;border-color:#C27B3C66}
+.ax-task-priority.urgent{background:#702E2938;color:#FFB4A7;border-color:#C96E5F77}
+.ax-task-description{margin:8px 0 0;color:#AE9F91;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.ax-task-meta{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;margin-top:12px;color:#938273;font-size:9px}
+.ax-task-company{color:#F0B17D;font-weight:800}
+.ax-task-visibility.internal{background:#FFFFFF0A;border-color:#FFFFFF14;color:#B6A99D}
+.ax-task-visibility.client{background:#14564133;border-color:#278C6B55;color:#8EE0C1}
+.ax-task-meta>span.is-overdue{color:#FF9C87;font-weight:850}
+.ax-task-card-side{width:148px;flex:0 0 148px;display:grid;gap:8px}
+.ax-task-status-control{display:grid;gap:5px}
+.ax-task-status-control select{min-height:35px;padding:6px 8px;font-size:10px}
+.ax-task-status-pill{justify-self:start}
+.ax-task-status-pill.todo{background:#FFFFFF0A;color:#C2B6A9}
+.ax-task-status-pill.in_progress{background:#2D4D6A42;color:#A9D2F2}
+.ax-task-status-pill.waiting{background:#71491F3B;color:#FFD09C}
+.ax-task-status-pill.done{background:#14564133;color:#8EE0C1}
+.ax-task-status-pill.cancelled{background:#FFFFFF0A;color:#9E9187}
+.ax-task-empty{display:grid;justify-items:center;gap:8px;padding:36px 20px;border:1px dashed #55402F;border-radius:12px;background:#1A130D;text-align:center;color:#A99685;font-size:11px}
+.ax-task-empty>b{color:#F5E9DC;font-size:13px}
+.ax-task-empty p{max-width:420px;margin:0;line-height:1.6}
+.ax-task-empty-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#2B4E3D;color:#9DE3C5;font-size:19px}
+.ax-task-footnote{margin:0;color:#827264;font-size:9px;line-height:1.5}
+@media(max-width:760px){
+ .ax-tasks-header{flex-direction:column;align-items:stretch}
+ .ax-task-primary{width:100%}
+ .ax-task-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .ax-task-metrics article{padding:13px}
+ .ax-task-toolbar{grid-template-columns:1fr}
+ .ax-task-card{flex-direction:column;gap:13px}
+ .ax-task-card-side{width:100%;flex-basis:auto;grid-template-columns:minmax(0,1fr) auto;align-items:end}
+ .ax-task-status-control{min-width:0}
+ .ax-task-form-grid{grid-template-columns:1fr}
+ .ax-task-form-grid label.wide{grid-column:auto}
+ .ax-task-form-footer{align-items:stretch;flex-direction:column}
+ .ax-task-form-footer .ax-task-primary{width:100%}
+}
