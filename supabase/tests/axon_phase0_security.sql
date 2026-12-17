@@ -74,6 +74,38 @@ begin
     raise exception 'axon_client_consume_portal_invite search_path is not empty and pinned';
   end if;
 
+  -- Obsolete single-client profile RPCs are unavailable to API user roles.
+  if has_function_privilege('anon', 'public.axon_client_get_my_profile()'::regprocedure, 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.axon_client_get_my_profile()'::regprocedure, 'EXECUTE')
+     or has_function_privilege('anon', 'public.axon_client_update_my_profile(jsonb)'::regprocedure, 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.axon_client_update_my_profile(jsonb)'::regprocedure, 'EXECUTE') then
+    raise exception 'Legacy single-client profile RPCs are exposed to API users';
+  end if;
+
+  if not has_function_privilege('service_role', 'public.axon_client_get_my_profile()'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.axon_client_update_my_profile(jsonb)'::regprocedure, 'EXECUTE') then
+    raise exception 'A required server-side legacy profile RPC permission is missing';
+  end if;
+
+  -- Public loyalty routes remain available to anon, but not to authenticated sessions.
+  if has_function_privilege('authenticated', 'public.loja_publica(text)'::regprocedure, 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cartao_cliente(text)'::regprocedure, 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cadastrar_cliente(text,text,text,date,boolean,text)'::regprocedure, 'EXECUTE') then
+    raise exception 'Public loyalty RPCs still grant authenticated execution';
+  end if;
+
+  if not has_function_privilege('anon', 'public.loja_publica(text)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('anon', 'public.cartao_cliente(text)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('anon', 'public.cadastrar_cliente(text,text,text,date,boolean,text)'::regprocedure, 'EXECUTE') then
+    raise exception 'A required public loyalty RPC is unavailable to anon';
+  end if;
+
+  if not has_function_privilege('service_role', 'public.loja_publica(text)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.cartao_cliente(text)'::regprocedure, 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.cadastrar_cliente(text,text,text,date,boolean,text)'::regprocedure, 'EXECUTE') then
+    raise exception 'A server-side public loyalty RPC permission is missing';
+  end if;
+
   -- Core tenant tables must keep RLS enabled.
   if exists (
     select 1
