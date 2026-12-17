@@ -15,7 +15,7 @@ export type Origem = {
 export default async function PaginaQr() {
   const { loja, papel } = await sessaoAtual();
 
-  const { data } = (await criarClienteServidor())
+  const { data } = await (await criarClienteServidor())
     .from("origens")
     .select("id, nome, token")
     .eq("loja_id", loja.id)
