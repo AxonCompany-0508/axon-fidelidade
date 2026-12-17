@@ -446,40 +446,58 @@ A linha do tempo `axon_client_activities` pode registrar eventos relevantes de t
 11. Criar testes de permissões, tenant e fluxos críticos para cada módulo novo.
 12. Não publicar alterações visuais ou funcionais sem build, validação de tipos e teste do fluxo afetado.
 
-## 12. Consistência entre migrations do banco e Git
+## 12. Consistência entre migrations do banco e Git — reconciliada
 
-Foi encontrada uma lacuna relevante de reprodutibilidade:
+No retrato inicial desta auditoria havia 31 migrations aplicadas e 23 arquivos locais. A Fase 0 recuperou o SQL exato diretamente de \`supabase_migrations.schema_migrations.statements\`, removeu sete arquivos órfãos/duplicados e reconstruiu a sequência original.
 
-- O histórico do Supabase contém **31 migrations aplicadas**.
-- A branch auditada contém **23 arquivos SQL** em `supabase/migrations/`.
-- Há migrations aplicadas cujos arquivos não aparecem no repositório, incluindo a fundação de uploads, arquivamento de conversas, multiempresa, permissões auxiliares de memberships, ajustes de RLS do Storage e correção de datas `AAAA-MM`.
-- Há também nomes/versões de arquivos locais que não correspondem exatamente ao identificador registrado no histórico do banco. Alguns parecem representar a mesma intenção funcional, mas isso precisa ser comparado pelo SQL, não presumido.
+**Estado atual verificado em 17/12/2026:**
+- 34 migrations aplicadas no Supabase.
+- 34 arquivos em \`supabase/migrations/\`.
+- Nenhuma versão aplicada sem arquivo.
+- Nenhum arquivo local sem versão aplicada.
 
-Migrations aplicadas sem arquivo com a mesma versão na branch:
-- `20261207193243` — uploads de mídia do Axon Client.
-- `20261208123511` — arquivamento de conversas.
-- `20261210181219` — memberships multiempresa.
-- `20261210181414` — permissões dos helpers de membership.
-- `20261210181436` — restrição de helpers de acesso para anon.
-- `20261210183754` e `20261210183803` — correções de RLS/qualificação de caminhos no Storage.
-- `20261216123610` — normalização de timestamps da importação de prospecção.
+Três migrations foram acrescentadas durante a Fase 0, com os identificadores gerados pelo próprio Supabase:
+- \`20261217131634_axon_phase0_harden_rpc_grants_and_search_path\`
+- \`20261217133037_axon_phase0_rls_initplan_and_policy_consolidation\`
+- \`20261217133109_axon_phase0_rls_auth_initplan\`
 
-**Classificação: risco alto de manutenção e recuperação.** O banco de produção contém alterações que a branch não consegue reproduzir integralmente a partir dos arquivos versionados. Isso afeta onboarding de ambiente, rollback, homologação, recuperação de desastre e entendimento futuro do schema.
+O processo e a regra de manutenção estão registrados em \`docs/AXON_CLIENT_MIGRATION_RECONCILIATION.md\`. A reconciliação não reaplicou nenhuma migration histórica; somente as três migrations novas foram executadas.
 
-Ação obrigatória antes de novas alterações estruturais:
-1. Comparar o conteúdo das migrations aplicadas com os arquivos locais de versão semelhante.
-2. Recuperar e versionar o SQL exato das migrations ausentes, sem reaplicar as alterações no banco.
-3. Conferir o histórico de migrations e gerar um baseline/reconciliação reproduzível para novos ambientes.
-4. Nunca renomear/reexecutar migration aplicada como forma de corrigir o histórico; mudanças novas devem ter migrations novas e idempotentes quando apropriado.
+## 13. Qualidade de testes, entrega e estabilização — estado pós-Fase 0
 
-## 13. Qualidade de testes e entrega — lacuna identificada
+O retrato inicial não tinha suíte de testes rastreável, lockfile nem workflow de CI. A Fase 0 corrigiu essa base:
 
+- \`package-lock.json\` agora está versionado.
+- CI do GitHub em \`.github/workflows/ci.yml\` executa instalação com \`npm ci\`, testes, TypeScript e build.
+- O runner usa Node.js 22.
+- Existem testes automatizados para grants de RPC, autenticação dos convites, autenticação das integrações de anúncios, exposição de chaves públicas, normalização de datas, chamadas assíncronas do cliente Supabase e regras de RLS.
+- \`npm test\` e \`npm run typecheck\` passaram no pipeline.
+- O build de produção passou no pipeline após as correções de compatibilidade do App Router.
+- O helper do Supabase no servidor agora aguarda \`cookies()\`; páginas e rotas que o usam também aguardam a criação do cliente.
+- Páginas dinâmicas agora aguardam \`params\` e \`searchParams\` no formato suportado pelo Next 15.
+- A opção obsoleta \`optimizeFonts\` foi removida de \`next.config.mjs\`.
 
-Na árvore de arquivos do commit auditado não foram encontrados arquivos `*.test.*`/`*.spec.*`, diretórios de testes automatizados, configuração de Playwright/Cypress/Vitest/Jest ou workflows de GitHub Actions. O `package.json` possui scripts `dev`, `build`, `start` e `lint`, mas não possui script `test`.
+**Runtime atualizado:** Next.js \`15.5.31\`, React/React DOM \`19.2.9\`, TypeScript com target \`ES2017\`. Next.js 15 está em Maintenance LTS com correções de segurança publicadas até 31/01/2027; a migração para Next.js 16 (Active LTS) deve ser planejada e validada como etapa seguinte, sem misturar essa mudança principal com os módulos operacionais. Consulte a [política oficial de suporte do Next.js](https://nextjs.org/support-policy).
 
-Isso não prova ausência de qualquer teste manual, mas confirma que o repositório não apresenta uma suíte automatizada rastreável. Para uma plataforma multiempresa com dados financeiros e arquivos privados, testes automatizados de RLS, convites, permissões, aprovação, notificações e isolamento de dados devem ser criados antes de ampliar a superfície do produto.
+### Segurança e desempenho após as correções
 
-Também não foi encontrado lockfile de dependências (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` ou equivalente) nem workflow de CI no GitHub. Isso reduz a reprodutibilidade do build e permite resolução diferente de dependências entre ambientes. Incluir um lockfile versionado e uma pipeline mínima de lint, typecheck, build e testes deve fazer parte da Fase 0. A versão de Next.js observada é `14.2.15`; o log de build da Vercel já emitiu aviso de segurança/depreciação para essa versão, então a atualização deve ser planejada e validada separadamente, sem misturar a migração do framework com a criação de módulos funcionais.
+- As cinco RPCs administrativas revisadas não são mais executáveis por \`anon\`; o papel \`authenticated\` manteve as permissões necessárias.
+- \`gerar_token\` e \`unaccent_simples\` agora usam \`search_path\` fixo.
+- Os helpers de identidade do Axon usam \`(select auth.uid())\` e as policies relevantes foram otimizadas para avaliação por instrução.
+- As policies duplicadas de leitura de clientes e inserção de mensagens foram consolidadas preservando a união das condições de acesso da equipe e do cliente.
+- Após a última migration, o advisor de desempenho retornou **zero warnings**.
+- Os advisors ainda apontam 3 funções públicas \`SECURITY DEFINER\` do produto de fidelidade (\`cadastrar_cliente\`, \`cartao_cliente\`, \`loja_publica\`). Elas são usadas por fluxos públicos e não foram removidas sem revisão funcional.
+- O advisor aponta ainda funções \`SECURITY DEFINER\` acessíveis a usuários autenticados, usadas pelos fluxos autorizados e pelas policies RLS. Não foram revogadas em massa.
+- A extensão \`pg_net\` continua no schema \`public\`; sua movimentação foi adiada até mapear referências e agendamentos que poderiam depender dela.
+
+### Pendências externas e verificações ainda necessárias
+
+1. **Proteção contra senhas vazadas:** o advisor do Supabase continua indicando essa opção desabilitada. Ela precisa ser ativada no painel do Supabase em Authentication → Settings → Password Security → Leaked Password Protection. [Documentação oficial](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+2. **Teste E2E autenticado:** ainda não foi executado um fluxo completo com sessões reais de proprietário, equipe e clientes de duas empresas diferentes. A suíte atual é de regressão estática e de banco; não substitui esse teste.
+3. **Next.js 16:** agendar a migração para a linha Active LTS depois da estabilização atual e antes do fim do suporte ao Next 15.
+4. **Performance de índices:** os avisos de índice não usado e chaves estrangeiras sem índice de cobertura foram preservados para avaliação com dados de tráfego; não remover/criar dezenas de índices em massa sem medir consultas reais.
+
+**Status de publicação:** as alterações da Fase 0 estão isoladas na branch \`phase0/stabilization-security\`. Não foram promovidas para produção durante esta execução.
 
 ## 14. Limites desta auditoria
 
