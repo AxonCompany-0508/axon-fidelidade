@@ -30,11 +30,12 @@ function brl(v: number) {
 export default async function PaginaResultados({
   searchParams
 }: {
-  searchParams: { p?: string };
+  searchParams: Promise<{ p?: string }>;
 }) {
   const { loja, papel } = await sessaoAtual();
-  const dias = PERIODOS.some((x) => String(x.dias) === searchParams.p)
-    ? Number(searchParams.p)
+  const resolvedSearchParams = await searchParams;
+  const dias = PERIODOS.some((x) => String(x.dias) === resolvedSearchParams.p)
+    ? Number(resolvedSearchParams.p)
     : 90;
 
   const { data } = await (await criarClienteServidor()).rpc("resultados", {
