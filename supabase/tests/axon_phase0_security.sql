@@ -113,6 +113,28 @@ begin
     raise exception 'A server-side public loyalty RPC permission is missing';
   end if;
 
+  -- Both loyalty send overloads must enforce campaign/store tenant matching.
+  if not exists (
+    select 1
+    from pg_proc p
+    where p.oid = 'public.registrar_envio(uuid,uuid)'::regprocedure
+      and position('Campanha não pertence a esta loja.' in pg_get_functiondef(p.oid)) > 0
+      and position('c.loja_id = v_loja' in pg_get_functiondef(p.oid)) > 0
+  ) then
+    raise exception 'Two-argument registrar_envio is missing the campaign/store guard';
+  end if;
+
+  if not exists (
+    select 1
+    from pg_proc p
+    where p.oid = 'public.registrar_envio(uuid,uuid,text)'::regprocedure
+      and position('Campanha não pertence a esta loja.' in pg_get_functiondef(p.oid)) > 0
+      and position('c.loja_id = v_loja' in pg_get_functiondef(p.oid)) > 0
+      and pg_get_function_arguments(p.oid) like '%DEFAULT ''campanha''::text%'
+  ) then
+    raise exception 'Three-argument registrar_envio lost its campaign/store guard or default';
+  end if;
+
   -- Core tenant tables must keep RLS enabled.
   if exists (
     select 1
