@@ -46,6 +46,21 @@ O módulo não envia ainda notificações push dedicadas de nova tarefa; o dispa
 4. Reuniões, para criar tarefas a partir de decisões;
 5. Conteúdo, para organizar produção e aprovações.
 
+## Validação gratuita automatizada
+
+O workflow `.github/workflows/phase1-sql-integration.yml` executa a migration em um PostgreSQL 16 temporário dentro do GitHub Actions (runner padrão de repositório público). O banco é descartado ao final do job; não cria projeto, branch ou consumo de compute no Supabase.
+
+A bateria de integração:
+- prepara as tabelas-base e reproduz a lógica dos três helpers de membership usados em produção;
+- aplica a migration real da Fase 1;
+- verifica grants, políticas RLS, permissões da RPC e índices;
+- simula usuário da agência, usuários de duas empresas diferentes e usuário sem vínculo;
+- confirma que tarefas internas e de outras empresas não vazam para o portal;
+- confirma que o cliente atualiza o status apenas pela RPC autorizada;
+- verifica bloqueio de status inválido e vínculo entre cliente e agência incompatíveis.
+
+**Limite conhecido:** esse teste valida o comportamento SQL e o isolamento de linhas em PostgreSQL, mas não substitui uma verificação final dentro do Supabase para Auth/PostgREST e entrega de eventos Realtime. Nenhum teste aplica a migration na produção.
+
 ## Publicação
 
 A migration deve ser aplicada e validada primeiro em um ambiente Supabase de desenvolvimento. A produção não foi modificada nesta etapa. Depois dos testes de RLS e dos fluxos de agência/cliente, a mudança pode ser integrada à branch de produção e publicada.
