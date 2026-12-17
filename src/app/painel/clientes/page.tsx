@@ -36,7 +36,7 @@ function situacaoDe(ultimo: string | null, risco: number, inativo: number): Situ
 export default async function PaginaClientes() {
   const { loja } = await sessaoAtual();
 
-  const { data } = (await criarClienteServidor())
+  const { data } = await (await criarClienteServidor())
     .from("clientes")
     .select("id, nome, telefone, selos, total_pedidos, ultimo_pedido_em, consentimento_em, criado_em")
     .eq("loja_id", loja.id)
