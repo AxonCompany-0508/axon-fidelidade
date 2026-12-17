@@ -1,0 +1,65 @@
+name: Axon Phase 1 SQL integration
+
+on:
+  push:
+    branches:
+      - phase1/operational-core
+    paths:
+      - "supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql"
+      - "supabase/tests/axon_phase1_tasks.sql"
+      - "tests/sql/**"
+      - ".github/workflows/phase1-sql-integration.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql"
+      - "supabase/tests/axon_phase1_tasks.sql"
+      - "tests/sql/**"
+      - ".github/workflows/phase1-sql-integration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  phase1-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: axon_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d axon_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: axon_test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Prepare isolated Supabase-compatible schema
+        run: psql --set ON_ERROR_STOP=1 --file tests/sql/phase1-bootstrap.sql
+
+      - name: Apply Phase 1 task migration
+        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql
+
+      - name: Validate grants, RLS policies, RPC and indexes
+        run: psql --set ON_ERROR_STOP=1 --file supabase/tests/axon_phase1_tasks.sql
+
+      - name: Exercise real role-based access and tenant isolation
+        run: psql --set ON_ERROR_STOP=1 --file tests/sql/phase1-rls-integration.sql
