@@ -1,12 +1,13 @@
 -- Runtime RLS and tenant-isolation checks for the Phase 1 task module.
 -- Run after phase1-bootstrap.sql and the task migration.
 
-INSERT INTO auth.users (id) VALUES
-  ('30000000-0000-4000-8000-000000000001'),
-  ('30000000-0000-4000-8000-000000000002'),
-  ('30000000-0000-4000-8000-000000000003'),
-  ('30000000-0000-4000-8000-000000000004'),
-  ('30000000-0000-4000-8000-000000000005');
+INSERT INTO auth.users (id, raw_user_meta_data) VALUES
+  ('30000000-0000-4000-8000-000000000001', '{"full_name":"Gabriel Camargo"}'::jsonb),
+  ('30000000-0000-4000-8000-000000000002', '{"full_name":"Cliente A"}'::jsonb),
+  ('30000000-0000-4000-8000-000000000003', '{"full_name":"Cliente B"}'::jsonb),
+  ('30000000-0000-4000-8000-000000000004', '{"full_name":"Cliente C"}'::jsonb),
+  ('30000000-0000-4000-8000-000000000005', '{"full_name":"Usuário sem vínculo"}'::jsonb),
+  ('30000000-0000-4000-8000-000000000006', '{"full_name":"Marina Costa"}'::jsonb);
 
 INSERT INTO public.axon_client_agencies (id) VALUES
   ('10000000-0000-4000-8000-000000000001'),
@@ -18,7 +19,8 @@ INSERT INTO public.axon_client_clients (id, agency_id, name, company_name) VALUE
   ('20000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000002', 'Cliente C', 'Empresa C');
 
 INSERT INTO public.axon_client_agency_members (agency_id, user_id, role) VALUES
-  ('10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'owner');
+  ('10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'owner'),
+  ('10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000006', 'manager');
 
 INSERT INTO public.axon_client_client_memberships (client_id, user_id, access_level) VALUES
   ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'client'),
@@ -204,4 +206,92 @@ BEGIN
 END
 $tenant_foreign_key$;
 
-SELECT 'Phase 1 task RLS integration checks passed' AS result;
+-- Agency member directory is scoped to the requested agency.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000001', false);
+DO $agency_member_directory$
+DECLARE
+  v_count integer;
+  v_name text;
+  v_role text;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.axon_client_list_agency_members('10000000-0000-4000-8000-000000000001');
+  IF v_count <> 2 THEN
+    RAISE EXCEPTION 'Agency A should list exactly two members; got %', v_count;
+  END IF;
+
+  SELECT display_name, role INTO v_name, v_role
+  FROM public.axon_client_list_agency_members('10000000-0000-4000-8000-000000000001')
+  WHERE user_id = '30000000-0000-4000-8000-000000000006';
+  IF v_name <> 'Marina Costa' OR v_role <> 'manager' THEN
+    RAISE EXCEPTION 'Agency member directory did not return the expected name and role';
+  END IF;
+END
+$agency_member_directory$;
+RESET ROLE;
+
+-- A client cannot enumerate the agency team.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '30000000-0000-4000-8000-000000000002', false);
+DO $client_cannot_list_team$
+BEGIN
+  BEGIN
+    PERFORM * FROM public.axon_client_list_agency_members('10000000-0000-4000-8000-000000000001');
+  EXCEPTION WHEN insufficient_privilege THEN
+    RETURN;
+  END;
+  RAISE EXCEPTION 'Client user unexpectedly listed the agency team';
+END
+$client_cannot_list_team$;
+RESET ROLE;
+
+-- A task cannot be assigned to a user outside the agency.
+DO $assignee_tenant_fk$
+DECLARE
+  v_rejected boolean := false;
+  v_assignee uuid;
+  v_agency uuid;
+BEGIN
+  BEGIN
+    INSERT INTO public.axon_client_tasks (agency_id, client_id, title, assigned_to, created_by)
+    VALUES (
+      '10000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000001',
+      'Atribuição de outra agência deve falhar',
+      '30000000-0000-4000-8000-000000000004',
+      '30000000-0000-4000-8000-000000000001'
+    );
+  EXCEPTION WHEN foreign_key_violation THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Cross-agency task assignment unexpectedly succeeded';
+  END IF;
+
+  INSERT INTO public.axon_client_tasks (agency_id, client_id, title, assigned_to, created_by)
+  VALUES (
+    '10000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000001',
+    'Tarefa atribuída à Marina',
+    '30000000-0000-4000-8000-000000000006',
+    '30000000-0000-4000-8000-000000000001'
+  );
+
+  DELETE FROM public.axon_client_agency_members
+  WHERE agency_id = '10000000-0000-4000-8000-000000000001'
+    AND user_id = '30000000-0000-4000-8000-000000000006';
+
+  SELECT assigned_to, agency_id INTO v_assignee, v_agency
+  FROM public.axon_client_tasks
+  WHERE title = 'Tarefa atribuída à Marina';
+  IF v_assignee IS NOT NULL THEN
+    RAISE EXCEPTION 'Removing an agency member should clear the task assignee';
+  END IF;
+  IF v_agency <> '10000000-0000-4000-8000-000000000001' THEN
+    RAISE EXCEPTION 'Removing an assignee unexpectedly changed the task agency';
+  END IF;
+END
+$assignee_tenant_fk$;
+
+SELECT 'Phase 1 and Phase 2 task integration checks passed' AS result;

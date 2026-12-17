@@ -1,17 +1,20 @@
-name: Axon Phase 1 SQL integration
+name: Axon task and assignee SQL integration
 
 on:
   push:
     branches:
       - phase1/operational-core
+      - phase2/team-assignees
     paths:
       - "supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql"
+      - "supabase/migrations/20261217193000_axon_phase2_task_assignees.sql"
       - "supabase/tests/axon_phase1_tasks.sql"
       - "tests/sql/**"
       - ".github/workflows/phase1-sql-integration.yml"
   pull_request:
     paths:
       - "supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql"
+      - "supabase/migrations/20261217193000_axon_phase2_task_assignees.sql"
       - "supabase/tests/axon_phase1_tasks.sql"
       - "tests/sql/**"
       - ".github/workflows/phase1-sql-integration.yml"
@@ -57,6 +60,9 @@ jobs:
 
       - name: Apply Phase 1 task migration
         run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql
+
+      - name: Apply Phase 2 agency-safe assignee migration
+        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261217193000_axon_phase2_task_assignees.sql
 
       - name: Validate grants, RLS policies, RPC and indexes
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/axon_phase1_tasks.sql

@@ -20,7 +20,8 @@ $roles$;
 CREATE SCHEMA IF NOT EXISTS auth;
 
 CREATE TABLE auth.users (
-  id uuid PRIMARY KEY
+  id uuid PRIMARY KEY,
+  raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 
 CREATE OR REPLACE FUNCTION auth.uid()
