@@ -97,3 +97,12 @@ test("month-only prospect timestamps are normalized before timestamptz casts", a
   assert.match(sql, /axon_internal_prospect_import_batch/);
   assert.match(sql, /axon_internal_prospect_import_companies/);
 });
+
+test("loyalty send RPCs keep campaign ownership within the customer's store", async () => {
+  const sql = await source("supabase/migrations/20261217151422_axon_phase0_enforce_loyalty_campaign_tenant_match.sql");
+
+  assert.equal((sql.match(/Campanha não pertence a esta loja\\./g) || []).length, 2);
+  assert.equal((sql.match(/and c\\.loja_id = v_loja/g) || []).length, 2);
+  assert.equal((sql.match(/p_campanha is not null/g) || []).length, 2);
+  assert.match(sql, /p_tipo text default 'campanha'::text/);
+});
