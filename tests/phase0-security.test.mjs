@@ -17,8 +17,8 @@ test("Phase 0 migration restricts the five reviewed Axon RPCs", async () => {
   ];
 
   for (const name of functions) {
-    assert.match(sql, new RegExp("revoke all on function public\." + name + "\("));
-    assert.match(sql, new RegExp("grant execute on function public\." + name + "\(.*\) to authenticated, service_role"));
+    assert.match(sql, new RegExp("revoke all on function public\\." + name + "\\("));
+    assert.match(sql, new RegExp("grant execute on function public\\." + name + "\\(.*\\) to authenticated, service_role"));
   }
 
   assert.match(sql, /alter function public\.gerar_token\(integer\) set search_path = pg_catalog/);
@@ -39,13 +39,13 @@ test("portal invitations validate the authenticated user and one-time token", as
 test("portal invitation RPCs pin search_path and preserve least-privilege grants", async () => {
   const sql = await source("supabase/migrations/20261217150449_axon_phase0_harden_invitation_rpc_search_path.sql");
 
-  assert.match(sql, /alter function public\.axon_client_claim_my_invitation\(\)\\s+set search_path = ''/i);
-  assert.match(sql, /alter function public\.axon_client_consume_portal_invite\(text, uuid\)\\s+set search_path = ''/i);
+  assert.match(sql, /alter function public\.axon_client_claim_my_invitation\(\)\s+set search_path = ''/i);
+  assert.match(sql, /alter function public\.axon_client_consume_portal_invite\(text, uuid\)\s+set search_path = ''/i);
 
-  assert.match(sql, /revoke all on function public\.axon_client_claim_my_invitation\(\)\\s+from public, anon/i);
-  assert.match(sql, /grant execute on function public\.axon_client_claim_my_invitation\(\)\\s+to authenticated, service_role/i);
-  assert.match(sql, /revoke all on function public\.axon_client_consume_portal_invite\(text, uuid\)\\s+from public, anon, authenticated/i);
-  assert.match(sql, /grant execute on function public\.axon_client_consume_portal_invite\(text, uuid\)\\s+to service_role/i);
+  assert.match(sql, /revoke all on function public\.axon_client_claim_my_invitation\(\)\s+from public, anon/i);
+  assert.match(sql, /grant execute on function public\.axon_client_claim_my_invitation\(\)\s+to authenticated, service_role/i);
+  assert.match(sql, /revoke all on function public\.axon_client_consume_portal_invite\(text, uuid\)\s+from public, anon, authenticated/i);
+  assert.match(sql, /grant execute on function public\.axon_client_consume_portal_invite\(text, uuid\)\s+to service_role/i);
 });
 
 test("ad integrations require a verified session for user operations", async () => {
