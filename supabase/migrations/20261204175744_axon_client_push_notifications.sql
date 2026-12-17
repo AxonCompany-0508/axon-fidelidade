@@ -8,7 +8,7 @@ create table public.axon_client_notifications (
   title text not null check (char_length(title) between 1 and 160),
   body text not null check (char_length(body) between 1 and 360),
   target_url text not null default '/axon-client'
-    check (left(target_url, 12) = '/axon-client'),
+    check (left(target_url, 11) = '/axon-client'),
   event_key text not null unique,
   related_record_id uuid not null,
   read_at timestamptz null,

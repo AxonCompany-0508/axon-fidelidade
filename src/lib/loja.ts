@@ -19,7 +19,7 @@ export type Sessao = {
  * Se estiver logado mas ainda não tem loja, manda para o cadastro.
  */
 export async function sessaoAtual(): Promise<Sessao> {
-  const supabase = criarClienteServidor();
+  const supabase = await criarClienteServidor();
 
   const {
     data: { user }

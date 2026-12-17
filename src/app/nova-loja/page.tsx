@@ -5,7 +5,7 @@ import { criarClienteServidor } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 export default async function NovaLoja() {
-  const supabase = criarClienteServidor();
+  const supabase = await criarClienteServidor();
 
   const {
     data: { user }

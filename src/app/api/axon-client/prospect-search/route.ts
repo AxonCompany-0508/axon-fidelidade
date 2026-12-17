@@ -95,7 +95,7 @@ async function searchOverpass(query: string): Promise<{ payload: OverpassPayload
 
 export async function POST(request: Request) {
   try {
-    const supabase = criarClienteServidor();
+    const supabase = await criarClienteServidor();
     const { data: auth, error: authError } = await supabase.auth.getUser();
     if (authError || !auth.user) return NextResponse.json({error:"Sessão expirada. Entre novamente."},{status:401});
 

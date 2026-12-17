@@ -2,7 +2,8 @@ import { SectionView } from "../components/axon-views";
 
 const allowed = ["clientes", "projetos", "campanhas", "entregas", "atividades", "mensagens", "relatorios", "equipe", "configuracoes"];
 
-export default function AxonClientSection({ params }: { params: { section: string } }) {
-  const section = allowed.includes(params.section) ? params.section : "not-found";
+export default async function AxonClientSection({ params }: { params: Promise<{ section: string }> }) {
+  const { section: requestedSection } = await params;
+  const section = allowed.includes(requestedSection) ? requestedSection : "not-found";
   return <SectionView section={section} />;
 }

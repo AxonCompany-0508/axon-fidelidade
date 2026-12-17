@@ -1,3 +1,4 @@
+
 alter table public.axon_client_campaigns
   add constraint axon_client_campaigns_id_client_agency_key
   unique (id, client_id, agency_id);
@@ -69,30 +70,58 @@ revoke all on table public.axon_client_goals from anon, public;
 grant select, insert, update, delete on table public.axon_client_performance_snapshots to authenticated;
 grant select, insert, update, delete on table public.axon_client_goals to authenticated;
 
-create policy axon_client_performance_select on public.axon_client_performance_snapshots
+drop policy if exists axon_client_performance_select on public.axon_client_performance_snapshots;
+create policy axon_client_performance_select
+  on public.axon_client_performance_snapshots
   for select to authenticated
   using (public.axon_client_is_member(agency_id) or public.axon_client_is_client(client_id, agency_id));
-create policy axon_client_performance_insert on public.axon_client_performance_snapshots
+
+drop policy if exists axon_client_performance_insert on public.axon_client_performance_snapshots;
+create policy axon_client_performance_insert
+  on public.axon_client_performance_snapshots
   for insert to authenticated
-  with check (public.axon_client_is_member(agency_id) and created_by = (select auth.uid()));
-create policy axon_client_performance_update on public.axon_client_performance_snapshots
+  with check (
+    public.axon_client_is_member(agency_id)
+    and created_by = (select auth.uid())
+  );
+
+drop policy if exists axon_client_performance_update on public.axon_client_performance_snapshots;
+create policy axon_client_performance_update
+  on public.axon_client_performance_snapshots
   for update to authenticated
   using (public.axon_client_is_member(agency_id))
   with check (public.axon_client_is_member(agency_id));
-create policy axon_client_performance_delete on public.axon_client_performance_snapshots
+
+drop policy if exists axon_client_performance_delete on public.axon_client_performance_snapshots;
+create policy axon_client_performance_delete
+  on public.axon_client_performance_snapshots
   for delete to authenticated
   using (public.axon_client_is_admin(agency_id));
 
-create policy axon_client_goals_select on public.axon_client_goals
+drop policy if exists axon_client_goals_select on public.axon_client_goals;
+create policy axon_client_goals_select
+  on public.axon_client_goals
   for select to authenticated
   using (public.axon_client_is_member(agency_id) or public.axon_client_is_client(client_id, agency_id));
-create policy axon_client_goals_insert on public.axon_client_goals
+
+drop policy if exists axon_client_goals_insert on public.axon_client_goals;
+create policy axon_client_goals_insert
+  on public.axon_client_goals
   for insert to authenticated
-  with check (public.axon_client_is_member(agency_id) and created_by = (select auth.uid()));
-create policy axon_client_goals_update on public.axon_client_goals
+  with check (
+    public.axon_client_is_member(agency_id)
+    and created_by = (select auth.uid())
+  );
+
+drop policy if exists axon_client_goals_update on public.axon_client_goals;
+create policy axon_client_goals_update
+  on public.axon_client_goals
   for update to authenticated
   using (public.axon_client_is_member(agency_id))
   with check (public.axon_client_is_member(agency_id));
-create policy axon_client_goals_delete on public.axon_client_goals
+
+drop policy if exists axon_client_goals_delete on public.axon_client_goals;
+create policy axon_client_goals_delete
+  on public.axon_client_goals
   for delete to authenticated
   using (public.axon_client_is_admin(agency_id));
