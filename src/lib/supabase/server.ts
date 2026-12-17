@@ -2,9 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 
-/** Conexão usada pelas páginas que montam no servidor. */
-export function criarClienteServidor() {
-  const caixaDeCookies = cookies();
+/** Conexão usada pelas páginas que montam no servidor (Next 15+). */
+export async function criarClienteServidor() {
+  const caixaDeCookies = await cookies();
 
   return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
