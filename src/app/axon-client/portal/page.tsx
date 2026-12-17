@@ -11,7 +11,7 @@ export default async function AxonClientPortalPage({
 }: {
   searchParams?: PortalSearchParams;
 }) {
-  const supabase = criarClienteServidor();
+  const supabase = await criarClienteServidor();
   const {
     data: { user }
   } = await supabase.auth.getUser();
