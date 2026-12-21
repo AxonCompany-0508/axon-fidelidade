@@ -7,6 +7,7 @@ import "./tasks-workspace.css";
 type TaskStatus = "todo" | "in_progress" | "waiting" | "done" | "cancelled";
 type TaskPriority = "low" | "normal" | "high" | "urgent";
 type TaskVisibility = "internal" | "client";
+type CalendarView = "month" | "week" | "list";
 
 type TaskClient = {
   id: string;
@@ -66,11 +67,35 @@ const PRIORITY_LABELS: Record<TaskPriority, string> = {
   urgent: "Urgente"
 };
 
+const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
 function localDate(value: Date) {
   const year = value.getFullYear();
   const month = String(value.getMonth() + 1).padStart(2, "0");
   const day = String(value.getDate()).padStart(2, "0");
   return year + "-" + month + "-" + day;
+}
+
+function parseLocalDate(value: string) {
+  const parts = value.split("-").map(Number);
+  return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
+}
+
+function addDays(value: Date, amount: number) {
+  const next = new Date(value);
+  next.setDate(next.getDate() + amount);
+  return next;
+}
+
+function startOfWeek(value: Date) {
+  const start = new Date(value);
+  const mondayOffset = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - mondayOffset);
+  return start;
+}
+
+function taskDateKey(task: TaskRow) {
+  return task.due_at ? localDate(new Date(task.due_at)) : null;
 }
 
 function taskDate(value: string | null) {
@@ -95,6 +120,22 @@ function clientLabel(client: TaskClient | undefined) {
   return client?.company_name || client?.name || "Empresa";
 }
 
+function sortTasks(a: TaskRow, b: TaskRow) {
+  const priorityOrder: Record<TaskPriority, number> = {
+    urgent: 0,
+    high: 1,
+    normal: 2,
+    low: 3
+  };
+  const aDue = a.due_at ? new Date(a.due_at).getTime() : Number.MAX_SAFE_INTEGER;
+  const bDue = b.due_at ? new Date(b.due_at).getTime() : Number.MAX_SAFE_INTEGER;
+  if (aDue !== bDue) return aDue - bDue;
+  if (priorityOrder[a.priority] !== priorityOrder[b.priority]) {
+    return priorityOrder[a.priority] - priorityOrder[b.priority];
+  }
+  return Date.parse(b.created_at) - Date.parse(a.created_at);
+}
+
 export default function TasksWorkspace(props: Props) {
   const supabase = useMemo(() => criarCliente(), []);
   const isAgency = props.mode === "agency";
@@ -107,6 +148,12 @@ export default function TasksWorkspace(props: Props) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"open" | "all" | TaskStatus>("open");
   const [clientFilter, setClientFilter] = useState("all");
+  const [calendarView, setCalendarView] = useState<CalendarView>("month");
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1, 12);
+  });
+  const [selectedDate, setSelectedDate] = useState(() => localDate(new Date()));
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -178,25 +225,111 @@ export default function TasksWorkspace(props: Props) {
     };
   }, [loadTasks, props.agencyId, props.mode, props.mode === "client" ? props.clientId : "", scopeKey, supabase]);
 
-  const filteredTasks = tasks.filter((task) => {
-    const matchesStatus =
-      statusFilter === "all" ||
+  const scopedTasks = useMemo(() => tasks.filter((task) => {
+    const matchesClient = !isAgency || clientFilter === "all" || task.client_id === clientFilter;
+    const searchable = (task.title + " " + (task.description || "") + " " + (task.assignee_label || ""))
+      .toLocaleLowerCase("pt-BR");
+    const matchesSearch = !search.trim() || searchable.includes(search.trim().toLocaleLowerCase("pt-BR"));
+    return matchesClient && matchesSearch;
+  }), [tasks, isAgency, clientFilter, search]);
+
+  const filteredTasks = useMemo(() => scopedTasks.filter((task) => {
+    return statusFilter === "all" ||
       (statusFilter === "open"
         ? task.status !== "done" && task.status !== "cancelled"
         : task.status === statusFilter);
-    const matchesClient = !isAgency || clientFilter === "all" || task.client_id === clientFilter;
-    const matchesSearch =
-      !search.trim() ||
-      (task.title + " " + (task.description || "") + " " + (task.assignee_label || ""))
-        .toLocaleLowerCase("pt-BR")
-        .includes(search.trim().toLocaleLowerCase("pt-BR"));
-    return matchesStatus && matchesClient && matchesSearch;
-  });
+  }), [scopedTasks, statusFilter]);
+
+  const sortedTasks = useMemo(() => [...filteredTasks].sort(sortTasks), [filteredTasks]);
+  const tasksByDate = useMemo(() => {
+    const grouped = new Map<string, TaskRow[]>();
+    for (const task of filteredTasks) {
+      const key = taskDateKey(task);
+      if (!key) continue;
+      const current = grouped.get(key) || [];
+      current.push(task);
+      grouped.set(key, current);
+    }
+    for (const [key, value] of grouped) grouped.set(key, value.sort(sortTasks));
+    return grouped;
+  }, [filteredTasks]);
+
+  const allTasksByDate = useMemo(() => {
+    const grouped = new Map<string, TaskRow[]>();
+    for (const task of scopedTasks) {
+      const key = taskDateKey(task);
+      if (!key) continue;
+      const current = grouped.get(key) || [];
+      current.push(task);
+      grouped.set(key, current);
+    }
+    return grouped;
+  }, [scopedTasks]);
 
   const openCount = tasks.filter((task) => task.status !== "done" && task.status !== "cancelled").length;
   const inProgressCount = tasks.filter((task) => task.status === "in_progress").length;
   const overdueCount = tasks.filter(isOverdue).length;
   const doneCount = tasks.filter((task) => task.status === "done").length;
+  const todayKey = localDate(new Date());
+  const selectedDateObject = parseLocalDate(selectedDate);
+  const selectedDayTasks = tasksByDate.get(selectedDate) || [];
+  const selectedDayAllTasks = allTasksByDate.get(selectedDate) || [];
+  const selectedDayDone = selectedDayAllTasks.filter((task) => task.status === "done").length;
+  const selectedDayProgress = selectedDayAllTasks.length
+    ? Math.round((selectedDayDone / selectedDayAllTasks.length) * 100)
+    : 0;
+
+  const calendarDays = useMemo(() => {
+    if (calendarView === "week") {
+      const first = startOfWeek(parseLocalDate(selectedDate));
+      return Array.from({ length: 7 }, (_, index) => addDays(first, index));
+    }
+    const firstOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1, 12);
+    const first = startOfWeek(firstOfMonth);
+    return Array.from({ length: 42 }, (_, index) => addDays(first, index));
+  }, [calendarView, selectedDate, currentMonth]);
+
+  const calendarHeading = calendarView === "week"
+    ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" }).format(calendarDays[0]) +
+      " – " +
+      new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).format(calendarDays[6])
+    : new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(currentMonth);
+  const selectedDateHeading = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long"
+  }).format(selectedDateObject);
+  const selectedMonthKey = currentMonth.getMonth();
+
+  function selectCalendarDay(value: Date) {
+    setSelectedDate(localDate(value));
+    setCurrentMonth(new Date(value.getFullYear(), value.getMonth(), 1, 12));
+  }
+
+  function navigateCalendar(direction: number) {
+    if (calendarView === "week") {
+      const next = addDays(selectedDateObject, direction * 7);
+      setSelectedDate(localDate(next));
+      setCurrentMonth(new Date(next.getFullYear(), next.getMonth(), 1, 12));
+      return;
+    }
+    const nextMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + direction, 1, 12);
+    setCurrentMonth(nextMonth);
+    setSelectedDate(localDate(nextMonth));
+  }
+
+  function goToToday() {
+    const today = new Date();
+    setSelectedDate(localDate(today));
+    setCurrentMonth(new Date(today.getFullYear(), today.getMonth(), 1, 12));
+  }
+
+  function openNewTask() {
+    setForm((current) => ({ ...current, dueDate: selectedDate }));
+    setShowForm(true);
+    setError("");
+    setNotice("");
+  }
 
   async function createTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -243,11 +376,12 @@ export default function TasksWorkspace(props: Props) {
 
       if (insertError) throw insertError;
       setTasks((current) => [data as TaskRow, ...current]);
+      if (form.dueDate) selectCalendarDay(parseLocalDate(form.dueDate));
       setForm({
         clientId: form.clientId,
         title: "",
         description: "",
-        dueDate: "",
+        dueDate: selectedDate,
         priority: "normal",
         visibility: "internal",
         responsible: "me"
@@ -331,36 +465,114 @@ export default function TasksWorkspace(props: Props) {
     );
   }
 
+  function renderTaskCard(task: TaskRow, compact = false) {
+    const overdue = isOverdue(task);
+    const company = isAgency ? clientLabel(clients.find((client) => client.id === task.client_id)) : "";
+    return (
+      <article className={"ax-task-card " + (overdue ? "is-overdue " : "") + (compact ? "is-compact" : "")} key={task.id}>
+        <div className="ax-task-card-main">
+          <div className="ax-task-card-title-row">
+            <h3>{task.title}</h3>
+            <span className={"ax-task-priority " + task.priority}>{PRIORITY_LABELS[task.priority]}</span>
+          </div>
+          {task.description && <p className="ax-task-description">{task.description}</p>}
+          <div className="ax-task-meta">
+            {isAgency && <span className="ax-task-company">{company}</span>}
+            <span className={"ax-task-visibility " + task.visibility}>{task.visibility === "client" ? "Compartilhada" : "Interna"}</span>
+            <span>Responsável: {task.assignee_label || "A definir"}</span>
+            <span className={overdue ? "is-overdue" : ""}>{overdue ? "Vencida em " : "Prazo: "}{taskDate(task.due_at)}</span>
+          </div>
+        </div>
+        <div className="ax-task-card-side">
+          {renderStatusSelect(task)}
+          <span className={"ax-task-status-pill " + task.status}>{STATUS_LABELS[task.status]}</span>
+        </div>
+      </article>
+    );
+  }
+
+  function renderCalendarDay(day: Date, compact = false) {
+    const key = localDate(day);
+    const dayTasks = tasksByDate.get(key) || [];
+    const done = dayTasks.filter((task) => task.status === "done").length;
+    const overdue = dayTasks.filter(isOverdue).length;
+    const isCurrentMonth = day.getMonth() === selectedMonthKey;
+    const isSelected = key === selectedDate;
+    const isToday = key === todayKey;
+
+    return (
+      <button
+        key={key}
+        type="button"
+        className={[
+          "ax-task-calendar-day",
+          isSelected ? "is-selected" : "",
+          isToday ? "is-today" : "",
+          !isCurrentMonth && calendarView === "month" ? "is-outside" : "",
+          compact ? "is-week-day" : ""
+        ].filter(Boolean).join(" ")}
+        onClick={() => selectCalendarDay(day)}
+        aria-pressed={isSelected}
+        aria-label={new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(day) + ", " + dayTasks.length + " tarefas"}
+      >
+        <span className="ax-task-calendar-day-top">
+          <b>{day.getDate()}</b>
+          <small>{dayTasks.length ? dayTasks.length + (dayTasks.length === 1 ? " tarefa" : " tarefas") : "—"}</small>
+        </span>
+        <span className="ax-task-calendar-markers" aria-hidden="true">
+          {dayTasks.slice(0, 4).map((task) => (
+            <i key={task.id} className={"status-" + task.status} />
+          ))}
+          {dayTasks.length > 4 && <em>+{dayTasks.length - 4}</em>}
+        </span>
+        <span className="ax-task-calendar-preview">
+          {dayTasks.slice(0, compact ? 3 : 2).map((task) => (
+            <span key={task.id} className={"priority-" + task.priority}>{task.title}</span>
+          ))}
+          {dayTasks.length > (compact ? 3 : 2) && <small>+{dayTasks.length - (compact ? 3 : 2)} outras</small>}
+          {dayTasks.length > 0 && done === dayTasks.length && <small className="day-complete">Dia concluído</small>}
+          {overdue > 0 && <small className="day-overdue">{overdue} atrasada(s)</small>}
+        </span>
+      </button>
+    );
+  }
+
+  const noDateTasks = sortedTasks.filter((task) => !task.due_at);
+  const datedTasks = sortedTasks.filter((task) => Boolean(task.due_at));
+  const allDayCount = selectedDayAllTasks.length;
+  const hiddenByStatusCount = Math.max(0, allDayCount - selectedDayTasks.length);
+
   return (
     <section className={"ax-tasks-workspace " + (isAgency ? "is-agency" : "is-client")}>
-      <header className="ax-tasks-header">
+      <header className="ax-tasks-header ax-tasks-header-redesigned">
         <div>
-          <span className="ax-task-eyebrow">{isAgency ? "OPERAÇÃO DA AGÊNCIA" : "ACOMPANHAMENTO DA EMPRESA"}</span>
-          <h2>{isAgency ? "Central de tarefas" : "Tarefas e próximos passos"}</h2>
+          <span className="ax-task-eyebrow">{isAgency ? "PLANEJAMENTO E EXECUÇÃO" : "ACOMPANHAMENTO DA EMPRESA"}</span>
+          <h2>{isAgency ? "Agenda de tarefas" : "Agenda e próximos passos"}</h2>
           <p>
             {isAgency
-              ? "Organize a execução da equipe e compartilhe com cada empresa apenas o que ela precisa acompanhar."
-              : "Acompanhe o que está em andamento e atualize a equipe quando uma atividade avançar."}
+              ? "Tenha clareza sobre o que precisa avançar, o que está em andamento e o que já foi entregue."
+              : "Acompanhe as atividades compartilhadas pela equipe e atualize o andamento de cada uma."}
           </p>
         </div>
         {isAgency && (
-          <button className="ax-task-primary" type="button" onClick={() => { setShowForm((value) => !value); setError(""); }}>
-            {showForm ? "Fechar formulário" : "＋ Nova tarefa"}
+          <button className="ax-task-primary" type="button" onClick={openNewTask}>
+            ＋ Nova tarefa
           </button>
         )}
       </header>
 
       <div className="ax-task-metrics">
-        <article><span>Em aberto</span><strong>{openCount}</strong></article>
-        <article><span>Em andamento</span><strong>{inProgressCount}</strong></article>
-        <article className={overdueCount > 0 ? "is-alert" : ""}><span>Vencidas</span><strong>{overdueCount}</strong></article>
-        <article><span>Concluídas</span><strong>{doneCount}</strong></article>
+        <article><span>Em aberto</span><strong>{openCount}</strong><small>Precisam avançar</small></article>
+        <article><span>Em andamento</span><strong>{inProgressCount}</strong><small>Em execução</small></article>
+        <article className={overdueCount > 0 ? "is-alert" : ""}><span>Vencidas</span><strong>{overdueCount}</strong><small>{overdueCount ? "Precisam de atenção" : "Tudo em dia"}</small></article>
+        <article><span>Concluídas</span><strong>{doneCount}</strong><small>Entregas realizadas</small></article>
       </div>
 
       {showForm && isAgency && (
         <form className="ax-task-form" onSubmit={createTask}>
           <div className="ax-task-form-heading">
-            <div><b>Nova tarefa</b><span>Defina o que precisa ser feito, para qual empresa e quem deve acompanhar.</span></div>
+            <div><b>Nova tarefa</b><span>A atividade ficará vinculada à empresa e à data escolhida.</span></div>
+            <button className="ax-task-form-close" type="button" onClick={() => setShowForm(false)} aria-label="Fechar formulário">×</button>
           </div>
           <div className="ax-task-form-grid">
             <label className="wide">
@@ -373,7 +585,7 @@ export default function TasksWorkspace(props: Props) {
             </label>
             <label className="wide">
               <span>Título da tarefa</span>
-              <input required minLength={2} maxLength={180} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Ex.: Aprovar roteiro da campanha de dezembro" />
+              <input required minLength={2} maxLength={180} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Ex.: Aprovar roteiro da campanha" />
             </label>
             <label className="wide">
               <span>Descrição</span>
@@ -414,8 +626,8 @@ export default function TasksWorkspace(props: Props) {
       {notice && <div className="ax-task-notice" role="status">{notice}</div>}
       {error && <div className="ax-task-error" role="alert">{error}</div>}
 
-      <div className="ax-task-toolbar">
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar tarefa…" aria-label="Buscar tarefas" />
+      <div className="ax-task-toolbar ax-task-toolbar-redesigned">
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar tarefa, responsável ou descrição…" aria-label="Buscar tarefas" />
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} aria-label="Filtrar tarefas por status">
           <option value="open">Em aberto</option>
           <option value="all">Todas</option>
@@ -431,52 +643,125 @@ export default function TasksWorkspace(props: Props) {
             {clients.map((client) => <option key={client.id} value={client.id}>{clientLabel(client)}</option>)}
           </select>
         )}
+        <div className="ax-task-view-switch" role="group" aria-label="Modo de visualização">
+          <button type="button" className={calendarView === "month" ? "active" : ""} onClick={() => setCalendarView("month")} aria-pressed={calendarView === "month"}>Mês</button>
+          <button type="button" className={calendarView === "week" ? "active" : ""} onClick={() => setCalendarView("week")} aria-pressed={calendarView === "week"}>Semana</button>
+          <button type="button" className={calendarView === "list" ? "active" : ""} onClick={() => setCalendarView("list")} aria-pressed={calendarView === "list"}>Lista</button>
+        </div>
       </div>
 
       {loading ? (
-        <div className="ax-task-empty">Carregando tarefas…</div>
-      ) : filteredTasks.length === 0 ? (
-        <div className="ax-task-empty">
-          <span className="ax-task-empty-icon">✓</span>
-          <b>{tasks.length === 0 ? "Nenhuma tarefa por enquanto" : "Nenhuma tarefa encontrada"}</b>
-          <p>
-            {tasks.length === 0
-              ? isAgency ? "Crie a primeira tarefa para organizar a operação de um cliente." : "Quando a equipe compartilhar uma tarefa, ela aparecerá aqui."
-              : "Ajuste os filtros ou a busca para encontrar outras tarefas."}
-          </p>
-        </div>
+        <div className="ax-task-empty">Carregando agenda…</div>
       ) : (
-        <div className="ax-task-list">
-          {filteredTasks.map((task) => {
-            const overdue = isOverdue(task);
-            const company = isAgency ? clientLabel(clients.find((client) => client.id === task.client_id)) : "";
-            return (
-              <article className={"ax-task-card " + (overdue ? "is-overdue" : "")} key={task.id}>
-                <div className="ax-task-card-main">
-                  <div className="ax-task-card-title-row">
-                    <h3>{task.title}</h3>
-                    <span className={"ax-task-priority " + task.priority}>{PRIORITY_LABELS[task.priority]}</span>
+        <>
+          {filteredTasks.length === 0 ? (
+            <div className="ax-task-empty">
+              <span className="ax-task-empty-icon">✓</span>
+              <b>{tasks.length === 0 ? "Sua agenda está livre" : "Nenhuma tarefa encontrada"}</b>
+              <p>{tasks.length === 0
+                ? isAgency ? "Crie a primeira tarefa e organize as próximas entregas da operação." : "Quando a equipe compartilhar uma atividade, ela aparecerá aqui."
+                : "Ajuste os filtros para localizar outras atividades."}</p>
+              {isAgency && tasks.length === 0 && <button type="button" className="ax-task-primary" onClick={openNewTask}>Criar primeira tarefa</button>}
+            </div>
+          ) : calendarView === "list" ? (
+            <section className="ax-task-list-view">
+              <div className="ax-task-list-heading">
+                <div><span>VISÃO CONSOLIDADA</span><b>{filteredTasks.length} atividades encontradas</b></div>
+                <button type="button" onClick={goToToday}>Ir para hoje</button>
+              </div>
+              {datedTasks.map((task) => (
+                <div className="ax-task-list-row" key={task.id}>
+                  <div className="ax-task-list-date">
+                    <b>{new Intl.DateTimeFormat("pt-BR", { day: "2-digit" }).format(new Date(task.due_at as string))}</b>
+                    <span>{new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(new Date(task.due_at as string))}</span>
                   </div>
-                  {task.description && <p className="ax-task-description">{task.description}</p>}
-                  <div className="ax-task-meta">
-                    {isAgency && <span className="ax-task-company">{company}</span>}
-                    <span className={"ax-task-visibility " + task.visibility}>{task.visibility === "client" ? "Compartilhada" : "Interna"}</span>
-                    <span>Responsável: {task.assignee_label || "A definir"}</span>
-                    <span className={overdue ? "is-overdue" : ""}>{overdue ? "Vencida em " : "Prazo: "}{taskDate(task.due_at)}</span>
+                  <div className="ax-task-list-row-content">{renderTaskCard(task, true)}</div>
+                </div>
+              ))}
+              {noDateTasks.length > 0 && (
+                <div className="ax-task-undated">
+                  <div className="ax-task-undated-heading"><b>Sem data definida</b><span>{noDateTasks.length} atividades</span></div>
+                  {noDateTasks.map((task) => renderTaskCard(task, true))}
+                </div>
+              )}
+            </section>
+          ) : (
+            <div className="ax-task-planner-layout">
+              <section className="ax-task-calendar-card">
+                <div className="ax-task-calendar-heading">
+                  <div className="ax-task-calendar-heading-copy">
+                    <span>PLANEJAMENTO DA EQUIPE</span>
+                    <h3>{calendarHeading}</h3>
+                    <p>Selecione um dia para abrir a agenda e acompanhar cada entrega.</p>
+                  </div>
+                  <div className="ax-task-calendar-nav">
+                    <button type="button" onClick={() => navigateCalendar(-1)} aria-label="Período anterior">‹</button>
+                    <button type="button" className="today-button" onClick={goToToday}>Hoje</button>
+                    <button type="button" onClick={() => navigateCalendar(1)} aria-label="Próximo período">›</button>
                   </div>
                 </div>
-                <div className="ax-task-card-side">
-                  {renderStatusSelect(task)}
-                  <span className={"ax-task-status-pill " + task.status}>{STATUS_LABELS[task.status]}</span>
+                <div className="ax-task-calendar-weekdays">
+                  {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
                 </div>
-              </article>
-            );
-          })}
-        </div>
+                <div className={"ax-task-calendar-grid " + (calendarView === "week" ? "is-week-view" : "")}>
+                  {calendarDays.map((day) => renderCalendarDay(day, calendarView === "week"))}
+                </div>
+                <div className="ax-task-calendar-legend">
+                  <span><i className="status-done" /> Concluída</span>
+                  <span><i className="status-in_progress" /> Em andamento</span>
+                  <span><i className="status-todo" /> Pendente</span>
+                  <span><i className="status-waiting" /> Aguardando</span>
+                </div>
+              </section>
+
+              <aside className="ax-task-day-panel">
+                <div className="ax-task-day-panel-heading">
+                  <div>
+                    <span>PLANO DO DIA</span>
+                    <h3>{selectedDateHeading}</h3>
+                  </div>
+                  <div className="ax-task-day-count"><b>{selectedDayTasks.length}</b><small>{selectedDayTasks.length === 1 ? "tarefa" : "tarefas"}</small></div>
+                </div>
+                {allDayCount > 0 ? (
+                  <div className="ax-task-day-progress">
+                    <div><span>Progresso do dia</span><b>{selectedDayDone}/{allDayCount}</b></div>
+                    <div className="ax-task-progress-track"><i style={{ width: selectedDayProgress + "%" }} /></div>
+                    <small>{selectedDayProgress}% concluído{hiddenByStatusCount > 0 ? " · " + hiddenByStatusCount + " oculta(s) pelo filtro" : ""}</small>
+                  </div>
+                ) : (
+                  <div className="ax-task-day-progress is-empty">
+                    <b>Um espaço para avançar</b>
+                    <small>Nenhuma atividade programada para esta data.</small>
+                  </div>
+                )}
+                <div className="ax-task-day-list">
+                  {selectedDayTasks.length > 0 ? selectedDayTasks.map((task) => renderTaskCard(task, true)) : (
+                    <div className="ax-task-day-empty">
+                      <span>✦</span>
+                      <b>{allDayCount > 0 ? "Nada neste filtro" : "Dia sem tarefas"}</b>
+                      <p>{allDayCount > 0
+                        ? "Existem atividades nesta data, mas elas não correspondem ao status selecionado."
+                        : isAgency ? "Use este espaço para organizar a próxima entrega." : "Nenhuma atividade foi programada para este dia."}</p>
+                    </div>
+                  )}
+                </div>
+                {isAgency && (
+                  <button type="button" className="ax-task-day-add" onClick={openNewTask}>
+                    <span>＋</span> Adicionar tarefa neste dia
+                  </button>
+                )}
+                <div className="ax-task-day-footer">
+                  <span>{isAgency ? "Privacidade por empresa preservada" : "Somente tarefas compartilhadas pela Axon"}</span>
+                </div>
+              </aside>
+            </div>
+          )}
+        </>
       )}
+
       <p className="ax-task-footnote">
         {isAgency
-          ? "As alterações são registradas por empresa. Apenas tarefas marcadas como compartilhadas ficam visíveis ao cliente."
+          ? "As tarefas continuam vinculadas à empresa, ao responsável e à visibilidade definida. Apenas as compartilhadas aparecem no portal do cliente."
           : "Você visualiza apenas tarefas compartilhadas pela equipe Axon para esta empresa."}
       </p>
     </section>
