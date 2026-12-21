@@ -59,6 +59,7 @@ jobs:
           set -euo pipefail
           rm -rf node_modules .next .vercel
           rm -f tsconfig.tsbuildinfo
+          git checkout 729f4ad03f905eed6b6567d0b01e708e43a78154 -- .github/workflows/phase1-sql-integration.yml
           cat > .gitignore <<'EOF'
           node_modules/
           .next/
