@@ -1,8 +1,13 @@
 import "server-only";
 
 import { isStepCount, ToolLoopAgent } from "ai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { createFallback } from "ai-fallback";
 import { createAxonReadTools } from "@/lib/axon-ai/tools";
 import type { AxonAgencyContext } from "@/lib/axon-ai/context";
+
+const GROQ_MODEL = "openai/gpt-oss-120b";
+const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
 
 const AXON_CORE_INSTRUCTIONS = `
 Você é AXON CORE, o copiloto operacional e estratégico interno da Axon.
@@ -35,9 +40,56 @@ FORMA DE TRABALHO
 - Em recomendações, explique brevemente a evidência e o risco principal.
 `;
 
+function createAxonProviderFallback() {
+  const models: Parameters<typeof createFallback>[0]["models"] = [];
+  const groqApiKey = process.env.GROQ_API_KEY?.trim();
+  const cloudflareApiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+
+  // Provedor principal: Groq Free (GPT-OSS 120B).
+  if (groqApiKey) {
+    const groq = createOpenAICompatible({
+      name: "groq",
+      baseURL: "https://api.groq.com/openai/v1",
+      apiKey: groqApiKey,
+      includeUsage: true
+    });
+    models.push(groq.chatModel(GROQ_MODEL));
+  }
+
+  // Contingência: Cloudflare Workers AI Free (GLM-4.7-Flash).
+  if (cloudflareApiToken && cloudflareAccountId) {
+    const cloudflare = createOpenAICompatible({
+      name: "cloudflare-workers-ai",
+      baseURL: `https://api.cloudflare.com/client/v4/accounts/${cloudflareAccountId}/ai/v1`,
+      apiKey: cloudflareApiToken,
+      includeUsage: true
+    });
+    models.push(cloudflare.chatModel(CLOUDFLARE_MODEL));
+  }
+
+  if (models.length === 0) {
+    throw new Error(
+      "AXON AI ainda não tem um provedor gratuito configurado. Configure GROQ_API_KEY e/ou CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID nas variáveis seguras da Vercel."
+    );
+  }
+
+  return createFallback({
+    models,
+    // Não reinicia a resposta em outro provedor depois que o usuário já recebeu tokens.
+    retryAfterOutput: false,
+    onError: (error, modelId) => {
+      const statusCode = "statusCode" in error ? error.statusCode : undefined;
+      console.warn("[AXON AI] Provedor indisponível; tentando a próxima opção.", {
+        modelId,
+        statusCode
+      });
+    }
+  });
+}
+
 export function createAxonCoreAgent(context: AxonAgencyContext) {
-  const model = process.env.AXON_AI_MODEL?.trim();
-  if (!model) throw new Error("A variável AXON_AI_MODEL não está configurada.");
+  const model = createAxonProviderFallback();
 
   return new ToolLoopAgent({
     model,
