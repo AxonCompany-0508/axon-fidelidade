@@ -7,7 +7,7 @@ async function source(path) {
 }
 
 test("operational task migration defines tenant-scoped tasks and indexes", async () => {
-  const sql = await source("supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql");
+  const sql = await source("supabase/migrations/20261217192540_axon_phase1_tasks_operational_core.sql");
   assert.match(sql, /create table public\.axon_client_tasks/i);
   assert.match(sql, /foreign key \(client_id, agency_id\)/i);
   assert.match(sql, /visibility in \('internal', 'client'\)/i);
@@ -17,7 +17,7 @@ test("operational task migration defines tenant-scoped tasks and indexes", async
 });
 
 test("task policies keep internal tasks hidden from client memberships", async () => {
-  const sql = await source("supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql");
+  const sql = await source("supabase/migrations/20261217192540_axon_phase1_tasks_operational_core.sql");
   assert.match(sql, /axon_client_tasks_select[\s\S]*?axon_client_is_member\(agency_id\)/i);
   assert.match(sql, /visibility = 'client'[\s\S]*?axon_client_is_client\(client_id, agency_id\)/i);
   assert.match(sql, /axon_client_tasks_insert[\s\S]*?created_by = \(select auth\.uid\(\)\)/i);
@@ -25,7 +25,7 @@ test("task policies keep internal tasks hidden from client memberships", async (
 });
 
 test("client task status RPC validates task visibility and membership", async () => {
-  const sql = await source("supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql");
+  const sql = await source("supabase/migrations/20261217192540_axon_phase1_tasks_operational_core.sql");
   assert.match(sql, /create or replace function public\.axon_client_update_my_task_status/i);
   assert.match(sql, /t\.visibility = 'client'/i);
   assert.match(sql, /public\.axon_client_is_client\(t\.client_id, t\.agency_id\)/i);

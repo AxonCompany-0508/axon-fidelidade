@@ -16,7 +16,10 @@
     "next": "15.5.31",
     "qrcode": "^1.5.4",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react-dom": "19.2.9",
+    "ai": "7.1.16",
+    "@ai-sdk/react": "4.0.210",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@types/node": "^20.14.10",

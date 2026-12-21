@@ -5,13 +5,13 @@ on:
     branches:
       - phase1/operational-core
     paths:
-      - "supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql"
+      - "supabase/migrations/20261217192540_axon_phase1_tasks_operational_core.sql"
       - "supabase/tests/axon_phase1_tasks.sql"
       - "tests/sql/**"
       - ".github/workflows/phase1-sql-integration.yml"
   pull_request:
     paths:
-      - "supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql"
+      - "supabase/migrations/20261217192540_axon_phase1_tasks_operational_core.sql"
       - "supabase/tests/axon_phase1_tasks.sql"
       - "tests/sql/**"
       - ".github/workflows/phase1-sql-integration.yml"
@@ -56,7 +56,7 @@ jobs:
         run: psql --set ON_ERROR_STOP=1 --file tests/sql/phase1-bootstrap.sql
 
       - name: Apply Phase 1 task migration
-        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql
+        run: psql --set ON_ERROR_STOP=1 --file supabase/migrations/20261217192540_axon_phase1_tasks_operational_core.sql
 
       - name: Validate grants, RLS policies, RPC and indexes
         run: psql --set ON_ERROR_STOP=1 --file supabase/tests/axon_phase1_tasks.sql
