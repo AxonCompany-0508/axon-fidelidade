@@ -27,7 +27,7 @@ test("calendar offers month, week and consolidated list views", async () => {
 
 test("daily plan calculates progress and keeps quick status updates", async () => {
   const code = await source("src/app/axon-client/_components/TasksWorkspace.tsx");
-  assert.match(code, /selectedDayDone \/ selectedDayAllTasks\.length/);
+  assert.match(code, /selectedDayDone \/ selectedDayTrackableTasks\.length/);
   assert.match(code, /selectedDayProgress/);
   assert.match(code, /renderStatusSelect\(task\)/);
   assert.match(code, /updateTaskStatus\(task, event\.target\.value as TaskStatus\)/);
