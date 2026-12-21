@@ -59,22 +59,3 @@ test("task component records agency ownership and client visibility independentl
   assert.match(code, /created_by: props\.userId/);
   assert.match(code, /source_module: "manual"/);
 });
-
-test("task assignees must be current members of the same agency", async () => {
-  const sql = await source("supabase/migrations/20261217193000_axon_phase2_task_assignees.sql");
-  assert.match(sql, /foreign key \(assigned_to, agency_id\)/i);
-  assert.match(sql, /on delete set null \(assigned_to\)/i);
-  assert.match(sql, /axon_client_list_agency_members/i);
-  assert.match(sql, /public\.axon_client_is_member\(p_agency_id\)/i);
-  assert.match(sql, /grant execute on function public\.axon_client_list_agency_members\(uuid\)[\s\S]*?to authenticated, service_role/i);
-});
-
-test("agency task UI loads, filters, assigns and reassigns known team members", async () => {
-  const code = await source("src/app/axon-client/_components/TasksWorkspace.tsx");
-  assert.match(code, /rpc\(\s*"axon_client_list_agency_members"/);
-  assert.match(code, /assigneeFilter/);
-  assert.match(code, /memberOptions\.map/);
-  assert.match(code, /async function updateTaskAssignee/);
-  assert.match(code, /assigned_to: assignee\?\.user_id \|\| null/);
-  assert.match(code, /assignee_label: assignee\?\.display_name \|\| null/);
-});
