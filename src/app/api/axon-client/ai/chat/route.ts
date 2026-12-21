@@ -2,7 +2,6 @@ import { createAgentUIStreamResponse, type UIMessage } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { getAxonAgencyContext } from "@/lib/axon-ai/context";
 import { createAxonCoreAgent } from "@/lib/axon-ai/agent";
-import { criarClienteAdminAxonAI } from "@/lib/supabase/admin";
 import { isSameOriginAxonRequest } from "@/lib/axon-ai/security";
 
 export const runtime = "nodejs";
@@ -118,14 +117,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
-  let adminSupabase: ReturnType<typeof criarClienteAdminAxonAI>;
-  try {
-    adminSupabase = criarClienteAdminAxonAI();
-  } catch (error) {
-    console.error("[AXON AI] Persistência privilegiada não configurada:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "A persistência segura do AXON AI não está configurada neste ambiente." }, { status: 503 });
-  }
-
   const messageId = typeof currentMessage.id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(currentMessage.id)
     ? currentMessage.id
     : crypto.randomUUID();
@@ -194,24 +185,13 @@ export async function POST(request: NextRequest) {
     headers: { "Cache-Control": "private, no-store" },
     onUIMessageStepEnd: async ({ responseMessage }) => {
       if (responseMessage.role !== "assistant") return;
-      const { error } = await adminSupabase
-        .from("axon_ai_messages")
-        .upsert({
-          conversation_id: conversationId,
-          agency_id: context.agencyId,
-          user_id: context.user.id,
-          message_id: responseMessage.id,
-          role: "assistant",
-          parts: responseMessage.parts
-        }, { onConflict: "conversation_id,message_id" });
+      const { error } = await context.supabase.rpc("axon_ai_save_assistant_message", {
+        p_conversation_id: conversationId,
+        p_message_id: responseMessage.id,
+        p_parts: responseMessage.parts
+      });
 
       if (error) console.error("[AXON AI] Falha ao persistir resposta:", error.message);
-      await adminSupabase
-        .from("axon_ai_conversations")
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", conversationId)
-        .eq("agency_id", context.agencyId)
-        .eq("user_id", context.user.id);
     }
   });
 }
