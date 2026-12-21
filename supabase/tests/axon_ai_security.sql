@@ -82,6 +82,23 @@ begin
     raise exception 'Submission RPC is missing its auth, lock, or wall-clock guard';
   end if;
 
+  if has_function_privilege('anon', 'public.axon_ai_save_assistant_message(uuid,text,jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.axon_ai_save_assistant_message(uuid,text,jsonb)', 'EXECUTE') then
+    raise exception 'Assistant persistence RPC grants are not least-privilege';
+  end if;
+
+  select p.prosecdef, array_to_string(p.proconfig, ',')
+    into v_definer, v_config
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname = 'axon_ai_save_assistant_message'
+    and p.pronargs = 3;
+
+  if v_definer is distinct from true or coalesce(v_config, '') not like '%search_path=""%' then
+    raise exception 'Assistant persistence RPC must be SECURITY DEFINER with an empty search_path';
+  end if;
+
   if exists (
     select 1
     from pg_catalog.pg_policies p
