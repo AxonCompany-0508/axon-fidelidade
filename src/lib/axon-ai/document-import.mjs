@@ -3,6 +3,8 @@ import { inflateRawSync, inflateSync } from "node:zlib";
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const MAX_EXTRACTED_CHARS = 250_000;
 const MAX_INFLATED_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_PDF_STREAM_BYTES = 20 * 1024 * 1024;
+const MAX_PDF_STREAM_COUNT = 500;
 
 function fail(message) {
   throw new Error(message);
@@ -112,8 +114,13 @@ function extractPdfText(buffer) {
   const raw = buffer.toString("latin1");
   const streamPattern = /(<<[\s\S]*?>>)\s*stream\r?\n/g;
   const extracted = [];
+  let totalProcessedStreamBytes = 0;
+  let totalExtractedChars = 0;
+  let streamCount = 0;
   let match;
   while ((match = streamPattern.exec(raw)) !== null) {
+    streamCount++;
+    if (streamCount > MAX_PDF_STREAM_COUNT) fail("Este PDF possui objetos demais para o processamento seguro.");
     const streamStart = streamPattern.lastIndex;
     const streamEnd = raw.indexOf("endstream", streamStart);
     if (streamEnd < 0) break;
@@ -132,8 +139,14 @@ function extractPdfText(buffer) {
       streamPattern.lastIndex = streamEnd + "endstream".length;
       continue;
     }
+    totalProcessedStreamBytes += data.length;
+    if (totalProcessedStreamBytes > MAX_TOTAL_PDF_STREAM_BYTES) fail("O PDF excede o limite interno de descompactação segura.");
     const text = readPdfTextOperators(decodePdfBytes(data));
-    if (text) extracted.push(text);
+    if (text) {
+      totalExtractedChars += text.length;
+      if (totalExtractedChars > MAX_EXTRACTED_CHARS) fail("O texto extraído excede o limite de 250.000 caracteres. Divida o documento em arquivos menores.");
+      extracted.push(text);
+    }
     streamPattern.lastIndex = streamEnd + "endstream".length;
   }
   if (extracted.length === 0) {
