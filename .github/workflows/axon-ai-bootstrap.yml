@@ -5,7 +5,7 @@ on:
     branches:
       - automation/axon-ai-core-v1
     paths:
-      - "axon-ai-core-v1.1.1-integration.patch.gz.b64"
+      - "axon-ai-upload.ready"
 
 permissions:
   contents: write
@@ -25,14 +25,14 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
-      - name: Apply AXON AI integration patch
+      - name: Reassemble and apply the AXON AI integration patch
         shell: bash
         run: |
           set -euo pipefail
-          base64 --decode axon-ai-core-v1.1.1-integration.patch.gz.b64 | gzip -dc > /tmp/axon-ai-integration.patch
+          cat axon-ai-upload.part-* | base64 --decode | gzip -dc > /tmp/axon-ai-integration.patch
           git apply --check /tmp/axon-ai-integration.patch
           git apply /tmp/axon-ai-integration.patch
-          rm -f /tmp/axon-ai-integration.patch axon-ai-core-v1.1.1-integration.patch.gz.b64
+          rm -f /tmp/axon-ai-integration.patch axon-ai-upload.part-* axon-ai-upload.ready
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
