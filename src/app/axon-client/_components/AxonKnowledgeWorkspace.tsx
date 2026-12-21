@@ -129,6 +129,7 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
     const file = event.target.files?.[0] || null;
     event.target.value = "";
     if (!file) return;
+    setSelectedFile(null);
     const extension = file.name.split(".").pop()?.toLowerCase();
     if (!["pdf", "docx", "txt", "md", "csv", "json"].includes(extension || "")) {
       setError("Formato não suportado. Envie PDF, DOCX, TXT, MD, CSV ou JSON.");
