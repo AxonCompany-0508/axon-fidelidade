@@ -377,15 +377,20 @@ export function createAxonReadTools({ supabase, agencyId }: ToolContext) {
           if (!client) return { found: false, results: [], reason: "Cliente não encontrado nesta agência." };
         }
 
-        let search = supabase.from("axon_ai_knowledge_chunks")
+        const makeSearch = () => supabase.from("axon_ai_knowledge_chunks")
           .select("id,source_id,client_id,chunk_index,content")
           .eq("agency_id", agencyId)
           .textSearch("search_vector", term, { config: "portuguese", type: "websearch" })
-          .limit(12);
-        if (clientId) search = search.eq("client_id", clientId);
-        const { data: chunks, error: searchError } = await search;
-        throwQueryError("base de conhecimento", searchError);
-        if (!chunks?.length) return {
+          .limit(8);
+        // Sem cliente explícito, pesquisa apenas materiais gerais da agência.
+        // Quando há cliente, combina o conhecimento geral com o material daquele cliente,
+        // nunca com documentos de outras empresas atendidas pela Axon.
+        const searchRequests = [makeSearch().is("client_id", null)];
+        if (clientId) searchRequests.push(makeSearch().eq("client_id", clientId));
+        const searchResults = await Promise.all(searchRequests);
+        for (const result of searchResults) throwQueryError("base de conhecimento", result.error);
+        const chunks = searchResults.flatMap((result) => result.data ?? []).slice(0, 12);
+        if (!chunks.length) return {
           found: false,
           query: term,
           results: [],
@@ -475,16 +480,20 @@ export function createAxonReadTools({ supabase, agencyId }: ToolContext) {
           throwQueryError("validação do cliente para aprendizados", clientError);
           if (!client) return { events: [], reason: "Cliente não encontrado nesta agência." };
         }
-        let request = supabase.from("axon_ai_learning_events")
+        const makeLearningQuery = () => supabase.from("axon_ai_learning_events")
           .select("id,client_id,event_type,title,observation,evidence,outcome,approved_at")
           .eq("agency_id", agencyId).eq("status", "approved")
           .order("approved_at", { ascending: false }).limit(Math.min(30, Math.max(1, limit)));
-        if (clientId) request = request.eq("client_id", clientId);
-        const { data, error } = await request;
-        throwQueryError("aprendizados aprovados", error);
+        const learningRequests = [makeLearningQuery().is("client_id", null)];
+        if (clientId) learningRequests.push(makeLearningQuery().eq("client_id", clientId));
+        const learningResults = await Promise.all(learningRequests);
+        for (const result of learningResults) throwQueryError("aprendizados aprovados", result.error);
+        const data = learningResults.flatMap((result) => result.data ?? [])
+          .sort((a, b) => Date.parse(b.approved_at) - Date.parse(a.approved_at))
+          .slice(0, Math.min(30, Math.max(1, limit)));
         return {
-          returned_count: data?.length ?? 0,
-          events: (data ?? []).map((event) => ({
+          returned_count: data.length,
+          events: data.map((event) => ({
             ...event,
             observation: event.observation.slice(0, 1600),
             evidence: event.evidence?.slice(0, 1600) ?? null,
