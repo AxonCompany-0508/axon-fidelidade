@@ -59,7 +59,7 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("briefing");
   const [content, setContent] = useState("");
-  const [fileName, setFileName] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [eventTitle, setEventTitle] = useState("");
   const [eventType, setEventType] = useState("insight");
   const [observation, setObservation] = useState("");
@@ -92,48 +92,62 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
 
   const saveSource = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!selectedFile && !content.trim()) {
+      setError("Selecione um arquivo ou informe o conteúdo do material.");
+      return;
+    }
     setSaving(true); setError(""); setMessage("");
     try {
-      const response = await fetch("/api/axon-client/ai/knowledge", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "source", clientId: clientId || null, title, category, content, fileName: fileName || null })
-      });
+      let response: Response;
+      if (selectedFile) {
+        const form = new FormData();
+        form.append("action", "source");
+        form.append("clientId", clientId);
+        form.append("title", title);
+        form.append("category", category);
+        form.append("file", selectedFile, selectedFile.name);
+        response = await fetch("/api/axon-client/ai/knowledge", { method: "POST", body: form });
+      } else {
+        response = await fetch("/api/axon-client/ai/knowledge", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "source", clientId: clientId || null, title, category, content })
+        });
+      }
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Não foi possível salvar o material.");
-      setTitle(""); setContent(""); setFileName("");
-      setMessage(`Material adicionado e dividido em ${payload.chunks} trechos para pesquisa.`);
+      setTitle(""); setContent(""); setSelectedFile(null);
+      setMessage(selectedFile
+        ? `Arquivo processado: ${payload.extractedCharacters.toLocaleString("pt-BR")} caracteres extraídos e ${payload.chunks} trechos indexados.`
+        : `Material adicionado e dividido em ${payload.chunks} trechos para pesquisa.`);
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Falha ao salvar material.");
     } finally { setSaving(false); }
   };
 
-  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const extension = file.name.split(".").pop()?.toLowerCase();
-    if (!["txt", "md", "csv", "json"].includes(extension || "")) {
-      setError("Na versão atual, envie TXT, Markdown, CSV ou JSON. Para PDF, copie o texto para o campo de conteúdo.");
-      event.target.value = "";
-      return;
-    }
-    if (file.size > 250_000) {
-      setError("O arquivo precisa ter até 250 KB.");
-      event.target.value = "";
-      return;
-    }
-    try {
-      const text = await file.text();
-      if (!text.trim()) throw new Error("O arquivo está vazio.");
-      setTitle((current) => current || file.name.replace(/\.[^.]+$/, "").slice(0, 180));
-      setContent(text.slice(0, 250_000));
-      setFileName(file.name);
-      setError("");
-      setMessage(`${file.name} carregado. Revise o conteúdo antes de salvar.`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível ler o arquivo.");
-    }
+  const selectFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null;
     event.target.value = "";
+    if (!file) return;
+    setSelectedFile(null);
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (!["pdf", "docx", "txt", "md", "csv", "json"].includes(extension || "")) {
+      setError("Formato não suportado. Envie PDF, DOCX, TXT, MD, CSV ou JSON.");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setError("O arquivo precisa ter até 4 MB.");
+      return;
+    }
+    if (file.size === 0) {
+      setError("O arquivo está vazio.");
+      return;
+    }
+    setSelectedFile(file);
+    setTitle((current) => current || file.name.replace(/\.[^.]+$/, "").slice(0, 180));
+    setContent("");
+    setError("");
+    setMessage(`${file.name} selecionado. O texto será extraído no servidor ao adicionar à base.`);
   };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
@@ -229,10 +243,10 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
                 <div className="axon-knowledge-card-head"><span>01 / INGESTÃO</span><b>Novo material</b></div>
                 <label>Título do material<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} required placeholder="Ex.: Briefing comercial — Primo Delivery" /></label>
                 <label>Categoria<select value={category} onChange={(event) => setCategory(event.target.value)}>{CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                <label className="axon-knowledge-file">Importar arquivo de texto<input type="file" accept=".txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json" onChange={readFile} /><small>TXT, MD, CSV ou JSON · até 250 KB. O conteúdo é lido no navegador e indexado na base privada.</small></label>
-                {fileName && <p className="axon-knowledge-file-name">Arquivo carregado: {fileName}</p>}
-                <label>Conteúdo<textarea value={content} onChange={(event) => setContent(event.target.value)} required rows={12} maxLength={250000} placeholder="Cole aqui o briefing, relatório, ata de reunião, estratégia, observações ou qualquer informação que o AXON CORE precise consultar." /></label>
-                <div className="axon-knowledge-form-foot"><small>{content.length.toLocaleString("pt-BR")} / 250.000 caracteres</small><button disabled={saving || !canEdit || !title.trim() || !content.trim()}>{saving ? "Salvando…" : "Adicionar à base"}</button></div>
+                <label className="axon-knowledge-file">Importar documento ou planilha<input type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,application/json" onChange={selectFile} /><small>PDF, DOCX, TXT, MD, CSV ou JSON · até 4 MB. PDF digitalizado como imagem não é aceito sem OCR.</small></label>
+                {selectedFile && <p className="axon-knowledge-file-name">Selecionado: {selectedFile.name} · {(selectedFile.size / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} KB <button type="button" className="axon-knowledge-remove-file" onClick={() => setSelectedFile(null)}>Remover</button></p>}
+                <label>Conteúdo manual<textarea value={content} onChange={(event) => setContent(event.target.value)} required={!selectedFile} rows={12} maxLength={250000} placeholder="Cole aqui o briefing, relatório, ata de reunião, estratégia ou observações. Ou selecione um arquivo acima para extração automática." /></label>
+                <div className="axon-knowledge-form-foot"><small>{selectedFile ? "O arquivo original será descartado após a extração." : `${content.length.toLocaleString("pt-BR")} / 250.000 caracteres`}</small><button disabled={saving || !canEdit || !title.trim() || (!content.trim() && !selectedFile)}>{saving ? "Processando…" : "Adicionar à base"}</button></div>
                 <p className="axon-knowledge-hint">Novos materiais entram como <b>não verificados</b>. A equipe pode validar a fonte na lista ao lado.</p>
               </form>
               <div className="axon-knowledge-card">
