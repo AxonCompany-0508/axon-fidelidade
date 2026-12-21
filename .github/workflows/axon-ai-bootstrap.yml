@@ -5,7 +5,7 @@ on:
     branches:
       - automation/axon-ai-core-v1
     paths:
-      - "axon-fidelidade-phase2-axon-ai-integrated.zip"
+      - "axon-ai-core-v1.1.1-integration.patch.gz.b64"
 
 permissions:
   contents: write
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   integrate-and-validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Checkout isolated integration branch
         uses: actions/checkout@v4
@@ -25,32 +25,14 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
-      - name: Extract uploaded project package safely
+      - name: Apply AXON AI integration patch
         shell: bash
         run: |
-          python - <<'PY'
-          from pathlib import PurePosixPath
-          from zipfile import ZipFile
-          from pathlib import Path
-          archive = Path("axon-fidelidade-phase2-axon-ai-integrated.zip")
-          root = "axon-fidelidade-phase2-team-assignees/"
-          with ZipFile(archive) as z:
-              for info in z.infolist():
-                  name = info.filename.replace("\\", "/")
-                  if not name.startswith(root):
-                      continue
-                  relative = name[len(root):]
-                  if not relative or info.is_dir():
-                      continue
-                  path = PurePosixPath(relative)
-                  if path.is_absolute() or ".." in path.parts:
-                      raise SystemExit(f"Unsafe archive path: {name}")
-                  target = Path(*path.parts)
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  target.write_bytes(z.read(info))
-          archive.unlink()
-          PY
-          rm -f supabase/migrations/20261217190000_axon_phase1_tasks_operational_core.sql
+          set -euo pipefail
+          base64 --decode axon-ai-core-v1.1.1-integration.patch.gz.b64 | gzip -dc > /tmp/axon-ai-integration.patch
+          git apply --check /tmp/axon-ai-integration.patch
+          git apply /tmp/axon-ai-integration.patch
+          rm -f /tmp/axon-ai-integration.patch axon-ai-core-v1.1.1-integration.patch.gz.b64
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -58,7 +40,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Resolve dependencies and refresh lockfile
+      - name: Install exact dependencies and update lockfile
         run: npm install --no-audit --no-fund
 
       - name: Run regression tests
@@ -76,5 +58,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "feat: integrate read-only AXON AI core" || echo "No changes to commit"
+          git commit -m "feat: integrate read-only AXON AI core"
           git push origin "HEAD:${GITHUB_REF_NAME}"
