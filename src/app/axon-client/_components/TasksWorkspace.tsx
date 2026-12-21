@@ -274,9 +274,10 @@ export default function TasksWorkspace(props: Props) {
   const selectedDateObject = parseLocalDate(selectedDate);
   const selectedDayTasks = tasksByDate.get(selectedDate) || [];
   const selectedDayAllTasks = allTasksByDate.get(selectedDate) || [];
-  const selectedDayDone = selectedDayAllTasks.filter((task) => task.status === "done").length;
-  const selectedDayProgress = selectedDayAllTasks.length
-    ? Math.round((selectedDayDone / selectedDayAllTasks.length) * 100)
+  const selectedDayTrackableTasks = selectedDayAllTasks.filter((task) => task.status !== "cancelled");
+  const selectedDayDone = selectedDayTrackableTasks.filter((task) => task.status === "done").length;
+  const selectedDayProgress = selectedDayTrackableTasks.length
+    ? Math.round((selectedDayDone / selectedDayTrackableTasks.length) * 100)
     : 0;
 
   const calendarDays = useMemo(() => {
@@ -539,8 +540,9 @@ export default function TasksWorkspace(props: Props) {
 
   const noDateTasks = sortedTasks.filter((task) => !task.due_at);
   const datedTasks = sortedTasks.filter((task) => Boolean(task.due_at));
-  const allDayCount = selectedDayAllTasks.length;
-  const hiddenByStatusCount = Math.max(0, allDayCount - selectedDayTasks.length);
+  const allDayCount = selectedDayTrackableTasks.length;
+  const visibleTrackableCount = selectedDayTasks.filter((task) => task.status !== "cancelled").length;
+  const hiddenByStatusCount = Math.max(0, allDayCount - visibleTrackableCount);
 
   return (
     <section className={"ax-tasks-workspace " + (isAgency ? "is-agency" : "is-client")}>
