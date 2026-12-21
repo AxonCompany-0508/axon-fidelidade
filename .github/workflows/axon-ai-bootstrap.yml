@@ -6,6 +6,7 @@ on:
       - automation/axon-ai-core-v1
     paths:
       - "axon-ai-upload.ready"
+      - ".github/workflows/axon-ai-bootstrap.yml"
 
 permissions:
   contents: write
@@ -52,11 +53,21 @@ jobs:
       - name: Run production build
         run: npm run build
 
-      - name: Commit only after every validation passes
+      - name: Remove generated files and commit source only
         shell: bash
         run: |
+          set -euo pipefail
+          rm -rf node_modules .next .vercel
+          rm -f tsconfig.tsbuildinfo
+          cat > .gitignore <<'EOF'
+          node_modules/
+          .next/
+          .vercel/
+          *.tsbuildinfo
+          EOF
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          git status --short
           git commit -m "feat: integrate read-only AXON AI core"
           git push origin "HEAD:${GITHUB_REF_NAME}"
