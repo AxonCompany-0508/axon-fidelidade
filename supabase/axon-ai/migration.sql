@@ -224,4 +224,111 @@ revoke all on function public.axon_ai_submit_message(uuid, text, text)
 grant execute on function public.axon_ai_submit_message(uuid, text, text)
   to authenticated;
 
+
+-- Persiste a resposta usando a sessão autenticada, sem exigir uma chave
+-- administrativa do Supabase no runtime do Next.js. O SECURITY DEFINER só
+-- permite escrever na conversa pertencente ao usuário autenticado.
+create function public.axon_ai_save_assistant_message(
+  p_conversation_id uuid,
+  p_message_id text,
+  p_parts jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_user_id uuid;
+  v_agency_id uuid;
+  v_existing_role text;
+  v_last_role text;
+  v_now timestamptz;
+begin
+  v_user_id := auth.uid();
+  if v_user_id is null then
+    raise exception 'Sessão não autenticada.' using errcode = '42501';
+  end if;
+
+  if p_conversation_id is null
+     or p_message_id is null
+     or char_length(p_message_id) < 1
+     or char_length(p_message_id) > 128
+     or pg_catalog.jsonb_typeof(p_parts) is distinct from 'array'
+     or pg_catalog.jsonb_array_length(p_parts) < 1
+     or pg_catalog.pg_column_size(p_parts) > 65536 then
+    raise exception 'Resposta inválida.' using errcode = '22023';
+  end if;
+
+  select c.agency_id
+    into v_agency_id
+  from public.axon_ai_conversations as c
+  where c.id = p_conversation_id
+    and c.user_id = v_user_id
+    and exists (
+      select 1
+      from public.axon_client_agency_members as m
+      where m.agency_id = c.agency_id
+        and m.user_id = v_user_id
+    )
+  for update;
+
+  if v_agency_id is null then
+    raise exception 'Conversa não encontrada.' using errcode = '42501';
+  end if;
+
+  select msg.role
+    into v_existing_role
+  from public.axon_ai_messages as msg
+  where msg.conversation_id = p_conversation_id
+    and msg.message_id = p_message_id
+    and msg.user_id = v_user_id;
+
+  if v_existing_role is not null and v_existing_role <> 'assistant' then
+    raise exception 'Identificador de mensagem já utilizado.' using errcode = '23505';
+  end if;
+
+  if v_existing_role is null then
+    select msg.role
+      into v_last_role
+    from public.axon_ai_messages as msg
+    where msg.conversation_id = p_conversation_id
+      and msg.user_id = v_user_id
+    order by msg.created_at desc, msg.id desc
+    limit 1;
+
+    if v_last_role is distinct from 'user' then
+      raise exception 'Não há solicitação pendente para esta resposta.' using errcode = '42501';
+    end if;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+
+  insert into public.axon_ai_messages (
+    conversation_id, agency_id, user_id, message_id, role, parts, created_at, updated_at
+  ) values (
+    p_conversation_id, v_agency_id, v_user_id, p_message_id, 'assistant', p_parts, v_now, v_now
+  )
+  on conflict (conversation_id, message_id)
+  do update set
+    parts = excluded.parts,
+    updated_at = excluded.updated_at
+  where public.axon_ai_messages.role = 'assistant'
+    and public.axon_ai_messages.user_id = v_user_id;
+
+  update public.axon_ai_conversations
+  set updated_at = v_now
+  where id = p_conversation_id
+    and agency_id = v_agency_id
+    and user_id = v_user_id;
+
+  return true;
+end;
+$function$;
+
+revoke all on function public.axon_ai_save_assistant_message(uuid, text, jsonb)
+  from public, anon;
+grant execute on function public.axon_ai_save_assistant_message(uuid, text, jsonb)
+  to authenticated;
+
 commit;
