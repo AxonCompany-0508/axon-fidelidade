@@ -40,6 +40,43 @@ FORMA DE TRABALHO
 - Em recomendações, explique brevemente a evidência e o risco principal.
 `;
 
+/**
+ * Normaliza o histórico OpenAI-compatible entre etapas do ToolLoopAgent.
+ * O Groq GPT-OSS retorna raciocínio em um campo proprietário que não é aceito
+ * de volta como campo de uma mensagem assistant. O Groq também permite
+ * suprimir esse campo na resposta com include_reasoning=false.
+ */
+function createReasoningSafeFetch(suppressReasoning = false): typeof fetch {
+  return async (input, init) => {
+    if (typeof init?.body !== "string") return fetch(input, init);
+
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(init.body);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return fetch(input, init);
+      }
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      return fetch(input, init);
+    }
+
+    if (Array.isArray(payload.messages)) {
+      payload.messages = payload.messages.map((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+        const message = { ...(item as Record<string, unknown>) };
+        delete message.reasoning_content;
+        delete message.reasoning;
+        return message;
+      });
+    }
+
+    if (suppressReasoning) payload.include_reasoning = false;
+
+    return fetch(input, { ...init, body: JSON.stringify(payload) });
+  };
+}
+
 function createAxonProviderFallback() {
   const models: Parameters<typeof createFallback>[0]["models"] = [];
   const groqApiKey = process.env.GROQ_API_KEY?.trim();
@@ -52,7 +89,8 @@ function createAxonProviderFallback() {
       name: "groq",
       baseURL: "https://api.groq.com/openai/v1",
       apiKey: groqApiKey,
-      includeUsage: true
+      includeUsage: true,
+      fetch: createReasoningSafeFetch(true)
     });
     models.push(groq.chatModel(GROQ_MODEL));
   }
@@ -63,7 +101,8 @@ function createAxonProviderFallback() {
       name: "cloudflare-workers-ai",
       baseURL: `https://api.cloudflare.com/client/v4/accounts/${cloudflareAccountId}/ai/v1`,
       apiKey: cloudflareApiToken,
-      includeUsage: true
+      includeUsage: true,
+      fetch: createReasoningSafeFetch()
     });
     models.push(cloudflare.chatModel(CLOUDFLARE_MODEL));
   }
