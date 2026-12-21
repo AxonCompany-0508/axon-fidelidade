@@ -113,6 +113,7 @@ export default function AxonAIChat({ agencyName }: { agencyName: string }) {
             <h2>AXON AI</h2>
             <p>Copiloto operacional de {agencyName}</p>
           </div>
+          <a className="axon-ai-knowledge-link" href="/axon-client/knowledge">Base de conhecimento ↗</a>
           <span className="axon-ai-mode">MODO DE CONSULTA</span>
         </header>
 

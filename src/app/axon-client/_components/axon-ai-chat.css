@@ -46,3 +46,8 @@
 .axon-ai-error{margin:12px 20px;padding:10px 12px;border:1px solid rgba(255,117,117,.25);border-radius:9px;background:rgba(255,117,117,.07);color:#ffb6b6;font-size:11px}
 .axon-ai-loading{display:grid;place-items:center;flex:1;min-height:400px;color:#8b9d90;font-size:12px}
 @media(max-width:850px){.axon-ai-shell{grid-template-columns:1fr}.axon-ai-history{border-right:0;border-bottom:1px solid rgba(177,204,188,.11)}.axon-ai-history-head{grid-template-columns:1fr auto;align-items:center}.axon-ai-conversation-list{display:flex;overflow:auto;max-height:76px}.axon-ai-conversation-list>button{min-width:165px}.axon-ai-history-foot{display:none}.axon-ai-header{padding:16px}.axon-ai-mode{font-size:7px}.axon-ai-messages{padding:16px;min-height:360px}.axon-ai-message{max-width:96%}.axon-ai-composer{margin:0 12px 12px}.axon-ai-composer-foot span{max-width:55%}}
+
+.axon-ai-knowledge-link{margin-left:auto;color:#8adbb5;text-decoration:none;border:1px solid rgba(73,213,164,.23);background:rgba(73,213,164,.06);border-radius:8px;padding:8px 10px;font-size:10px;font-weight:750;white-space:nowrap}
+.axon-ai-knowledge-link:hover{background:rgba(73,213,164,.12);color:#b5f0d2}
+.axon-ai-mode{margin-left:0}
+@media(max-width:850px){.axon-ai-knowledge-link{font-size:9px;padding:7px 8px}.axon-ai-mode{display:none}}
