@@ -185,10 +185,34 @@ export async function POST(request: NextRequest) {
     headers: { "Cache-Control": "private, no-store" },
     onUIMessageStepEnd: async ({ responseMessage }) => {
       if (responseMessage.role !== "assistant") return;
+
+      // Raciocínio interno não é necessário na interface nem no histórico persistido.
+      let partsToPersist: UIMessage["parts"] = responseMessage.parts.filter(
+        (part) => part.type !== "reasoning"
+      );
+      if (partsToPersist.length === 0) return;
+
+      // A RPC limita cada mensagem a 64 KiB. Preserva a resposta textual caso
+      // ferramentas tenham produzido um payload grande demais para o histórico.
+      const serializedParts = JSON.stringify(partsToPersist);
+      if (Buffer.byteLength(serializedParts, "utf8") > 60 * 1024) {
+        const visibleText = partsToPersist
+          .filter((part): part is Extract<UIMessage["parts"][number], { type: "text" }> => part.type === "text")
+          .map((part) => part.text)
+          .join("\n")
+          .slice(0, 12_000);
+        partsToPersist = [{
+          type: "text",
+          text: visibleText
+            ? `${visibleText}\n\n[Detalhes extensos da consulta não foram armazenados no histórico.]`
+            : "A consulta anterior retornou muitos dados e não foi armazenada integralmente. Execute a consulta novamente para recuperar os detalhes."
+        }];
+      }
+
       const { error } = await context.supabase.rpc("axon_ai_save_assistant_message", {
         p_conversation_id: conversationId,
         p_message_id: responseMessage.id,
-        p_parts: responseMessage.parts
+        p_parts: partsToPersist
       });
 
       if (error) console.error("[AXON AI] Falha ao persistir resposta:", error.message);
