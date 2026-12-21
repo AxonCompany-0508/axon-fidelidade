@@ -325,7 +325,7 @@ export default function TasksWorkspace(props: Props) {
   }
 
   function openNewTask() {
-    setForm((current) => ({ ...current, dueDate: selectedDate }));
+    setForm((current) => ({ ...current, dueDate: selectedDate, clientId: clientFilter !== "all" ? clientFilter : current.clientId }));
     setShowForm(true);
     setError("");
     setNotice("");
@@ -654,7 +654,7 @@ export default function TasksWorkspace(props: Props) {
         <div className="ax-task-empty">Carregando agenda…</div>
       ) : (
         <>
-          {filteredTasks.length === 0 ? (
+          {calendarView === "list" && filteredTasks.length === 0 ? (
             <div className="ax-task-empty">
               <span className="ax-task-empty-icon">✓</span>
               <b>{tasks.length === 0 ? "Sua agenda está livre" : "Nenhuma tarefa encontrada"}</b>
@@ -706,6 +706,12 @@ export default function TasksWorkspace(props: Props) {
                 <div className={"ax-task-calendar-grid " + (calendarView === "week" ? "is-week-view" : "")}>
                   {calendarDays.map((day) => renderCalendarDay(day, calendarView === "week"))}
                 </div>
+                {noDateTasks.length > 0 && (
+                  <div className="ax-task-undated-hint">
+                    <span>{noDateTasks.length} tarefa(s) sem prazo definido</span>
+                    <button type="button" onClick={() => setCalendarView("list")}>Ver na lista</button>
+                  </div>
+                )}
                 <div className="ax-task-calendar-legend">
                   <span><i className="status-done" /> Concluída</span>
                   <span><i className="status-in_progress" /> Em andamento</span>
