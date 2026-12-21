@@ -117,8 +117,8 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
       if (!response.ok) throw new Error(payload.error || "Não foi possível salvar o material.");
       setTitle(""); setContent(""); setSelectedFile(null);
       setMessage(selectedFile
-        ? \`Arquivo processado: \${payload.extractedCharacters.toLocaleString("pt-BR")} caracteres extraídos e \${payload.chunks} trechos indexados.\`
-        : \`Material adicionado e dividido em \${payload.chunks} trechos para pesquisa.\`);
+        ? `Arquivo processado: ${payload.extractedCharacters.toLocaleString("pt-BR")} caracteres extraídos e ${payload.chunks} trechos indexados.`
+        : `Material adicionado e dividido em ${payload.chunks} trechos para pesquisa.`);
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Falha ao salvar material.");
@@ -147,7 +147,7 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
     setTitle((current) => current || file.name.replace(/\.[^.]+$/, "").slice(0, 180));
     setContent("");
     setError("");
-    setMessage(\`\${file.name} selecionado. O texto será extraído no servidor ao adicionar à base.\`);
+    setMessage(`${file.name} selecionado. O texto será extraído no servidor ao adicionar à base.`);
   };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
@@ -246,7 +246,7 @@ export default function AxonKnowledgeWorkspace({ agencyName, role }: { agencyNam
                 <label className="axon-knowledge-file">Importar documento ou planilha<input type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,application/json" onChange={selectFile} /><small>PDF, DOCX, TXT, MD, CSV ou JSON · até 4 MB. PDF digitalizado como imagem não é aceito sem OCR.</small></label>
                 {selectedFile && <p className="axon-knowledge-file-name">Selecionado: {selectedFile.name} · {(selectedFile.size / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} KB <button type="button" className="axon-knowledge-remove-file" onClick={() => setSelectedFile(null)}>Remover</button></p>}
                 <label>Conteúdo manual<textarea value={content} onChange={(event) => setContent(event.target.value)} required={!selectedFile} rows={12} maxLength={250000} placeholder="Cole aqui o briefing, relatório, ata de reunião, estratégia ou observações. Ou selecione um arquivo acima para extração automática." /></label>
-                <div className="axon-knowledge-form-foot"><small>{selectedFile ? "O arquivo original será descartado após a extração." : \`\${content.length.toLocaleString("pt-BR")} / 250.000 caracteres\`}</small><button disabled={saving || !canEdit || !title.trim() || (!content.trim() && !selectedFile)}>{saving ? "Processando…" : "Adicionar à base"}</button></div>
+                <div className="axon-knowledge-form-foot"><small>{selectedFile ? "O arquivo original será descartado após a extração." : `${content.length.toLocaleString("pt-BR")} / 250.000 caracteres`}</small><button disabled={saving || !canEdit || !title.trim() || (!content.trim() && !selectedFile)}>{saving ? "Processando…" : "Adicionar à base"}</button></div>
                 <p className="axon-knowledge-hint">Novos materiais entram como <b>não verificados</b>. A equipe pode validar a fonte na lista ao lado.</p>
               </form>
               <div className="axon-knowledge-card">
