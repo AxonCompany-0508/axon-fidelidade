@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAxonAgencyContext } from "@/lib/axon-ai/context";
 import { isSameOriginAxonRequest } from "@/lib/axon-ai/security";
+import { createHash } from "node:crypto";
+import { extractDocumentText, MAX_UPLOAD_BYTES } from "@/lib/axon-ai/document-import.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -104,32 +106,111 @@ export async function POST(request: NextRequest) {
   const { context } = resolved;
   if (!canEdit(context.role)) return jsonError("Somente owner, admin ou manager pode alimentar a base de conhecimento.", 403);
 
+  const contentType = request.headers.get("content-type") || "";
+  const isMultipart = contentType.toLowerCase().includes("multipart/form-data");
   const length = Number(request.headers.get("content-length") || 0);
-  if (length > 300_000) return jsonError("Conteúdo acima do limite de 250 KB.", 413);
+  const maximumRequestBytes = MAX_UPLOAD_BYTES + 64 * 1024;
+  if (length > (isMultipart ? maximumRequestBytes : 300_000)) {
+    return jsonError(isMultipart ? "O envio excede o limite de 4 MB por arquivo." : "Conteúdo acima do limite de 250 KB.", 413);
+  }
+
   let body: Record<string, unknown>;
+  let uploadedFile: File | null = null;
   try {
-    body = await request.json() as Record<string, unknown>;
+    if (isMultipart) {
+      const form = await request.formData();
+      const fileValue = form.get("file");
+      if (typeof File !== "undefined" && fileValue instanceof File) uploadedFile = fileValue;
+      body = {
+        action: form.get("action"),
+        clientId: form.get("clientId"),
+        title: form.get("title"),
+        category: form.get("category")
+      };
+    } else {
+      body = await request.json() as Record<string, unknown>;
+    }
   } catch {
     return jsonError("Corpo da solicitação inválido.");
+  }
+
+  if (isMultipart && !uploadedFile) return jsonError("Selecione um arquivo para importar.");
+  if (uploadedFile && uploadedFile.size > MAX_UPLOAD_BYTES) {
+    return jsonError("O arquivo excede o limite de 4 MB.", 413);
   }
 
   const client = await validateClient(context, body.clientId);
   if (!client.ok) return jsonError("Cliente inválido ou não vinculado a esta agência.", 404);
 
   if (body.action === "source") {
-    const title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
-    const content = typeof body.content === "string" ? body.content.trim() : "";
+    const safeFileName = uploadedFile
+      ? uploadedFile.name.split(/[\\/]/).pop()?.replace(/[\u0000-\u001f]/g, "").slice(0, 180) || "documento"
+      : typeof body.fileName === "string" ? body.fileName.replace(/[\u0000-\u001f]/g, "").slice(0, 180) : null;
+    let title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
+    if (!title && uploadedFile) title = safeFileName!.replace(/\.[^.]+$/, "").trim().slice(0, 180);
     const category = typeof body.category === "string" && CATEGORIES.has(body.category) ? body.category : "general";
-    const fileName = typeof body.fileName === "string" ? body.fileName.slice(0, 180) : null;
+
+    let content = "";
+    let extractor = "manual-text";
+    let uploadedMimeType: string | null = null;
+    let uploadedSize: number | null = null;
+    if (uploadedFile) {
+      try {
+        const buffer = Buffer.from(await uploadedFile.arrayBuffer());
+        const extracted = extractDocumentText({
+          fileName: safeFileName || uploadedFile.name,
+          mimeType: uploadedFile.type,
+          buffer
+        });
+        content = extracted.text;
+        extractor = extracted.extractor;
+        uploadedMimeType = extracted.mimeType;
+        uploadedSize = uploadedFile.size;
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "Não foi possível extrair o texto do arquivo.";
+        return jsonError(message, 422);
+      }
+    } else {
+      content = typeof body.content === "string" ? body.content.trim() : "";
+    }
+
     if (title.length < 2) return jsonError("Informe um título com pelo menos 2 caracteres.");
     if (!content || content.length > 250_000) return jsonError("O conteúdo deve ter entre 1 e 250.000 caracteres.");
+    const contentHash = createHash("sha256").update(content, "utf8").digest("hex");
+
+    let duplicateQuery = context.supabase.from("axon_ai_knowledge_sources")
+      .select("id,title,status").eq("agency_id", context.agencyId)
+      .eq("metadata->>content_sha256", contentHash).eq("status", "active").limit(1);
+    duplicateQuery = client.clientId
+      ? duplicateQuery.eq("client_id", client.clientId)
+      : duplicateQuery.is("client_id", null);
+    const { data: duplicate, error: duplicateError } = await duplicateQuery.maybeSingle();
+    if (duplicateError) {
+      console.error("[AXON KNOWLEDGE] Falha ao verificar duplicidade:", duplicateError.message);
+      return jsonError("Não foi possível verificar se este material já existe. Tente novamente.", 500);
+    }
+    if (duplicate) {
+      return NextResponse.json({
+        error: "Este conteúdo já está cadastrado neste escopo. Nenhum novo registro foi criado.",
+        duplicate: { id: duplicate.id, title: duplicate.title }
+      }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+    }
+
     const chunks = splitIntoChunks(content);
     if (!chunks.length) return jsonError("Não foi encontrado texto legível para indexar.");
+    const metadata: Record<string, unknown> = {
+      content_sha256: contentHash,
+      extractor,
+      ...(safeFileName ? { original_file_name: safeFileName } : {}),
+      ...(uploadedMimeType ? { original_mime_type: uploadedMimeType } : {}),
+      ...(uploadedSize !== null ? { original_size_bytes: uploadedSize } : {}),
+      ...(uploadedFile ? { original_file_retained: false } : {})
+    };
     const { data: source, error: sourceError } = await context.supabase.from("axon_ai_knowledge_sources")
       .insert({
         agency_id: context.agencyId, client_id: client.clientId, title, category,
-        source_type: fileName ? "document" : "note", content_text: content,
-        metadata: fileName ? { original_file_name: fileName } : {},
+        source_type: uploadedFile || safeFileName ? "document" : "note", content_text: content,
+        metadata,
         created_by: context.user.id
       })
       .select("id,title,client_id,category,status,verification_status,created_at")
@@ -148,9 +229,15 @@ export async function POST(request: NextRequest) {
       await context.supabase.from("axon_ai_knowledge_sources").delete().eq("id", source.id).eq("agency_id", context.agencyId);
       return jsonError("O material não foi indexado; tente novamente com um texto menor.", 500);
     }
-    return NextResponse.json({ source, chunks: chunks.length }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({
+      source,
+      chunks: chunks.length,
+      extractedCharacters: content.length,
+      extractor
+    }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
   }
 
+  if (uploadedFile) return jsonError("O envio de arquivos só pode ser usado para cadastrar materiais.");
   if (body.action === "profile") {
     if (!client.clientId) return jsonError("Selecione um cliente para salvar o perfil estratégico.");
     const incoming = body.profile && typeof body.profile === "object" && !Array.isArray(body.profile)
