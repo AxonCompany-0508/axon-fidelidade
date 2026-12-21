@@ -19,7 +19,9 @@
     "react-dom": "19.2.9",
     "ai": "7.1.16",
     "@ai-sdk/react": "4.0.210",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "@ai-sdk/openai-compatible": "3.0.110",
+    "ai-fallback": "3.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.14.10",
