@@ -45,7 +45,7 @@ test("AXON AI chat endpoint validates origin, feature flag and bounded request b
   assert.match(route, /readBodyWithLimit\(request, 64 \* 1024\)/);
   assert.match(route, /totalBytes > maxBytes/);
   assert.match(route, /axon_ai_submit_message/);
-  assert.match(route, /Retry-After/);
+  assert.match(route, /Retry-After/);\n  assert.match(route, /axon_ai_save_assistant_message/);\n  assert.doesNotMatch(route, /criarClienteAdminAxonAI/);
 });
 
 test("AXON AI database draft denies direct browser writes to assistant messages", async () => {
