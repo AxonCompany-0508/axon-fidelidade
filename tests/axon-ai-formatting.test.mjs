@@ -33,3 +33,11 @@ test("AXON CORE uses a consistent concise editorial standard", async () => {
   assert.match(agent, /interface os exibe como cartões compactos/);
   assert.match(agent, /Não recomende aumentos de orçamento específicos somente com base em ROAS/);
 });
+
+
+test("AXON AI omits tool-only assistant turns instead of rendering empty message bubbles", async () => {
+  const chat = await source("src/app/axon-client/_components/AxonAIChat.tsx");
+  assert.match(chat, /messages\.filter\(\(message\) => message\.parts\.some/);
+  assert.match(chat, /part\.type === "text" && part\.text\.trim\(\)\.length > 0/);
+  assert.match(chat, /Chamadas de ferramentas são metadados internos/);
+});
