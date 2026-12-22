@@ -84,3 +84,15 @@ test("architecture documentation is explicit about the current execution boundar
   assert.match(docs, /Social-selling standard/);
   assert.match(docs, /Autonomy and approval policy/);
 });
+
+
+test("the owner CRM exposes a mission-planning surface without replacing the existing pipeline", async () => {
+  const crm = await source("src/app/axon-client/_components/OwnerProspectingCRM.tsx");
+  const consoleFile = await source("src/app/axon-client/_components/OwnerProspectIntelligence.tsx");
+  assert.match(crm, /OwnerProspectIntelligence/);
+  assert.match(crm, /setView\("intelligence"\)/);
+  assert.match(consoleFile, /POST/);
+  assert.match(consoleFile, /prospect-intelligence\/missions/);
+  assert.match(consoleFile, /Nenhuma mensagem, publicação ou ação externa é executada/);
+  assert.match(consoleFile, /Criar missão e gerar plano/);
+});
