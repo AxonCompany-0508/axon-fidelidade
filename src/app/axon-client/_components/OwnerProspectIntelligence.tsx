@@ -133,7 +133,7 @@ export default function OwnerProspectIntelligence() {
     {error&&<div style={{padding:10,marginBottom:10,borderRadius:8,border:"1px solid #E04A3F55",background:"#E04A3F14",color:"#FFB2AB",fontSize:10}}>{error}</div>}
     {notice&&<div style={{padding:10,marginBottom:10,borderRadius:8,border:"1px solid #16D2A644",background:"#16D2A612",color:"#9BE8D2",fontSize:10}}>{notice}</div>}
 
-    <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:9,marginBottom:13}}>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(95px,1fr))",gap:9,marginBottom:13}}>
       <div style={statStyle}><span style={{...muted,fontSize:8,fontWeight:800,letterSpacing:.8}}>MISSÕES REGISTRADAS</span><strong style={{display:"block",fontSize:23,marginTop:6}}>{missions.length}</strong></div>
       <div style={statStyle}><span style={{...muted,fontSize:8,fontWeight:800,letterSpacing:.8}}>PLANOS AGUARDANDO EXECUÇÃO</span><strong style={{display:"block",fontSize:23,marginTop:6}}>{plannedCount}</strong></div>
       <div style={statStyle}><span style={{...muted,fontSize:8,fontWeight:800,letterSpacing:.8}}>MISSÕES CONCLUÍDAS</span><strong style={{display:"block",fontSize:23,marginTop:6}}>{completedCount}</strong></div>
@@ -147,10 +147,10 @@ export default function OwnerProspectIntelligence() {
       {renderSteps(created.plan.steps)}
     </div>}
 
-    <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.12fr) minmax(280px,.88fr)",gap:12,alignItems:"start"}}>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,320px),1fr))",gap:12,alignItems:"start"}}>
       <div style={panel}>
         <h4 style={{fontSize:12,fontWeight:800,margin:"0 0 12px"}}>Definir nova missão comercial</h4>
-        <form onSubmit={submit} style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10}}>
+        <form onSubmit={submit} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,200px),1fr))",gap:10}}>
           <label style={{gridColumn:"1 / -1",display:"grid",gap:5,fontSize:9,fontWeight:750,color:"#D8C9BA"}}>Nome da missão *
             <input required maxLength={180} style={field} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Ex.: Expansão comercial em clínicas odontológicas"/>
           </label>
