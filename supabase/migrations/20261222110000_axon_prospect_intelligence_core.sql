@@ -137,7 +137,7 @@ create table if not exists public.axon_internal_prospect_evidence (
     references public.axon_internal_prospect_runs(id, agency_id) on delete cascade,
   constraint axon_internal_prospect_evidence_step_agency_fk
     foreign key (step_id, agency_id)
-    references public.axon_internal_prospect_run_steps(id, agency_id) on delete set null,
+    references public.axon_internal_prospect_run_steps(id, agency_id) on delete cascade,
   constraint axon_internal_prospect_evidence_lead_agency_fk
     foreign key (lead_id, agency_id)
     references public.axon_internal_prospect_leads(id, agency_id) on delete cascade
@@ -179,7 +179,7 @@ create table if not exists public.axon_internal_prospect_company_intelligence (
     references public.axon_internal_prospect_leads(id, agency_id) on delete cascade,
   constraint axon_internal_prospect_company_intelligence_run_agency_fk
     foreign key (last_run_id, agency_id)
-    references public.axon_internal_prospect_runs(id, agency_id) on delete set null
+    references public.axon_internal_prospect_runs(id, agency_id)
 );
 
 create index if not exists axon_internal_prospect_company_intelligence_score_idx
@@ -249,7 +249,7 @@ create table if not exists public.axon_internal_prospect_learnings (
   constraint axon_internal_prospect_learnings_id_agency_key unique (id, agency_id),
   constraint axon_internal_prospect_learnings_run_agency_fk
     foreign key (source_run_id, agency_id)
-    references public.axon_internal_prospect_runs(id, agency_id) on delete set null,
+    references public.axon_internal_prospect_runs(id, agency_id),
   constraint axon_internal_prospect_learnings_approval_check check (
     (status = 'approved' and approved_by is not null and approved_at is not null)
     or status <> 'approved'
