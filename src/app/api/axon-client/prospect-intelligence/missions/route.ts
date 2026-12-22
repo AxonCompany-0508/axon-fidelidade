@@ -10,10 +10,6 @@ export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 24 * 1024;
 
 export async function GET(request: NextRequest) {
-  if (!isSameOriginAxonRequest(request)) {
-    return NextResponse.json({ error: "Origem da solicitação não autorizada." }, { status: 403 });
-  }
-
   const context = await getAxonProspectContext();
   if (!context.ok) {
     return NextResponse.json({ error: context.error }, { status: context.status });
