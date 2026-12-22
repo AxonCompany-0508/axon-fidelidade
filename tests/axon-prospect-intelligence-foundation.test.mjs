@@ -19,7 +19,7 @@ test("prospect intelligence schema is additive and owner-only", async () => {
   ]) {
     assert.match(sql, new RegExp("create table if not exists public\\." + table));
     assert.match(sql, new RegExp("alter table public\\." + table + " enable row level security"));
-    assert.match(sql, /v_table \\|\\| '_owner_only'/);
+    assert.match(sql, /v_table \|\| '_owner_only'/);
   }
   assert.match(sql, /public\.axon_client_is_owner\(agency_id\)/);
   assert.match(sql, /revoke all on public\.axon_internal_prospect_missions[\s\S]*from anon/i);
