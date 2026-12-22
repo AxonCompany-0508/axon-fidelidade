@@ -51,3 +51,47 @@
 .axon-ai-knowledge-link:hover{background:rgba(73,213,164,.12);color:#b5f0d2}
 .axon-ai-mode{margin-left:0}
 @media(max-width:850px){.axon-ai-knowledge-link{font-size:9px;padding:7px 8px}.axon-ai-mode{display:none}}
+
+/* AXON CORE — apresentação semântica de respostas Markdown */
+.axon-ai-markdown{display:grid;gap:10px;min-width:0}
+.axon-ai-markdown>p{margin:0!important;white-space:normal!important;line-height:1.72}
+.axon-ai-markdown h2,.axon-ai-markdown h3,.axon-ai-markdown h4{margin:5px 0 0;color:#F2F8F3;line-height:1.3;letter-spacing:-.2px}
+.axon-ai-markdown h2{font-size:17px;font-weight:850}
+.axon-ai-markdown h3{font-size:14px;font-weight:800}
+.axon-ai-markdown h4{font-size:12px;font-weight:800;color:#A9DCC0}
+.axon-ai-markdown strong{color:#FFFFFF;font-weight:800}
+.axon-ai-markdown em{color:#D8E9DD}
+.axon-ai-markdown a{color:#8CE2B9;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.axon-ai-markdown ul,.axon-ai-markdown ol{margin:0;padding-left:21px;display:grid;gap:6px}
+.axon-ai-markdown li{padding-left:2px;line-height:1.62}
+.axon-ai-markdown li::marker{color:#69D6A5}
+.axon-ai-markdown blockquote{margin:0;padding:10px 13px;border-left:3px solid #49D5A4;border-radius:0 9px 9px 0;background:#49D5A40C;color:#B9CFC1}
+.axon-ai-markdown hr{width:100%;height:1px;border:0;background:rgba(177,204,188,.14);margin:2px 0}
+.axon-ai-inline-code{padding:2px 5px;border:1px solid rgba(177,204,188,.13);border-radius:5px;background:#0D1711;color:#AEE9C8;font-size:.9em}
+.axon-ai-code-block{min-width:0;border:1px solid rgba(177,204,188,.12);border-radius:10px;background:#0C130E;overflow:hidden}
+.axon-ai-code-block>span{display:block;padding:7px 10px;border-bottom:1px solid rgba(177,204,188,.1);color:#88A495;font-size:9px;text-transform:uppercase;letter-spacing:1px}
+.axon-ai-code-block pre{max-width:100%;margin:0;padding:12px;overflow:auto;color:#D8E8DC;font:11px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+.axon-ai-table-wrap{max-width:100%;overflow-x:auto;border:1px solid rgba(177,204,188,.14);border-radius:10px;background:#101A14;overscroll-behavior-x:contain}
+.axon-ai-table-wrap table{width:100%;border-collapse:separate;border-spacing:0;font-size:11px;line-height:1.5}
+.axon-ai-table-wrap th{padding:10px 11px;background:#1C2B21;color:#BFE8CF;text-align:left;font-size:10px;font-weight:850;white-space:nowrap;border-bottom:1px solid rgba(177,204,188,.16)}
+.axon-ai-table-wrap td{padding:9px 11px;color:#D8E5DC;vertical-align:top;border-bottom:1px solid rgba(177,204,188,.08);min-width:88px}
+.axon-ai-table-wrap td:first-child{font-weight:700;color:#F1F7F2;min-width:140px}
+.axon-ai-table-wrap tr:last-child td{border-bottom:0}
+.axon-ai-table-wrap tbody tr:nth-child(even){background:rgba(255,255,255,.018)}
+.axon-ai-table-wrap strong{color:#FFFFFF}
+.axon-ai-message.user .axon-ai-markdown{gap:4px}
+.axon-ai-message.user .axon-ai-markdown h2,.axon-ai-message.user .axon-ai-markdown h3,.axon-ai-message.user .axon-ai-markdown h4{font-size:13px}
+@media(max-width:850px){
+  .axon-ai-markdown{gap:8px}
+  .axon-ai-table-wrap table{min-width:520px}
+  .axon-ai-markdown h2{font-size:16px}
+}
+
+/* Indicadores-chave em cartões compactos */
+.axon-ai-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.axon-ai-metric-card{display:grid;gap:7px;min-width:0;padding:11px 12px;border:1px solid rgba(177,204,188,.14);border-radius:10px;background:linear-gradient(145deg,#1A291F,#141E18)}
+.axon-ai-metric-card>span{color:#93AA9A;font-size:9px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;line-height:1.35}
+.axon-ai-metric-card>strong{color:#F4FBF6;font-size:16px;font-weight:850;line-height:1.3;overflow-wrap:anywhere}
+.axon-ai-metric-card>strong strong{color:inherit}
+@media(max-width:850px){.axon-ai-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.axon-ai-metric-card{padding:10px}}
+@media(max-width:420px){.axon-ai-metric-grid{grid-template-columns:1fr 1fr}.axon-ai-metric-card>strong{font-size:14px}}
