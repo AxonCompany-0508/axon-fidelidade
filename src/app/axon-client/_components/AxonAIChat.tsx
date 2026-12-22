@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai/ui";
+import AxonAIMessageContent from "./AxonAIMessageContent";
 import "./axon-ai-chat.css";
 
 type Conversation = { id: string; title: string; created_at: string; updated_at: string };
@@ -188,13 +189,15 @@ function ChatThread({
             </div>
           </div>
         )}
-        {messages.map((message) => (
+        {messages.filter((message) => message.parts.some((part) => part.type === "text" && part.text.trim().length > 0)).map((message) => (
           <article className={`axon-ai-message ${message.role === "user" ? "user" : "assistant"}`} key={message.id}>
             <span className="axon-ai-message-role">{message.role === "user" ? "VOCÊ" : "AXON CORE"}</span>
             <div className="axon-ai-message-content">
               {message.parts.map((part, index) => {
-                if (part.type === "text") return <p key={`${message.id}-${index}`}>{part.text}</p>;
-                if (part.type.startsWith("tool-")) return <small className="axon-ai-tool-status" key={`${message.id}-${index}`}>Consulta de dados executada</small>;
+                if (part.type === "text") {
+                  return <AxonAIMessageContent key={message.id + "-" + index} content={part.text} />;
+                }
+                // Chamadas de ferramentas são metadados internos, não conteúdo da conversa.
                 return null;
               })}
             </div>
