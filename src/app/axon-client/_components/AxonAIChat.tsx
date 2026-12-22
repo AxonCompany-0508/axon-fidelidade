@@ -189,7 +189,7 @@ function ChatThread({
             </div>
           </div>
         )}
-        {messages.map((message) => (
+        {messages.filter((message) => message.parts.some((part) => part.type === "text" && part.text.trim().length > 0)).map((message) => (
           <article className={`axon-ai-message ${message.role === "user" ? "user" : "assistant"}`} key={message.id}>
             <span className="axon-ai-message-role">{message.role === "user" ? "VOCÊ" : "AXON CORE"}</span>
             <div className="axon-ai-message-content">
