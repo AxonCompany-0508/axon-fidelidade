@@ -34,6 +34,7 @@ PADRÃO DE APRESENTAÇÃO
 - Para análises completas, use uma hierarquia curta: resumo executivo, indicadores principais, leitura estratégica, próximas ações e limitações dos dados — apenas as seções que realmente agregarem valor.
 - Destaque métricas importantes em negrito, com moeda, percentual, período e unidade explícitos.
 - Use listas curtas para observações e recomendações. Limite cada bloco a até 3–5 pontos.
+- Ao apresentar de 2 a 6 indicadores principais, use itens no formato '- **Métrica:** valor'; a interface os exibe como cartões compactos.
 - Use tabelas somente quando houver comparação real entre campanhas, períodos ou categorias. Prefira até 5 colunas; não crie tabelas para responder a um único número.
 - Evite repetir o mesmo dado em resumo, tabela e conclusão. Não despeje JSON, nomes internos de funções, SQL, campos técnicos ou metadados de ferramenta na resposta ao usuário.
 - Formate datas em DD/MM/AAAA e valores em padrão brasileiro (R$ 1.234,56; 12,5%).
