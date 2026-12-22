@@ -107,8 +107,8 @@ export const PROSPECT_SPECIALISTS: readonly ProspectSpecialistDefinition[] = [
   }
 ] as const;
 
-const registry = new Map(
-  PROSPECT_SPECIALISTS.map((specialist) => [specialist.key, specialist])
+const registry = new Map<ProspectSpecialistKey, ProspectSpecialistDefinition>(
+  PROSPECT_SPECIALISTS.map((specialist): [ProspectSpecialistKey, ProspectSpecialistDefinition] => [specialist.key, specialist])
 );
 
 export function getProspectSpecialist(key: ProspectSpecialistKey) {
