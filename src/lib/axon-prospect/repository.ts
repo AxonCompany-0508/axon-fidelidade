@@ -22,7 +22,31 @@ export async function listProspectMissions(
     throw new Error("Não foi possível carregar as missões comerciais.");
   }
 
-  return data ?? [];
+  const missions = data ?? [];
+  if (missions.length === 0) return [];
+
+  const missionIds = missions.map((mission: { id: string }) => mission.id);
+  const { data: runs, error: runsError } = await context.supabase
+    .from("axon_internal_prospect_runs")
+    .select("id,mission_id,status,plan,created_at")
+    .eq("agency_id", context.agencyId)
+    .in("mission_id", missionIds)
+    .order("created_at", { ascending: false });
+
+  if (runsError) {
+    console.error("[AXON PROSPECT] Falha ao carregar execuções:", runsError.message);
+    throw new Error("Não foi possível carregar os planos das missões.");
+  }
+
+  const latestByMission = new Map<string, (typeof runs)[number]>();
+  for (const run of runs ?? []) {
+    if (!latestByMission.has(run.mission_id)) latestByMission.set(run.mission_id, run);
+  }
+
+  return missions.map((mission: { id: string }) => ({
+    ...mission,
+    latest_run: latestByMission.get(mission.id) ?? null
+  }));
 }
 
 export async function createProspectMission(
