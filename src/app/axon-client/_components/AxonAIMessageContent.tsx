@@ -152,13 +152,28 @@ function renderBlocks(source: string): ReactNode[] {
 
     if (isListLine(trimmed)) {
       const ordered = /^\s*\d+[.)]\s+/.test(trimmed);
-      const items: ReactNode[] = [];
+      const rawItems: string[] = [];
       while (index < lines.length && isListLine(lines[index].trim())) {
-        const item = lines[index].trim().replace(/^(?:[-*+]|\d+[.)])\s+/, "");
-        items.push(<li key={key + "-item-" + items.length}>{renderInline(item)}</li>);
+        rawItems.push(lines[index].trim().replace(/^(?:[-*+]|\d+[.)])\s+/, ""));
         index += 1;
       }
-      blocks.push(ordered ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>);
+      const metricItems = ordered ? [] : rawItems.map((item) => item.match(/^\*\*([^*]+)\*\*\s*:\s*(.+)$/));
+      const isMetricGroup = rawItems.length >= 2 && rawItems.length <= 6 && metricItems.every(Boolean);
+      if (isMetricGroup) {
+        blocks.push(
+          <div className="axon-ai-metric-grid" key={key}>
+            {metricItems.map((metric, metricIndex) => (
+              <div className="axon-ai-metric-card" key={key + "-metric-" + metricIndex}>
+                <span>{metric?.[1]}</span>
+                <strong>{renderInline(metric?.[2] ?? "")}</strong>
+              </div>
+            ))}
+          </div>
+        );
+      } else {
+        const items = rawItems.map((item, itemIndex) => <li key={key + "-item-" + itemIndex}>{renderInline(item)}</li>);
+        blocks.push(ordered ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>);
+      }
       continue;
     }
 
