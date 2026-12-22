@@ -38,7 +38,7 @@ export async function listProspectMissions(
     throw new Error("Não foi possível carregar os planos das missões.");
   }
 
-  const latestByMission = new Map<string, (typeof runs)[number]>();
+  const latestByMission = new Map<string, { id: string; mission_id: string; status: string; plan: unknown; created_at: string }>();
   for (const run of runs ?? []) {
     if (!latestByMission.has(run.mission_id)) latestByMission.set(run.mission_id, run);
   }
