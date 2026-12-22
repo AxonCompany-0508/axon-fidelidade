@@ -13,6 +13,7 @@ test("AXON Core formats assistant Markdown as readable interface blocks", async 
   assert.match(renderer, /<ul key=/);
   assert.match(renderer, /<ol key=/);
   assert.match(renderer, /axon-ai-table-wrap/);
+  assert.match(renderer, /axon-ai-metric-grid/);
   assert.match(renderer, /rel="noopener noreferrer"/);
   assert.doesNotMatch(renderer, /dangerouslySetInnerHTML/);
 });
@@ -29,5 +30,6 @@ test("AXON CORE uses a consistent concise editorial standard", async () => {
   assert.match(agent, /PADRÃO DE APRESENTAÇÃO/);
   assert.match(agent, /perguntas objetivas/);
   assert.match(agent, /tabelas somente quando houver comparação real/);
+  assert.match(agent, /interface os exibe como cartões compactos/);
   assert.match(agent, /Não recomende aumentos de orçamento específicos somente com base em ROAS/);
 });
